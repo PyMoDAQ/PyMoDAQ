@@ -6,8 +6,8 @@ registered actions when a saving starts and when it ends. An action receives a :
 instance, create an entry in an electronic lab notebook, then update it. The action does not need to know
 the extensions: it only reads the information given in the :class:`ExtSavingInfo`.
 
-The end of a saving is the end of the writing of its group: the h5 file may stay open (a restart of an optimizer or a
-batch of scans goes on in the same file). The closing of the files is announced by
+The end of a saving is the end of the writing of its group: the h5 file may stay open (the restart of an optimizer goes on in
+the same file). The closing of the files is announced by
 :class:`~pymodaq_data.h5modules.file_actions.FileActions`, not here.
 """
 import dataclasses
@@ -225,8 +225,8 @@ class SavingEventsMixin:
         snapshot_path: Path, optional
             The picture of the module at the end of the saving
         saving_id: str, optional
-            The saving to end, the last one that did not end if None. A batch of scans gives the id of the scan that is
-            over, as the next one may have started already.
+            The saving to end, the last one that did not end if None. Give the id of the saving that is over when
+            the next one may have started already.
         """
         saving = self._open_savings.pop(saving_id, None) if saving_id is not None else None
         if saving_id is None and self._open_savings:

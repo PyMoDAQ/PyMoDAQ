@@ -1116,7 +1116,6 @@ class DAQScan(CustomExt):
                 if self.navigator is not None:
                     self.navigator.list_2D_scans()
             else:
-                self.end_saving()  # the next scan of the batch starts a new saving: the one of this scan is over
                 self.ind_batch += 1
                 self.loop_scan_batch()
 

@@ -106,7 +106,7 @@ Both functions receive a :class:`~pymodaq_data.h5modules.ext_saving_events.ExtSa
 * at the end, the path of a PNG picture of the extension, or None
 
 A saving starts when the extension creates a new group in the file, and ends when the extension has finished writing
-that group. The h5 file itself may stay open (a restart of an optimizer or a batch of scans goes on in the same file):
+that group. The h5 file itself may stay open (the restart of an optimizer goes on in the same file):
 the closing of the file is told by the file actions, see above. The picture is a file written by PyMoDAQ: it is announced to the file actions as a closed file, so
 the copy of the closed files copies it with the h5 file. A failing action is logged and never stops the saving.
 

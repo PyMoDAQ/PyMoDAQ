@@ -367,8 +367,7 @@ class ExtensionWorker(QObject):
     def _remember_saving_to_end(self):
         """Remember the saving that this worker stops, as the workers are terminated after the next one may have started
 
-        In a batch of scans the next scan starts (and gives a new saving to this worker) before the end of this one is
-        told. A saving that was not known at the start (the ramping creates its group once it is at its initial
+        The next run may start (and give a new saving to this worker) before the end of this one is told. A saving that was not known at the start (the ramping creates its group once it is at its initial
         value) is the last one of the app.
         """
         self._ending_saving_id = self._saving_id or self._current_saving_id()
