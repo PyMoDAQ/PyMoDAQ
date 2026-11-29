@@ -50,6 +50,9 @@ def scan_acquisition(qtbot, scan_settings, monkeypatch):
         def enable_workflow_actions(self, *args, **kwargs):
             pass
 
+        def current_saving_id(self):
+            return None
+
     def terminate_workers(obj):
         return
 

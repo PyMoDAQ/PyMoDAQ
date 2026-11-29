@@ -167,32 +167,41 @@ class TestSavingEnd:
 
     def test_picture_and_saving_id_are_given_to_the_app(self, tmp_path):
         worker, calls, _ = self.make(tmp_path)
+        worker._remember_saving_to_end()
 
-        snapshot = worker._take_snapshot()
-        worker._end_saving(snapshot)
+        snapshot = worker._take_snapshot(worker._ending_saving_id)
+        worker._end_saving(snapshot, worker._ending_saving_id)
 
         assert calls == [(tmp_path / 'abc.png', 'abc')]
 
-    def test_a_saving_is_ended_once(self, tmp_path):
-        worker, calls, _ = self.make(tmp_path)
-
-        worker._end_saving(None)
-        worker._end_saving(None)
-
-        assert len(calls) == 1
-
-    def test_a_worker_ends_its_own_saving_even_if_another_one_started(self, tmp_path):
+    def test_a_worker_ends_its_own_saving_even_if_the_next_scan_started(self, tmp_path):
         worker, calls, state = self.make(tmp_path)
-        state.saving_id = 'next'  # the next scan of a batch
+        worker._remember_saving_to_end()  # the scan is stopped...
+        state.saving_id = 'next'
+        worker._saving_id = 'next'  # ... the next scan of a batch starts before the workers are terminated
 
-        worker._end_saving(None)
+        worker._end_saving(None, worker._ending_saving_id)
 
         assert calls == [(None, 'abc')]
+        assert worker._saving_id == 'next'
+
+    def test_saving_created_after_the_start_is_found_when_stopping(self, tmp_path):
+        """The ramping creates its group once it is at its initial value, after the worker started"""
+        worker, calls, state = self.make(tmp_path, saving_id=None)
+        assert worker._saving_id is None
+        state.saving_id = 'ramp'  # the group is created
+
+        worker._remember_saving_to_end()
+        worker._end_saving(None, worker._ending_saving_id)
+
+        assert calls == [(None, 'ramp')]
 
     def test_app_without_saving_is_left_alone(self, tmp_path):
         worker, calls, _ = self.make(tmp_path, saving_id=None)
 
-        assert worker._saving_id is None
-        assert worker._take_snapshot() is None
-        worker._end_saving(None)
+        worker._remember_saving_to_end()
+
+        assert worker._ending_saving_id is None
+        assert worker._take_snapshot(worker._ending_saving_id) is None
+        worker._end_saving(None, worker._ending_saving_id)
         assert calls == []

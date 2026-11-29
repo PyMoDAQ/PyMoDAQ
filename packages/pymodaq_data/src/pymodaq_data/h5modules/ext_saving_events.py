@@ -6,7 +6,9 @@ registered actions when a saving starts and when it ends. An action receives a :
 instance, create an entry in an electronic lab notebook, then update it. The action does not need to know
 the extensions: it only reads the information given in the :class:`ExtSavingInfo`.
 
-The files themselves are announced by :class:`~pymodaq_data.h5modules.file_actions.FileActions`, not here.
+The end of a saving is the end of the writing of its group: the h5 file may stay open (a restart of an optimizer or a
+batch of scans goes on in the same file). The closing of the files is announced by
+:class:`~pymodaq_data.h5modules.file_actions.FileActions`, not here.
 """
 import dataclasses
 from datetime import datetime
@@ -126,7 +128,7 @@ class ExtSavingEvents:
 
     @classmethod
     def notify_ended(cls, info: ExtSavingInfo):
-        """Run the ``on_ended`` functions: a run is over and its file is closed"""
+        """Run the ``on_ended`` functions: a saving is over (its file may stay open)"""
         cls._notify('on_ended', info)
 
     @classmethod
@@ -150,8 +152,8 @@ class SavingEventsMixin:
 
     The saver using it (the ``ExtensionSaver`` for instance) must have a ``_h5saver`` (the saver of the h5 file) and
     a ``_module`` with a ``title`` and a ``saving_payload()`` method (a ``CustomApp`` for instance). It calls
-    :meth:`saving_started` when it creates the group of a new saving, and the app calls :meth:`end_saving` when the
-    file is closed.
+    :meth:`saving_started` when it creates the group of a new saving, and the app calls :meth:`end_saving` when it has
+    finished writing it.
     """
     _h5saver: Any
     _module: Any
@@ -198,7 +200,9 @@ class SavingEventsMixin:
         return saving.h5_path.with_name(f'{saving.h5_path.stem}_{saving.saving_id[:8]}.png')
 
     def end_saving(self, snapshot_path: Optional[Path] = None, saving_id: Optional[str] = None):
-        """Tell the registered actions that a saving is over, its file being closed
+        """Tell the registered actions that a saving is over: the module has finished writing its group
+
+        The h5 file may stay open, its closing is told by the :class:`FileActions`.
 
         Nothing happens if the saving is unknown or already ended. A picture of the module, if any, is a file
         written by PyMoDAQ: it is announced to the :class:`FileActions` as a closed file, so it can be copied as the

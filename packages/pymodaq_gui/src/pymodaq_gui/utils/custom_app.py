@@ -339,7 +339,7 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         return self.save_snapshot(path) if path is not None else None
 
     def notify_saving_end(self, snapshot_path: Optional[Path] = None, saving_id: Optional[str] = None):
-        """Tell the registered actions that a saving is over, whose file is closed and picture already taken
+        """Tell the registered actions that a saving is over (its picture is already taken)
 
         The saving is the last one that did not end if ``saving_id`` is None. Nothing happens if there is none.
         """
@@ -348,7 +348,7 @@ class CustomApp(QObject, ActionManager, ParameterManager):
             reporter.end_saving(snapshot_path, saving_id)
 
     def end_saving(self, saving_id: Optional[str] = None):
-        """Take the picture of a saving, then tell the registered actions that it is over (its file must be closed)
+        """Take the picture of a saving, then tell the registered actions that it is over (the writing of its group is finished)
 
         Nothing happens if the app has no such saving.
         """

@@ -858,6 +858,10 @@ class GenericOptimization(CustomExt):
         self.model_class.runner_initialized()
         self.command_runner.emit(utils.ThreadCommand(OptimizerToRunner.RESTART, self.algorithm))
         self.update_prediction_function()
+        if self.is_action_checked(OptimizerAction.SAVE):
+            # before the displays are cleared: the picture of the previous saving shows its result
+            self.check_create_save_node()
+
         if self.viewer_observable is not None:
             for viewer in self.viewer_observable.viewers:
                 if isinstance(viewer, Viewer0D):
@@ -867,9 +871,6 @@ class GenericOptimization(CustomExt):
         self._optimizing_done_LED.set_state(OptimizerLedState.IDLE)
         self.ini_temp_file()
         self.ini_live_plot()
-
-        if self.is_action_checked(OptimizerAction.SAVE):
-            self.check_create_save_node()
 
         self.get_action(OptimizerAction.RUN).trigger()
 
