@@ -16,6 +16,8 @@ def _worker_with_calls():
     worker._app.modules_manager = manager
     worker._app.settings.__getitem__.return_value = 0
     worker.saver_worker = None
+    worker._saving_id = None
+    worker._ending_saving_id = None
     worker._stop = lambda msg=None: calls.append(('_stop', msg))
     worker.terminate_workers = lambda: calls.append(('terminate_workers',))
     worker._update_status = lambda msg: calls.append(('status', msg))
