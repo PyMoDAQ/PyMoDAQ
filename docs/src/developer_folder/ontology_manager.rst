@@ -432,6 +432,22 @@ saves, and the manager then annotates the data with that finer term.
 3. the ontology says which states a finer term needs, with ``pymodaq:requiresState`` (see the states section above):
    *Dark spectrum* needs *Beam blocked*.
 
+.. graphviz::
+   :caption: What happens when the extension takes a dark spectrum
+
+   digraph measurement {
+     rankdir=LR; nodesep=0.4; ranksep=0.55; node [shape=box, fontname="Helvetica", fontsize=10, style=filled];
+     edge [fontname="Helvetica", fontsize=9];
+     ext [label="extension\nputs the bench in the\nstate of the dark,\nstarts the acquisition", fillcolor="#eeeeee"];
+     mgr [label="OntologyManager\nset_measurement(\nDark spectrum)", fillcolor="#b5d3ee"];
+     prep [label="annotator\n(data preparer)", fillcolor="#fbe5cc"];
+     h5 [label="saved file\nspectrum with\nsemantic_iri =\nDark spectrum", shape=note, fillcolor="#e2f0d9"];
+     ext -> mgr [label="1. says what\nit measures"];
+     mgr -> ext [label="2. problems with\nthe actuators\n(a list, often empty)", style=dashed];
+     mgr -> prep [label="3. the annotator\nreads the measurement"];
+     prep -> h5 [label="4. for each saved bundle,\nwrites the finer term\n(the channel keeps\nSpectrum)"];
+   }
+
 **A worked example.** The extension takes the three spectra one after the other:
 
 .. list-table::
@@ -458,6 +474,21 @@ saves, and the manager then annotates the data with that finer term.
 Without ``set_measurement``, or after ``manager.set_measurement()`` with no argument, the spectrum keeps the term
 assigned to its channel (*Spectrum*). The finer term is written only on the channels whose assigned term it is a kind
 of: a *Dark spectrum* replaces *Spectrum*, but it does not replace a channel assigned *Temperature*.
+
+.. graphviz::
+   :caption: What the check compares
+
+   digraph check {
+     rankdir=LR; nodesep=0.35; ranksep=0.5; node [shape=box, fontname="Helvetica", fontsize=10, style=filled];
+     edge [fontname="Helvetica", fontsize=9];
+     term [label="Dark spectrum\nrequires\nBeam blocked", fillcolor="#fbe5cc"];
+     table [label="table of states\nShutter = 1\nis Beam blocked", fillcolor="#fbe5cc"];
+     now [label="actuators now\n(read from the Dashboard)\nShutter is at 0", fillcolor="#eeeeee"];
+     res [label="problem\n'Shutter is at 0,\nBeam blocked needs 1'", fillcolor="#f8d7d3"];
+     term -> table [label="which value\nstands for it?"];
+     table -> res [label="needs 1"];
+     now -> res [label="is at 0"];
+   }
 
 **Checking that the bench is where the measurement needs it.** ``set_measurement`` returns a list of problems, empty
 when all is right. It reads the actuators again from the Dashboard and compares each one with the state the finer term
