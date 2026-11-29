@@ -310,3 +310,72 @@ def test_the_picker_explains_the_states_only_when_it_shows_some(state_manager):
 def test_a_term_says_in_which_states_it_has_its_meaning(state_manager):
     assert state_manager.terms[S + 'Dark'].requires == (S + 'Blocked',)
     assert state_manager.terms[S + 'Block'].requires == ()
+
+
+MEASURE = '''
+@prefix : <http://example.org/m#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix pq: <https://pymodaq.cnrs.fr/ontology#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sosa: <http://www.w3.org/ns/sosa/> .
+:Spectrum a owl:Class ; rdfs:subClassOf sosa:ObservableProperty ; rdfs:label "Spectrum" .
+:Dark a owl:Class ; rdfs:subClassOf :Spectrum ; rdfs:label "Dark spectrum" ; pq:requiresState :Blocked .
+:Sample a owl:Class ; rdfs:subClassOf :Spectrum ; rdfs:label "Sample spectrum" ;
+    pq:requiresState :Open , :SampleIn .
+:Block a owl:Class ; rdfs:subClassOf sosa:ActuatableProperty ; rdfs:label "Beam block" .
+:Blocked a owl:NamedIndividual , :Block ; rdfs:label "Beam blocked" .
+:Open a owl:NamedIndividual , :Block ; rdfs:label "Beam open" .
+:SampleIn a owl:NamedIndividual , :Block ; rdfs:label "Sample in beam" .
+'''
+M = 'http://example.org/m#'
+
+
+@pytest.fixture
+def measure_manager(manager, tmp_path):
+    from pymodaq_ontology.source_factory import SourceFactory
+    path = tmp_path / 'measure.ttl'
+    path.write_text(MEASURE, encoding='utf-8')
+    manager.set_source(SourceFactory.create('rdf', str(path)))
+    manager.assign('Balanced detector/diodes/diode_A', M + 'Spectrum')
+    manager.assign_state('Magnet', 5., M + 'Blocked')
+    manager.assign_state('Magnet', 0., M + 'Open')
+    return manager
+
+
+def test_the_measurement_gives_the_specific_term_of_the_channel(measure_manager):
+    import numpy as np
+    from pymodaq_data.data import DataToExport, DataRaw
+    from pymodaq_data.h5modules.data_saving import DataBundle
+
+    def bundle():
+        dwa = DataRaw('diodes', source='raw', data=[np.array([1.])], labels=['diode_A'])
+        dwa.origin = 'Balanced detector'
+        return DataBundle(dte=DataToExport('d', data=[dwa]), save_index=0)
+
+    annotator = measure_manager._annotator
+    assert annotator(bundle()).dte.data[0].semantic_iri == M + 'Spectrum'  # nothing said: the assigned term
+    measure_manager.set_measurement(M + 'Dark')
+    assert annotator(bundle()).dte.data[0].semantic_iri == M + 'Dark'
+    measure_manager.set_measurement('')
+    assert annotator(bundle()).dte.data[0].semantic_iri == M + 'Spectrum'
+
+
+def test_a_measurement_that_is_not_a_kind_of_the_assigned_term_is_not_used(measure_manager):
+    measure_manager.set_measurement(M + 'Block')
+    assert measure_manager.specific_term(M + 'Spectrum') == M + 'Spectrum'
+
+
+def test_the_check_finds_the_actuators_not_where_the_measurement_needs_them(measure_manager):
+    # the Magnet is at 0 ("Beam open"): fine for nothing of the dark measurement, which needs "Beam blocked" at 5
+    assert measure_manager.check_states(M + 'Dark') == ['Magnet is at 0, Beam blocked needs 5']
+    from dataclasses import replace
+    measure_manager.set_channels([replace(c, last_value='5') if c.module == 'Magnet' else c
+                                  for c in measure_manager.channels])
+    assert measure_manager.check_states(M + 'Dark') == []
+    assert measure_manager.set_measurement(M + 'Dark') == []
+
+
+def test_the_check_says_what_has_no_value_associated(measure_manager):
+    problems = measure_manager.check_states(M + 'Sample')
+    assert problems == ['no value of an actuator is associated with Sample in beam']  # "Beam open" is fine at 0
+    assert measure_manager.check_states(M + 'Spectrum') == []  # requires nothing

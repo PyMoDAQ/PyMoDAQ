@@ -411,6 +411,28 @@ its current value) and the state, chosen in a list of the kinds of the term of t
 A state that is a kind of the wanted one is accepted: a value associated with *Beam blocked* also answers a request
 for a more general state, such as *Beam block* itself.
 
+The measurement an extension is taking
+--------------------------------------
+
+A channel keeps one general term (*Spectrum*). The same channel gives a dark, a reference or a sample spectrum
+depending on where the actuators are, so these more specific terms are not assigned to the channel. The extension
+knows which measurement it is taking, whether the user asked for it or a sequence runs it, and says it:
+
+.. code-block:: python
+
+    problems = manager.set_measurement(DARK_SPECTRUM)  # the data saved from now on are dark spectra
+    if problems:
+        ...  # for instance ask the user: 'Shutter is at 0, Beam blocked needs 1'. The data are annotated anyway.
+    manager.set_measurement()  # the extension says nothing again
+
+* The annotator writes the measurement as ``semantic_iri`` in place of the assigned term of a channel, only for the
+  channels whose assigned term the measurement is a kind of (*Dark spectrum* for a channel assigned *Spectrum*). A
+  measurement that is not a kind of the assigned term is not used.
+* ``check_states`` compares the states the term requires (``pymodaq:requiresState``) with the actuators: each
+  required state must have a value associated with it, and the actuator must be at that value now (the actuators are
+  read again from the Dashboard). It returns the list of what is wrong, empty when all is right. It never stops the
+  saving, so a doubtful measurement is flagged to the user by the extension, not refused.
+
 Status of a channel
 -------------------
 

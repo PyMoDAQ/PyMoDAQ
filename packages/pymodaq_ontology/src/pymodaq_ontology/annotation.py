@@ -17,12 +17,16 @@ EMBEDDED_ASSIGNMENT = 'assignment'  # string array holding the assignment (TOML)
 EMBEDDED_GROUP = 'Ontology'  # read by pymodaq_data.h5modules.representations.embedded_semantics
 
 
-def annotate_bundle(bundle: DataBundle, assignment: Assignment) -> DataBundle:
+def annotate_bundle(bundle: DataBundle, assignment: Assignment,
+                    specific: Optional[Callable[[str], str]] = None) -> DataBundle:
     """Add ``semantic_iri`` to each data of the bundle having at least one assigned channel
 
     The value is one IRI if the same term is assigned to all the arrays of the data, otherwise a list with one IRI
     per array (empty text for an array without term). Only the first bundle of an acquisition is annotated, the
     attributes being written when the arrays are created.
+
+    ``specific`` gives, for the term assigned to a channel, the term to write instead: the kind of measurement the
+    extension is taking (a *Dark spectrum* for a channel assigned *Spectrum*). Without it the assigned term is written.
     """
     if bundle.save_index:
         return bundle
@@ -34,16 +38,20 @@ def annotate_bundle(bundle: DataBundle, assignment: Assignment) -> DataBundle:
         iris = [assignment.get(key) or '' for key in keys]
         if not any(iris) and len(iris) == 1:  # an actuator is one channel named after its module
             iris = [assignment.get(Channel(module=dwa.origin, kind=ACTUATOR).key) or '']
+        if specific is not None:
+            iris = [specific(iri) if iri else '' for iri in iris]
         if any(iris):
             dwa.add_extra_attribute(**{ATTRIBUTE: iris[0] if len(set(iris)) == 1 else iris})
     return bundle
 
 
-def make_annotator(get_assignment: Callable[[], Assignment]) -> Callable[[DataBundle], Optional[DataBundle]]:
-    """The annotator: a function to give to ``add_data_preparer``, reading the assignment when called (it can
-    change)"""
+def make_annotator(get_assignment: Callable[[], Assignment],
+                   get_specific: Optional[Callable[[], Optional[Callable[[str], str]]]] = None
+                   ) -> Callable[[DataBundle], Optional[DataBundle]]:
+    """The annotator: a function to give to ``add_data_preparer``, reading the assignment (and the ``specific``
+    function of :func:`annotate_bundle`, if given) when called (they can change)"""
     def annotator(bundle: DataBundle) -> DataBundle:
-        return annotate_bundle(bundle, get_assignment())
+        return annotate_bundle(bundle, get_assignment(), get_specific() if get_specific is not None else None)
     return annotator
 
 

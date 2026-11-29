@@ -34,3 +34,11 @@ def test_annotator_reads_current_assignment():
     annotator = make_annotator(lambda: a)
     a.set('Det/Spec/a', 'x')
     assert annotator(bundle()).dte.data[0].semantic_iri == ['x', '']
+
+
+def test_a_more_specific_term_replaces_the_assigned_one():
+    a = Assignment({'Det/Spec/a': 'general', 'Det/Spec/b': 'general'})
+    b = annotate_bundle(bundle(), a, lambda iri: 'dark' if iri == 'general' else iri)
+    assert b.dte.data[0].semantic_iri == 'dark'
+    b = annotate_bundle(bundle(), Assignment({'Det/Spec/a': 'other'}), lambda iri: 'dark' if iri == 'general' else iri)
+    assert b.dte.data[0].semantic_iri == ['other', '']  # nothing assigned stays without term
