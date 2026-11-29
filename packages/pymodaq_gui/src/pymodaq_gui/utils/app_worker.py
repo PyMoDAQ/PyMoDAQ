@@ -131,8 +131,6 @@ class ExtensionWorker(QObject):
         self._data_preparers: list[Callable[[DataBundle], DataBundle | None]] = []
 
         self._running = False
-        self._saving_id: Optional[str] = None  # the saving of the saver that this worker is doing, None if there is none
-        self._ending_saving_id: Optional[str] = None  # the saving that is being stopped, until its end is told
         self.workers_terminated.connect(self._on_workers_terminated)
 
     @property
@@ -226,7 +224,6 @@ class ExtensionWorker(QObject):
         if self.has_data_processor:
             self._init_processor_worker_and_start_it()
         self._start()
-        self._saving_id = self._current_saving_id()
 
     def pause(self, do_pause: bool = True):
         if do_pause:
@@ -248,7 +245,6 @@ class ExtensionWorker(QObject):
 
     def stop(self, msg: str = None):
         self._running = False
-        self._remember_saving_to_end()
 
         try:  # 0 give the controls of the modules back to the user as soon as the stop is fired
             self.modules_manager.enable_modules(True)
@@ -345,7 +341,7 @@ class ExtensionWorker(QObject):
         self.thread_manager.exit_worker_thread(SaverWorker.name, delete_worker=True)
 
         # 4 taking a picture of the extension, flushing/closing the file to be able to create new groups...
-        saving_id, self._ending_saving_id = self._ending_saving_id, None
+        saving_id = self._current_saving_id()
         snapshot_path = self._take_snapshot(saving_id)
         self.h5_manager.close_file()
         self.h5_manager.update_file_status_led()
@@ -363,15 +359,6 @@ class ExtensionWorker(QObject):
     def _current_saving_id(self) -> Optional[str]:
         """The id of the last saving of the app that did not end (None if there is none)"""
         return self._app.current_saving_id()
-
-    def _remember_saving_to_end(self):
-        """Remember the saving that this worker stops, as the workers are terminated after the next one may have started
-
-        The next run may start (and give a new saving to this worker) before the end of this one is told. A saving that was not known at the start (the ramping creates its group once it is at its initial
-        value) is the last one of the app.
-        """
-        self._ending_saving_id = self._saving_id or self._current_saving_id()
-        self._saving_id = None
 
     def _take_snapshot(self, saving_id: Optional[str]) -> Optional[Path]:
         """Save the picture of the extension (see ``CustomApp.snapshot_widget``) and return its path, or None

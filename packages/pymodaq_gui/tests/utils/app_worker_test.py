@@ -152,56 +152,24 @@ class TestSavingEnd:
 
     def make(self, tmp_path, saving_id='abc'):
         calls = []
-        state = SimpleNamespace(saving_id=saving_id)
         app = SimpleNamespace(
-            current_saving_id=lambda: state.saving_id,
+            current_saving_id=lambda: saving_id,
             take_saving_snapshot=lambda saving: tmp_path / f'{saving}.png',
             notify_saving_end=lambda path, saving: calls.append((path, saving)))
-        worker = ExtensionWorker(app)
-        worker._saving_id = worker._current_saving_id()
-        return worker, calls, state
-
-    def test_saving_is_the_one_known_when_the_worker_started(self, tmp_path):
-        worker, _, _ = self.make(tmp_path)
-        assert worker._saving_id == 'abc'
+        return ExtensionWorker(app), calls
 
     def test_picture_and_saving_id_are_given_to_the_app(self, tmp_path):
-        worker, calls, _ = self.make(tmp_path)
-        worker._remember_saving_to_end()
+        worker, calls = self.make(tmp_path)
+        saving_id = worker._current_saving_id()
 
-        snapshot = worker._take_snapshot(worker._ending_saving_id)
-        worker._end_saving(snapshot, worker._ending_saving_id)
+        worker._end_saving(worker._take_snapshot(saving_id), saving_id)
 
         assert calls == [(tmp_path / 'abc.png', 'abc')]
 
-    def test_a_worker_ends_its_own_saving_even_if_the_next_scan_started(self, tmp_path):
-        worker, calls, state = self.make(tmp_path)
-        worker._remember_saving_to_end()  # the scan is stopped...
-        state.saving_id = 'next'
-        worker._saving_id = 'next'  # ... the next scan of a batch starts before the workers are terminated
-
-        worker._end_saving(None, worker._ending_saving_id)
-
-        assert calls == [(None, 'abc')]
-        assert worker._saving_id == 'next'
-
-    def test_saving_created_after_the_start_is_found_when_stopping(self, tmp_path):
-        """The ramping creates its group once it is at its initial value, after the worker started"""
-        worker, calls, state = self.make(tmp_path, saving_id=None)
-        assert worker._saving_id is None
-        state.saving_id = 'ramp'  # the group is created
-
-        worker._remember_saving_to_end()
-        worker._end_saving(None, worker._ending_saving_id)
-
-        assert calls == [(None, 'ramp')]
-
     def test_app_without_saving_is_left_alone(self, tmp_path):
-        worker, calls, _ = self.make(tmp_path, saving_id=None)
+        worker, calls = self.make(tmp_path, saving_id=None)
+        saving_id = worker._current_saving_id()
 
-        worker._remember_saving_to_end()
-
-        assert worker._ending_saving_id is None
-        assert worker._take_snapshot(worker._ending_saving_id) is None
-        worker._end_saving(None, worker._ending_saving_id)
+        assert worker._take_snapshot(saving_id) is None
+        worker._end_saving(None, saving_id)
         assert calls == []
