@@ -414,24 +414,67 @@ for a more general state, such as *Beam block* itself.
 The measurement an extension is taking
 --------------------------------------
 
-A channel keeps one general term (*Spectrum*). The same channel gives a dark, a reference or a sample spectrum
-depending on where the actuators are, so these more specific terms are not assigned to the channel. The extension
-knows which measurement it is taking, whether the user asked for it or a sequence runs it, and says it:
+**The problem.** On an absorption bench, one spectrometer gives three different spectra depending on where the
+actuators are: with the beam blocked it measures the dark, with the beam open and the reference cuvette it measures the
+reference, and with the sample cuvette it measures the sample. The channel of the spectrometer is the same each time,
+so it keeps one general term, *Spectrum*. The finer meaning (*Dark spectrum*, *Reference spectrum*, *Sample spectrum*)
+is not a property of the channel, it is a property of the measurement being taken, so it is not assigned in the manager.
+
+**Who knows it.** The extension. It is the extension that puts the bench in a state and starts the acquisition, whether
+the user clicked "take the dark" or a sequence runs it, so it knows what it is measuring. It tells the manager before it
+saves, and the manager then annotates the data with that finer term.
+
+**What you need first.** Three things are in place before the extension can say anything:
+
+1. the channel of the spectrometer has the term *Spectrum* in the manager,
+2. each value of each actuator is associated with a state, as in *Values of an actuator: states* (for example ``1`` of
+   the beam block is *Beam blocked* and ``0`` is *Beam open*),
+3. the ontology says which states a finer term needs, with ``pymodaq:requiresState`` (see the states section above):
+   *Dark spectrum* needs *Beam blocked*.
+
+**A worked example.** The extension takes the three spectra one after the other:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 22 30 24 24
+
+    * - Step
+      - What the extension does
+      - What the actuators must be
+      - ``semantic_iri`` written on the spectrum
+    * - 1. dark
+      - ``manager.set_measurement(DARK_SPECTRUM)``, then saves
+      - beam block at the value of *Beam blocked*
+      - *Dark spectrum*
+    * - 2. reference
+      - ``manager.set_measurement(REFERENCE_SPECTRUM)``, then saves
+      - beam block at *Beam open*, holder at *Reference in beam*
+      - *Reference spectrum*
+    * - 3. sample
+      - ``manager.set_measurement(SAMPLE_SPECTRUM)``, then saves
+      - beam block at *Beam open*, holder at *Sample in beam*
+      - *Sample spectrum*
+
+Without ``set_measurement``, or after ``manager.set_measurement()`` with no argument, the spectrum keeps the term
+assigned to its channel (*Spectrum*). The finer term is written only on the channels whose assigned term it is a kind
+of: a *Dark spectrum* replaces *Spectrum*, but it does not replace a channel assigned *Temperature*.
+
+**Checking that the bench is where the measurement needs it.** ``set_measurement`` returns a list of problems, empty
+when all is right. It reads the actuators again from the Dashboard and compares each one with the state the finer term
+requires. For example, if the extension says *Dark spectrum* while the beam block is at ``0``, which is *Beam open*:
 
 .. code-block:: python
 
-    problems = manager.set_measurement(DARK_SPECTRUM)  # the data saved from now on are dark spectra
-    if problems:
-        ...  # for instance ask the user: 'Shutter is at 0, Beam blocked needs 1'. The data are annotated anyway.
-    manager.set_measurement()  # the extension says nothing again
+    problems = manager.set_measurement(DARK_SPECTRUM)
+    # ['Shutter is at 0, Beam blocked needs 1']
 
-* The annotator writes the measurement as ``semantic_iri`` in place of the assigned term of a channel, only for the
-  channels whose assigned term the measurement is a kind of (*Dark spectrum* for a channel assigned *Spectrum*). A
-  measurement that is not a kind of the assigned term is not used.
-* ``check_states`` compares the states the term requires (``pymodaq:requiresState``) with the actuators: each
-  required state must have a value associated with it, and the actuator must be at that value now (the actuators are
-  read again from the Dashboard). It returns the list of what is wrong, empty when all is right. It never stops the
-  saving, so a doubtful measurement is flagged to the user by the extension, not refused.
+The same list is logged as a warning. The manager never refuses to save: it is up to the extension to decide, for
+example to ask the user whether to go on. ``manager.check_states(DARK_SPECTRUM)`` gives the same list without changing
+the measurement. When a state has no value associated yet, the message says so
+(``no value of an actuator is associated with Beam blocked``), which tells the user to complete the table of states.
+
+**What the manager does not do.** It does not move the actuators and it does not start the acquisition: the extension
+does, with the moves given by ``manager.moves_for_states``. The manager only annotates the data and checks.
 
 Status of a channel
 -------------------
