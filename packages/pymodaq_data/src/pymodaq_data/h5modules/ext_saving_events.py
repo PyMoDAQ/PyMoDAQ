@@ -16,7 +16,6 @@ from pathlib import Path
 import threading
 from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Mapping, Optional
-import uuid
 
 from pymodaq_data.h5modules.file_actions import FileActions
 from pymodaq_utils.logger import set_logger, get_module_name
@@ -49,14 +48,16 @@ class ExtSavingInfo:
 
     Attributes
     ----------
-    saving_id: str
-        Identifies the saving, the same one at its start and at its end
+    group_path: str
+        Path of the group of the saving in the h5 file: with ``h5_path`` it identifies the saving, the same one at
+        its start and at its end (an action matches the two events with it)
     extension: str
         Title of the extension that does the saving
     h5_path: Path, optional
         The h5 file in which the data of the saving are written
     started_at: str
-        ISO 8601 time with the offset to UTC, taken when the saving started
+        ISO 8601 time with the offset to UTC, taken when the saving started. It is also written as the
+        ``saving_start`` attribute of the group, so the file itself tells when the saving started
     ended_at: str, optional
         Same, taken when the saving ended. None while the saving is going on
     payload: Mapping
@@ -68,13 +69,18 @@ class ExtSavingInfo:
     extension: str
     h5_path: Optional[Path] = None
     payload: Mapping[str, Any] = dataclasses.field(default_factory=dict)
-    saving_id: str = dataclasses.field(default_factory=lambda: uuid.uuid4().hex)
+    group_path: str = ''
     started_at: str = dataclasses.field(default_factory=iso_now)
     ended_at: Optional[str] = None
     snapshot_path: Optional[Path] = None
 
     def __post_init__(self):
         object.__setattr__(self, 'payload', freeze(self.payload))  # a frozen dataclass is set with object.__setattr__
+
+    @property
+    def saving_id(self) -> str:
+        """What identifies the saving in its file: the path of its group"""
+        return self.group_path
 
     def ended(self, snapshot_path: Optional[Path] = None) -> 'ExtSavingInfo':
         """The same saving, with its end time taken now and the picture taken at its end"""
@@ -167,11 +173,11 @@ class SavingEventsMixin:
         """The last saving that started and did not end yet (see :meth:`saving_started`), None if there is none"""
         return list(self._open_savings.values())[-1] if self._open_savings else None
 
-    def saving_started(self):
+    def saving_started(self, node: Any):
         """Tell the registered actions (see :class:`ExtSavingEvents`) that a saving starts, in the current h5 file
 
-        Called when a new group is created for the saving. The information on the saving is given by the
-        module (``saving_payload``).
+        Called when the group ``node`` is created for the saving. The start time is written in the group as the
+        ``saving_start`` attribute. The information on the saving is given by the module (``saving_payload``).
         """
         h5saver = self._h5saver
         h5_path = None
@@ -182,7 +188,12 @@ class SavingEventsMixin:
         except Exception as e:  # a payload that fails must not prevent the saving
             logger.warning(f'The payload of the saving of {self._module.title} could not be read: {e}')
             payload = {}
-        info = ExtSavingInfo(extension=self._module.title, h5_path=h5_path, payload=payload)
+        info = ExtSavingInfo(extension=self._module.title, h5_path=h5_path, payload=payload,
+                             group_path=str(node.path))
+        try:
+            node.set_attr('saving_start', info.started_at)
+        except Exception as e:  # the attribute is a help for who reads the file: it must not prevent the saving
+            logger.warning(f'The start time of the saving of {self._module.title} could not be written: {e}')
         self._open_savings[info.saving_id] = info
         ExtSavingEvents.notify_started(info)
 
@@ -197,7 +208,8 @@ class SavingEventsMixin:
         saving = self._open_savings.get(saving_id) if saving_id is not None else self.saving
         if saving is None or saving.h5_path is None:
             return None
-        return saving.h5_path.with_name(f'{saving.h5_path.stem}_{saving.saving_id[:8]}.png')
+        group_name = saving.group_path.strip('/').replace('/', '_')
+        return saving.h5_path.with_name(f'{saving.h5_path.stem}_{group_name}.png')
 
     def end_saving(self, snapshot_path: Optional[Path] = None, saving_id: Optional[str] = None):
         """Tell the registered actions that a saving is over: the module has finished writing its group

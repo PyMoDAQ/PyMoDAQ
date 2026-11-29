@@ -84,7 +84,9 @@ Events of a saving
 
 An extension that saves data (the scan, the logger, the ramping, the sequencer or the optimizers) makes one saving
 for each scan, logging, ramp... in its own group of the h5 file. Other code can be told when a saving starts and when it ends with the registry of saving events
-(:class:`~pymodaq_data.h5modules.ext_saving_events.ExtSavingEvents`), as the file actions tell when a file is closed::
+(:class:`~pymodaq_data.h5modules.ext_saving_events.ExtSavingEvents`), as the file actions tell when a file is closed. The time at which the saving really started is also written in its group, as the
+``saving_start`` attribute, and ``info.group_path`` is the path of that group: with ``info.h5_path`` it links the
+start event and the end event of a saving::
 
     from pymodaq_data.h5modules.ext_saving_events import ExtSavingEvents
 

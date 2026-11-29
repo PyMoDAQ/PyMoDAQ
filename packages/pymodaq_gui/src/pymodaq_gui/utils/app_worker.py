@@ -194,12 +194,12 @@ class ExtensionWorker(QObject):
 
         Use it to add metadata (for instance with :meth:`DataWithAxes.add_extra_attribute`), add data or filter
         what is going to be saved. The default implementation does nothing and returns the bundle. There is no need
-        to call the parent method: the functions registered with :meth:`add_data_preparer` are saving separately by
+        to call the parent method: the functions registered with :meth:`add_data_preparer` are run separately by
         :meth:`run_data_preparers`, before this hook.
 
         Notes
         -----
-        * It is called by :meth:`emit_data_to_save`, so for every bundle saved by the extension, and savings in the
+        * It is called by :meth:`emit_data_to_save`, so for every bundle saved by the extension, and runs in the
           thread of this worker (the GUI thread for most extensions): keep it short.
         * The bundle can be modified in place. Return the bundle to be saved.
         * The attributes of the saved arrays are written when the arrays are created, that is with the first

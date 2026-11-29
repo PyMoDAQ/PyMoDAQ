@@ -101,6 +101,17 @@ class TestPayload:
         assert dict(info.ended().payload['a']) == {'b': 1}
 
 
+class FakeNode:
+    """A group of an h5 file: a path and attributes"""
+
+    def __init__(self, path='/RawData/Scan000'):
+        self.path = path
+        self.attrs = {}
+
+    def set_attr(self, key, value):
+        self.attrs[key] = value
+
+
 class TestSavingEventsMixin:
     class Host(SavingEventsMixin):
         """What a saver using the mixin must have: a saver of the h5 file and a module"""
@@ -126,7 +137,7 @@ class TestSavingEventsMixin:
         assert host.saving is None
 
     def test_started_and_ended_savings_are_told(self, host, events, tmp_path):
-        host.saving_started()
+        host.saving_started(FakeNode())
         started = host.saving
         host.end_saving()
 
@@ -138,16 +149,32 @@ class TestSavingEventsMixin:
         assert host.saving is None
 
     def test_picture_is_next_to_the_h5_file(self, host, tmp_path):
-        host.saving_started()
+        host.saving_started(FakeNode())
 
         path = host.snapshot_file_path()
 
         assert path.parent == tmp_path
-        assert path.name == f'scan_{host.saving.saving_id[:8]}.png'
+        assert path.name == 'scan_RawData_Scan000.png'
+
+    def test_start_time_is_written_in_the_group(self, host):
+        node = FakeNode()
+
+        host.saving_started(node)
+
+        assert node.attrs['saving_start'] == host.saving.started_at
+        assert host.saving.group_path == '/RawData/Scan000'
+
+    def test_a_group_that_cannot_get_the_attribute_does_not_stop_the_saving(self, host, events):
+        node = FakeNode()
+        node.set_attr = lambda key, value: 1 / 0
+
+        host.saving_started(node)
+
+        assert [name for name, _ in events] == ['started']
 
     def test_each_host_has_its_own_savings(self, tmp_path):
         first, second = self.Host(tmp_path), self.Host(tmp_path)
 
-        first.saving_started()
+        first.saving_started(FakeNode())
 
         assert second.saving is None

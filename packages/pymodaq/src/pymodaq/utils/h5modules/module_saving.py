@@ -616,7 +616,7 @@ class ExtensionSaver(SavingEventsMixin, ModuleSaver):
             self.create_module_group(self._module_group)
             if self._time_saver is not None:
                 self._time_saver.get_set_node(self._module_group)
-            self.saving_started()
+            self.saving_started(self._module_group)
         return self._module_group
 
     def initialize_time_array(self, extended_shape: Iterable[int]):

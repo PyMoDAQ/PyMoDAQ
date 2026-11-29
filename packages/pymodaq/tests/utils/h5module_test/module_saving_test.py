@@ -269,6 +269,12 @@ class TestExtSavingEvents:
         assert info.ended_at is None
         assert datetime.fromisoformat(info.started_at).utcoffset() is not None  # the offset to UTC is given
 
+    def test_start_time_is_an_attribute_of_the_group(self, scan_saver, events):
+        node = scan_saver.get_set_node()
+
+        assert node.attrs['saving_start'] == events[0][1].started_at
+        assert events[0][1].group_path == node.path
+
     def test_ended_saving_is_the_started_one_with_its_end(self, scan_saver, events):
         scan_saver.get_set_node()
         scan_saver.end_saving()
