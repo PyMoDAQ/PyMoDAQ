@@ -30,6 +30,14 @@ GROUP_TITLES = {ACTUATOR: 'Actuators', DETECTOR: 'Detectors'}
 MISSING = 'Not in the Dashboard'
 
 
+def _shown(value: str) -> str:
+    """A value as shown to the user (6 significant digits)"""
+    try:
+        return f'{float(value):.6g}'
+    except ValueError:
+        return value
+
+
 class OntologyManager(DashboardMixin, ManagerBase):
     """Assigns ontology terms to the channels of the actuators and detectors of the Dashboard
 
@@ -256,18 +264,18 @@ class OntologyManager(DashboardMixin, ManagerBase):
             if not associated:
                 problems.append(f'no value of an actuator is associated with {label}')
                 continue
-            matching = False
+            failures = []
             for state in associated:
                 try:
-                    matching = matching or float(current.get(state.actuator, '')) == state.value
+                    if float(current.get(state.actuator, '')) == state.value:
+                        failures = []
+                        break
+                    failures.append(f'{state.actuator} is at {current[state.actuator]}, '
+                                    f'{label} needs {state.value:g}')
                 except ValueError:
-                    problems.append(f'the value of {state.actuator} is not known, it should be {state.value:g} '
+                    failures.append(f'the value of {state.actuator} is not known, it should be {state.value:g} '
                                     f'for {label}')
-                    matching = True  # said once, not also as a wrong value
-            if not matching:
-                state = associated[0]
-                problems.append(f'{state.actuator} is at {current.get(state.actuator, "?")}, '
-                                f'{label} needs {state.value:g}')
+            problems.extend(failures[:1])
         return problems
 
     # ---- the annotation of the saved data
@@ -277,7 +285,8 @@ class OntologyManager(DashboardMixin, ManagerBase):
         if worker not in self._ontology_savers:
             self._ontology_savers[worker] = make_ontology_saver(
                 lambda: self.source, lambda: self.assignment,
-                lambda: getattr(getattr(worker, '_app', None), 'h5saver', None))
+                lambda: getattr(getattr(worker, '_app', None), 'h5saver', None),
+                lambda: [self._measurement])
         worker.add_data_preparer(self._ontology_savers[worker])
         if worker not in self._workers:
             self._workers.append(worker)
@@ -384,7 +393,7 @@ class OntologyManager(DashboardMixin, ManagerBase):
         rows = [ChannelRow(key=channel.key, kind=channel.kind, name=channel.name, group=GROUP_TITLES[channel.kind],
                            module='' if channel.kind == ACTUATOR else channel.module,  # an actuator is its own channel
                            term_label=self._term_label(channel.key),
-                           value_text=f'{channel.last_value} {channel.units}'.strip(),
+                           value_text=f'{_shown(channel.last_value)} {channel.units}'.strip(),
                            status=self.status_of(channel.key, channel.kind))
                 for channel in sorted(self.channels, key=lambda c: (c.kind != ACTUATOR, c.module))]
         known = {channel.key for channel in self.channels}

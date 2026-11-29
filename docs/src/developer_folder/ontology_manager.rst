@@ -445,7 +445,7 @@ saves, and the manager then annotates the data with that finer term.
      ext -> mgr [label="1. says what\nit measures"];
      mgr -> ext [label="2. problems with\nthe actuators\n(a list, often empty)", style=dashed];
      mgr -> prep [label="3. the annotator\nreads the measurement"];
-     prep -> h5 [label="4. for each saved bundle,\nwrites the finer term\n(the channel keeps\nSpectrum)"];
+     prep -> h5 [label="4. at the first bundle of\nan acquisition, writes the\nfiner term (the channel\nkeeps Spectrum)"];
    }
 
 **A worked example.** The extension takes the three spectra one after the other:

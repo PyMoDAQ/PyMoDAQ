@@ -379,3 +379,10 @@ def test_the_check_says_what_has_no_value_associated(measure_manager):
     problems = measure_manager.check_states(M + 'Sample')
     assert problems == ['no value of an actuator is associated with Sample in beam']  # "Beam open" is fine at 0
     assert measure_manager.check_states(M + 'Spectrum') == []  # requires nothing
+
+
+def test_the_check_compares_the_actuator_value_without_rounding(measure_manager):
+    from dataclasses import replace
+    measure_manager.set_channels([replace(c, last_value='5.0000001') if c.module == 'Magnet' else c
+                                  for c in measure_manager.channels])
+    assert measure_manager.check_states(M + 'Dark') == ['Magnet is at 5.0000001, Beam blocked needs 5']

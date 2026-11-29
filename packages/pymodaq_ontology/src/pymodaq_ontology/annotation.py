@@ -1,5 +1,5 @@
 """Write the assigned terms in the data to be saved, as the ``semantic_iri`` extra attribute of the arrays"""
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
 from pymodaq_utils.logger import set_logger, get_module_name
 
@@ -55,7 +55,7 @@ def make_annotator(get_assignment: Callable[[], Assignment],
     return annotator
 
 
-def save_ontology_in_file(h5saver, source, assignment: Assignment) -> bool:
+def save_ontology_in_file(h5saver, source, assignment: Assignment, extra_iris: Iterable[str] = ()) -> bool:
     """Save in the file what is needed to understand the terms of the data without the manager: group ``Ontology``
     of the root, with
 
@@ -64,7 +64,8 @@ def save_ontology_in_file(h5saver, source, assignment: Assignment) -> bool:
     * the string array ``assignment``: the assignment (TOML: the term of each channel and the states of the actuators).
 
     Returns False if there is nothing to save or the file cannot be written."""
-    iris = sorted({iri for iri in assignment.values.values() if iri} | {s.iri for s in assignment.states})
+    iris = sorted({iri for iri in assignment.values.values() if iri} | {s.iri for s in assignment.states}
+                  | {iri for iri in extra_iris if iri})
     if not iris or h5saver is None:
         return False
     try:
@@ -82,12 +83,14 @@ def save_ontology_in_file(h5saver, source, assignment: Assignment) -> bool:
 
 
 def make_ontology_saver(get_source: Callable[[], object], get_assignment: Callable[[], Assignment],
-                        get_h5saver: Callable[[], object]) -> Callable[[DataBundle], Optional[DataBundle]]:
+                        get_h5saver: Callable[[], object],
+                        get_extra_iris: Callable[[], Iterable[str]] = lambda: ()
+                        ) -> Callable[[DataBundle], Optional[DataBundle]]:
     """The ontology saver: a function to give to ``add_data_preparer``. With the first bundle of an acquisition, it
     saves the excerpt of the ontology and the assignment (see :func:`save_ontology_in_file`). The file is then open
     and no other bundle is being saved."""
     def ontology_saver(bundle: DataBundle) -> DataBundle:
         if not bundle.save_index:
-            save_ontology_in_file(get_h5saver(), get_source(), get_assignment())
+            save_ontology_in_file(get_h5saver(), get_source(), get_assignment(), get_extra_iris())
         return bundle
     return ontology_saver

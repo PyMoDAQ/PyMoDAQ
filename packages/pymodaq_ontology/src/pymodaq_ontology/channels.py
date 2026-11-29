@@ -42,7 +42,7 @@ def _scalar(array) -> str:
     """The value of an array of one element as text, empty for anything else"""
     try:
         if array.size == 1:
-            return f'{float(array.ravel()[0]):.6g}'
+            return f'{float(array.ravel()[0]):.12g}'
     except (TypeError, ValueError, AttributeError):
         pass
     return ''
