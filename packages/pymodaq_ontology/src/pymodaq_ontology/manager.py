@@ -30,6 +30,14 @@ GROUP_TITLES = {ACTUATOR: 'Actuators', DETECTOR: 'Detectors'}
 MISSING = 'Not in the Dashboard'
 
 
+def _shown(value: str) -> str:
+    """A value as shown to the user (6 significant digits)"""
+    try:
+        return f'{float(value):.6g}'
+    except ValueError:
+        return value
+
+
 class OntologyManager(DashboardMixin, ManagerBase):
     """Assigns ontology terms to the channels of the actuators and detectors of the Dashboard
 
@@ -47,7 +55,8 @@ class OntologyManager(DashboardMixin, ManagerBase):
         self.source: Optional[OntologySource] = None
         self.terms: dict[str, OntologyTerm] = {}
         self.channels: list[Channel] = []
-        self._annotator = make_annotator(lambda: self.assignment)
+        self._measurement = ''  # the term of the measurement the extension is taking, if it says so
+        self._annotator = make_annotator(lambda: self.assignment, lambda: self.specific_term)
         self._ontology_savers: dict = {}  # worker -> function saving the excerpt of the ontology in its file
         self._workers: list = []
         super().__init__(dashboard=dashboard, **kwargs)
@@ -213,6 +222,62 @@ class OntologyManager(DashboardMixin, ManagerBase):
         return [channel for channel in self.channels
                 if (iri := self.assignment.get(channel.key)) and hierarchy.is_a(iri, concept_iri)]
 
+    # ---- the measurement an extension is taking
+    @property
+    def measurement(self) -> str:
+        """The IRI of the kind of measurement the extension says it is taking (empty if it says nothing)"""
+        return self._measurement
+
+    def set_measurement(self, iri: str = '') -> list[str]:
+        """Tell what the data saved from now on measure: a *Dark spectrum*, a *Sample spectrum*... The channels keep
+        their general term (*Spectrum*) and the data are annotated with this more specific one. An empty IRI says
+        nothing again.
+
+        Returns what is wrong with the actuators for this measurement (see :meth:`check_states`), also logged as
+        warnings: the extension can ask the user what to do, the data are annotated anyway."""
+        self._measurement = iri
+        problems = self.check_states(iri) if iri else []
+        for problem in problems:
+            logger.warning(f'{self.terms[iri].label if iri in self.terms else iri}: {problem}')
+        return problems
+
+    def specific_term(self, iri: str) -> str:
+        """The term to write for a channel assigned ``iri``: the measurement if it is a kind of it, else ``iri``"""
+        if self._measurement and self.hierarchy.is_a(self._measurement, iri):
+            return self._measurement
+        return iri
+
+    def check_states(self, iri: str) -> list[str]:
+        """What is wrong with the actuators for a measurement of this term: for each state the term requires, the
+        value associated with it must be the current value of the actuator (the actuators are read again from the
+        Dashboard). Nothing is returned when all is as the term requires, or when it requires nothing."""
+        term = self.terms.get(iri)
+        if term is None or not term.requires:
+            return []
+        self.update_channels_from_dashboard()
+        current = {channel.module: channel.last_value for channel in self.channels if channel.kind == ACTUATOR}
+        hierarchy = self.hierarchy
+        problems = []
+        for required in term.requires:
+            label = self.terms[required].label if required in self.terms else required
+            associated = [s for s in self.assignment.states if hierarchy.is_a(s.iri, required)]
+            if not associated:
+                problems.append(f'no value of an actuator is associated with {label}')
+                continue
+            failures = []
+            for state in associated:
+                try:
+                    if float(current.get(state.actuator, '')) == state.value:
+                        failures = []
+                        break
+                    failures.append(f'{state.actuator} is at {current[state.actuator]}, '
+                                    f'{label} needs {state.value:g}')
+                except ValueError:
+                    failures.append(f'the value of {state.actuator} is not known, it should be {state.value:g} '
+                                    f'for {label}')
+            problems.extend(failures[:1])
+        return problems
+
     # ---- the annotation of the saved data
     def attach_worker(self, worker) -> None:
         """Annotate the data saved by the worker of an extension (it must have ``add_data_preparer``)"""
@@ -220,7 +285,8 @@ class OntologyManager(DashboardMixin, ManagerBase):
         if worker not in self._ontology_savers:
             self._ontology_savers[worker] = make_ontology_saver(
                 lambda: self.source, lambda: self.assignment,
-                lambda: getattr(getattr(worker, '_app', None), 'h5saver', None))
+                lambda: getattr(getattr(worker, '_app', None), 'h5saver', None),
+                lambda: [self._measurement])
         worker.add_data_preparer(self._ontology_savers[worker])
         if worker not in self._workers:
             self._workers.append(worker)
@@ -327,7 +393,7 @@ class OntologyManager(DashboardMixin, ManagerBase):
         rows = [ChannelRow(key=channel.key, kind=channel.kind, name=channel.name, group=GROUP_TITLES[channel.kind],
                            module='' if channel.kind == ACTUATOR else channel.module,  # an actuator is its own channel
                            term_label=self._term_label(channel.key),
-                           value_text=f'{channel.last_value} {channel.units}'.strip(),
+                           value_text=f'{_shown(channel.last_value)} {channel.units}'.strip(),
                            status=self.status_of(channel.key, channel.kind))
                 for channel in sorted(self.channels, key=lambda c: (c.kind != ACTUATOR, c.module))]
         known = {channel.key for channel in self.channels}

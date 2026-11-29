@@ -411,6 +411,102 @@ its current value) and the state, chosen in a list of the kinds of the term of t
 A state that is a kind of the wanted one is accepted: a value associated with *Beam blocked* also answers a request
 for a more general state, such as *Beam block* itself.
 
+The measurement an extension is taking
+--------------------------------------
+
+**The problem.** On an absorption bench, one spectrometer gives three different spectra depending on where the
+actuators are: with the beam blocked it measures the dark, with the beam open and the reference cuvette it measures the
+reference, and with the sample cuvette it measures the sample. The channel of the spectrometer is the same each time,
+so it keeps one general term, *Spectrum*. The finer meaning (*Dark spectrum*, *Reference spectrum*, *Sample spectrum*)
+is not a property of the channel, it is a property of the measurement being taken, so it is not assigned in the manager.
+
+**Who knows it.** The extension. It is the extension that puts the bench in a state and starts the acquisition, whether
+the user clicked "take the dark" or a sequence runs it, so it knows what it is measuring. It tells the manager before it
+saves, and the manager then annotates the data with that finer term.
+
+**What you need first.** Three things are in place before the extension can say anything:
+
+1. the channel of the spectrometer has the term *Spectrum* in the manager,
+2. each value of each actuator is associated with a state, as in *Values of an actuator: states* (for example ``1`` of
+   the beam block is *Beam blocked* and ``0`` is *Beam open*),
+3. the ontology says which states a finer term needs, with ``pymodaq:requiresState`` (see the states section above):
+   *Dark spectrum* needs *Beam blocked*.
+
+.. graphviz::
+   :caption: What happens when the extension takes a dark spectrum
+
+   digraph measurement {
+     rankdir=LR; nodesep=0.4; ranksep=0.55; node [shape=box, fontname="Helvetica", fontsize=10, style=filled];
+     edge [fontname="Helvetica", fontsize=9];
+     ext [label="extension\nputs the bench in the\nstate of the dark,\nstarts the acquisition", fillcolor="#eeeeee"];
+     mgr [label="OntologyManager\nset_measurement(\nDark spectrum)", fillcolor="#b5d3ee"];
+     prep [label="annotator\n(data preparer)", fillcolor="#fbe5cc"];
+     h5 [label="saved file\nspectrum with\nsemantic_iri =\nDark spectrum", shape=note, fillcolor="#e2f0d9"];
+     ext -> mgr [label="1. says what\nit measures"];
+     mgr -> ext [label="2. problems with\nthe actuators\n(a list, often empty)", style=dashed];
+     mgr -> prep [label="3. the annotator\nreads the measurement"];
+     prep -> h5 [label="4. at the first bundle of\nan acquisition, writes the\nfiner term (the channel\nkeeps Spectrum)"];
+   }
+
+**A worked example.** The extension takes the three spectra one after the other:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 22 30 24 24
+
+    * - Step
+      - What the extension does
+      - What the actuators must be
+      - ``semantic_iri`` written on the spectrum
+    * - 1. dark
+      - ``manager.set_measurement(DARK_SPECTRUM)``, then saves
+      - beam block at the value of *Beam blocked*
+      - *Dark spectrum*
+    * - 2. reference
+      - ``manager.set_measurement(REFERENCE_SPECTRUM)``, then saves
+      - beam block at *Beam open*, holder at *Reference in beam*
+      - *Reference spectrum*
+    * - 3. sample
+      - ``manager.set_measurement(SAMPLE_SPECTRUM)``, then saves
+      - beam block at *Beam open*, holder at *Sample in beam*
+      - *Sample spectrum*
+
+Without ``set_measurement``, or after ``manager.set_measurement()`` with no argument, the spectrum keeps the term
+assigned to its channel (*Spectrum*). The finer term is written only on the channels whose assigned term it is a kind
+of: a *Dark spectrum* replaces *Spectrum*, but it does not replace a channel assigned *Temperature*.
+
+.. graphviz::
+   :caption: What the check compares
+
+   digraph check {
+     rankdir=LR; nodesep=0.35; ranksep=0.5; node [shape=box, fontname="Helvetica", fontsize=10, style=filled];
+     edge [fontname="Helvetica", fontsize=9];
+     term [label="Dark spectrum\nrequires\nBeam blocked", fillcolor="#fbe5cc"];
+     table [label="table of states\nShutter = 1\nis Beam blocked", fillcolor="#fbe5cc"];
+     now [label="actuators now\n(read from the Dashboard)\nShutter is at 0", fillcolor="#eeeeee"];
+     res [label="problem\n'Shutter is at 0,\nBeam blocked needs 1'", fillcolor="#f8d7d3"];
+     term -> table [label="which value\nstands for it?"];
+     table -> res [label="needs 1"];
+     now -> res [label="is at 0"];
+   }
+
+**Checking that the bench is where the measurement needs it.** ``set_measurement`` returns a list of problems, empty
+when all is right. It reads the actuators again from the Dashboard and compares each one with the state the finer term
+requires. For example, if the extension says *Dark spectrum* while the beam block is at ``0``, which is *Beam open*:
+
+.. code-block:: python
+
+    problems = manager.set_measurement(DARK_SPECTRUM)
+    # ['Shutter is at 0, Beam blocked needs 1']
+
+The same list is logged as a warning. The manager never refuses to save: it is up to the extension to decide, for
+example to ask the user whether to go on. ``manager.check_states(DARK_SPECTRUM)`` gives the same list without changing
+the measurement. When a state has no value associated yet, the message says so
+(``no value of an actuator is associated with Beam blocked``), which tells the user to complete the table of states.
+
+**What the manager does not do.** It does not move the actuators and it does not start the acquisition: the extension
+does, with the moves given by ``manager.moves_for_states``. The manager only annotates the data and checks.
+
 Status of a channel
 -------------------
 

@@ -69,6 +69,21 @@ def test_save_ontology_in_file_writes_a_group_with_a_string_dataset(ontology_sou
         reader.close_file()
 
 
+def test_the_extra_terms_are_in_the_excerpt_too(ontology_source, tmp_path):
+    path = tmp_path / 'g.h5'
+    h5 = make_saver(path)
+    assert save_ontology_in_file(h5, ontology_source, Assignment({'Det/x': PHOTODIODE}),
+                                 ['http://example.org/o#Temperature'])
+    h5.close_file()
+    reader = H5BrowserUtil(backend='h5py')
+    reader.init_file(file_name=path, new_file=False, mode='r')
+    try:
+        text = reader.root().children()['Ontology'].children()['excerpt'].read()
+        assert 'Temperature' in ''.join(t if isinstance(t, str) else bytes(t).decode() for t in text)
+    finally:
+        reader.close_file()
+
+
 def test_nothing_saved_without_terms_or_file(ontology_source, tmp_path):
     h5 = make_saver(tmp_path / 'g.h5')
     assert not save_ontology_in_file(h5, ontology_source, Assignment())
