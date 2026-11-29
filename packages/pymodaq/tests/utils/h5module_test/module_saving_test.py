@@ -13,7 +13,7 @@ import pytest
 from pymodaq_data.h5modules.saving import H5SaverLowLevel
 from pymodaq_data.h5modules import backends
 from pymodaq_data.h5modules.file_actions import FileActions
-from pymodaq_data.h5modules.ext_saving_events import ExtSavingEvents
+from pymodaq_data.h5modules.ext_saving_events import ExtSavingEvents, SavingEventsMixin
 from pymodaq.utils.h5modules.module_saving import DetectorSaver, ScanSaver, GroupModuleType, TimeModuleSaver
 
 from pymodaq_gui.parameter import Parameter
@@ -331,6 +331,5 @@ class TestExtSavingEvents:
 
         assert [name for name, _ in events] == ['started', 'ended']
 
-    def test_extension_saver_is_a_saving_reporter(self, scan_saver):
-        from pymodaq_gui.utils.custom_app import SavingReporter
-        assert isinstance(scan_saver, SavingReporter)
+    def test_extension_saver_tells_the_saving_events(self, scan_saver):
+        assert isinstance(scan_saver, SavingEventsMixin)

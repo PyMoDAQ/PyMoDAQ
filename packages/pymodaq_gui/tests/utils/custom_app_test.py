@@ -4,6 +4,7 @@ import pytest
 import qt_themes
 from qtpy import QtWidgets
 
+from pymodaq_data.h5modules.ext_saving_events import SavingEventsMixin
 from pymodaq_gui.utils.custom_app import CustomApp, WorkFlowActions
 
 
@@ -148,11 +149,12 @@ class TestSnapshot:
         app.end_saving()  # nothing to end, no error
 
 
-class FakeReporter:
+class FakeReporter(SavingEventsMixin):
     """A saver that tells the saving events, as the ExtensionSaver does"""
 
     def __init__(self, path):
-        self.saving = SimpleNamespace(saving_id='abc')
+        super().__init__()
+        self._open_savings = {'abc': SimpleNamespace(saving_id='abc')}
         self.path = path
         self.ended = []
 

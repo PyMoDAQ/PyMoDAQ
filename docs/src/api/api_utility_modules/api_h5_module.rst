@@ -77,7 +77,7 @@ the file while a scan is in progress.
 
 .. automodule:: pymodaq_data.h5modules.ext_saving_events
    :no-index:
-   :members: ExtSavingEvents, ExtSavingInfo
+   :members: ExtSavingEvents, ExtSavingInfo, SavingEventsMixin
 
 .. currentmodule:: pymodaq_data.h5modules.file_copy
 

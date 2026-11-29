@@ -1,6 +1,6 @@
 import inspect
 from pathlib import Path
-from typing import Any, Union, TYPE_CHECKING, Dict, List, Optional, Iterable, Protocol, runtime_checkable
+from typing import Any, Union, TYPE_CHECKING, Dict, List, Optional, Iterable
 
 import qt_themes
 from qt_themes import Theme
@@ -8,7 +8,7 @@ from qtpy.QtCore import QObject, QLocale
 from qtpy import QtCore, QtWidgets
 
 from pymodaq_data.h5modules.data_saving import DataToExportSaver
-from pymodaq_data.h5modules.ext_saving_events import ExtSavingInfo
+from pymodaq_data.h5modules.ext_saving_events import SavingEventsMixin
 from pymodaq_gui.h5modules.saving import H5Saver
 from pymodaq_gui.managers.runner_thread_manager import WorkerThreadManager
 from pymodaq_gui.managers.h5manager import FileStatus, H5Manager, FileAction
@@ -28,28 +28,6 @@ from pymodaq_gui.utils.styling import ThemeColor
 
 logger = set_logger(get_module_name(__file__))
 config = Config()
-
-
-@runtime_checkable
-class SavingReporter(Protocol):
-    """What a saver of an extension must offer to tell the saving events (see ``ExtSavingEvents``)
-
-    ``pymodaq.utils.h5modules.module_saving.ExtensionSaver`` does it. The other savers do not, and the app
-    then has no saving to report.
-    """
-
-    @property
-    def saving(self) -> Optional[ExtSavingInfo]:
-        """The last saving that started and did not end yet, None if there is none"""
-        ...
-
-    def snapshot_file_path(self, saving_id: Optional[str] = None) -> Optional[Path]:
-        """Where the picture of a saving is written, None if there is no such saving or no file"""
-        ...
-
-    def end_saving(self, snapshot_path: Optional[Path] = None, saving_id: Optional[str] = None) -> None:
-        """Tell the registered actions that a saving is over"""
-        ...
 
 
 class WorkFlowActions(StrEnum):
@@ -340,10 +318,10 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         return None
 
     @property
-    def saving_reporter(self) -> Optional[SavingReporter]:
-        """The saver of the app if it tells the saving events (see :class:`SavingReporter`), else None"""
+    def saving_reporter(self) -> Optional[SavingEventsMixin]:
+        """The saver of the app if it tells the saving events (see :class:`SavingEventsMixin`), else None"""
         saver = self.module_and_data_saver
-        return saver if isinstance(saver, SavingReporter) else None
+        return saver if isinstance(saver, SavingEventsMixin) else None
 
     def current_saving_id(self) -> Optional[str]:
         """The id of the last saving of the app that did not end, None if there is none"""

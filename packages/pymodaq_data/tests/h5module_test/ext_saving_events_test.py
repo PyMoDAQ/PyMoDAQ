@@ -2,10 +2,11 @@
 """Tests of the events sent when an extension starts and ends a saving"""
 import dataclasses
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 
-from pymodaq_data.h5modules.ext_saving_events import ExtSavingEvents, ExtSavingInfo
+from pymodaq_data.h5modules.ext_saving_events import ExtSavingEvents, ExtSavingInfo, SavingEventsMixin
 
 
 @pytest.fixture(autouse=True)
@@ -98,3 +99,55 @@ class TestPayload:
     def test_ended_saving_keeps_the_payload(self):
         info = ExtSavingInfo(extension='MyScan', payload={'a': {'b': 1}})
         assert dict(info.ended().payload['a']) == {'b': 1}
+
+
+class TestSavingEventsMixin:
+    class Host(SavingEventsMixin):
+        """What a saver using the mixin must have: a saver of the h5 file and a module"""
+
+        def __init__(self, tmp_path):
+            super().__init__()
+            self._h5saver = SimpleNamespace(h5_file_path=tmp_path, h5_file_name='scan.h5')
+            self._module = SimpleNamespace(title='Scan', saving_payload=lambda: {'scan_type': 'Scan1D'})
+
+    @pytest.fixture
+    def host(self, tmp_path):
+        return self.Host(tmp_path)
+
+    @pytest.fixture
+    def events(self):
+        received = []
+        ExtSavingEvents.register('mixin_test', on_started=lambda info: received.append(('started', info)),
+                                 on_ended=lambda info: received.append(('ended', info)))
+        yield received
+        ExtSavingEvents.unregister('mixin_test')
+
+    def test_no_saving_before_it_starts(self, host):
+        assert host.saving is None
+
+    def test_started_and_ended_savings_are_told(self, host, events, tmp_path):
+        host.saving_started()
+        started = host.saving
+        host.end_saving()
+
+        assert [name for name, _ in events] == ['started', 'ended']
+        assert events[0][1] == started
+        assert events[1][1].saving_id == started.saving_id
+        assert events[1][1].h5_path == tmp_path / 'scan.h5'
+        assert dict(events[1][1].payload) == {'scan_type': 'Scan1D'}
+        assert host.saving is None
+
+    def test_picture_is_next_to_the_h5_file(self, host, tmp_path):
+        host.saving_started()
+
+        path = host.snapshot_file_path()
+
+        assert path.parent == tmp_path
+        assert path.name == f'scan_{host.saving.saving_id[:8]}.png'
+
+    def test_each_host_has_its_own_savings(self, tmp_path):
+        first, second = self.Host(tmp_path), self.Host(tmp_path)
+
+        first.saving_started()
+
+        assert second.saving is None
