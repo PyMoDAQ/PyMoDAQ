@@ -8,7 +8,7 @@ the extensions: it only reads the information given in the :class:`ExtSavingInfo
 
 The end of a saving is the end of the writing of its group: the h5 file may stay open (the restart of an optimizer goes on in
 the same file). The closing of the files is announced by
-:class:`~pymodaq_data.h5modules.file_actions.FileActions`, not here.
+:class:`~pymodaq_data.h5modules.h5_file_events.H5FileEvents`, not here.
 """
 import dataclasses
 from datetime import datetime
@@ -17,7 +17,7 @@ import threading
 from types import MappingProxyType
 from typing import Any, Callable, Dict, List, Mapping, Optional
 
-from pymodaq_data.h5modules.file_actions import FileActions
+from pymodaq_data.h5modules.h5_file_events import H5FileEvents
 from pymodaq_utils.logger import set_logger, get_module_name
 
 logger = set_logger(get_module_name(__file__))
@@ -91,7 +91,7 @@ ExtSavingEvent = Callable[[ExtSavingInfo], None]  # what an action calls: it rec
 
 
 @dataclasses.dataclass(frozen=True)
-class ExtSavingAction:
+class SavingListener:
     """The two functions of an action, each of them can be None. It cannot be modified once created"""
     on_started: Optional[ExtSavingEvent] = None
     on_ended: Optional[ExtSavingEvent] = None
@@ -100,12 +100,12 @@ class ExtSavingAction:
 class ExtSavingEvents:
     """List of the actions to call when an extension starts or ends a saving, each one has a name
 
-    As :class:`~pymodaq_data.h5modules.file_actions.FileActions`, the class is used directly, as a registry,
+    As :class:`~pymodaq_data.h5modules.h5_file_events.H5FileEvents`, the class is used directly, as a registry,
     and is never instantiated. The functions are called in the thread of the extension, so they should return
     quickly and give a long work to a thread of their own. If an action fails, the error is logged and the
     saving continues.
     """
-    _actions: Dict[str, ExtSavingAction] = {}  # the registered actions, by name
+    _actions: Dict[str, SavingListener] = {}  # the registered actions, by name
     _lock = threading.RLock()
 
     def __new__(cls, *args, **kwargs):
@@ -115,7 +115,7 @@ class ExtSavingEvents:
     def register(cls, name: str, on_started: Optional[ExtSavingEvent] = None, on_ended: Optional[ExtSavingEvent] = None):
         """Register (or replace) the action called ``name``"""
         with cls._lock:
-            cls._actions[name] = ExtSavingAction(on_started, on_ended)
+            cls._actions[name] = SavingListener(on_started, on_ended)
 
     @classmethod
     def unregister(cls, name: str):
@@ -214,10 +214,10 @@ class SavingEventsMixin:
     def end_saving(self, snapshot_path: Optional[Path] = None, saving_id: Optional[str] = None):
         """Tell the registered actions that a saving is over: the module has finished writing its group
 
-        The h5 file may stay open, its closing is told by the :class:`FileActions`.
+        The h5 file may stay open, its closing is told by the :class:`H5FileEvents`.
 
         Nothing happens if the saving is unknown or already ended. A picture of the module, if any, is a file
-        written by PyMoDAQ: it is announced to the :class:`FileActions` as a closed file, so it can be copied as the
+        written by PyMoDAQ: it is announced to the :class:`H5FileEvents` as a closed file, so it can be copied as the
         h5 files are.
 
         Parameters
@@ -235,5 +235,5 @@ class SavingEventsMixin:
             return
         info = saving.ended(snapshot_path)
         if snapshot_path is not None:
-            FileActions.notify_closed(snapshot_path)
+            H5FileEvents.notify_closed(snapshot_path)
         ExtSavingEvents.notify_ended(info)

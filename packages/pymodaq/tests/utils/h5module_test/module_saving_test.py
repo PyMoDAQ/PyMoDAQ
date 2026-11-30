@@ -12,7 +12,7 @@ import pytest
 
 from pymodaq_data.h5modules.saving import H5SaverLowLevel
 from pymodaq_data.h5modules import backends
-from pymodaq_data.h5modules.file_actions import FileActions
+from pymodaq_data.h5modules.h5_file_events import H5FileEvents
 from pymodaq_data.h5modules.ext_saving_events import ExtSavingEvents, SavingEventsMixin
 from pymodaq.utils.h5modules.module_saving import DetectorSaver, ScanSaver, GroupModuleType, TimeModuleSaver
 
@@ -291,13 +291,13 @@ class TestExtSavingEvents:
 
     def test_snapshot_is_announced_as_a_closed_file(self, scan_saver, events):
         closed = []
-        FileActions.register('test_png', on_closed=closed.append)
+        H5FileEvents.register('test_png', on_closed=closed.append)
         try:
             scan_saver.get_set_node()
             path = scan_saver.snapshot_file_path()
             scan_saver.end_saving(path)
         finally:
-            FileActions.unregister('test_png')
+            H5FileEvents.unregister('test_png')
 
         assert path.suffix == '.png'
         assert closed == [path]

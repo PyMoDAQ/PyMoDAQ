@@ -67,11 +67,11 @@ the file while a scan is in progress.
    :members: collect_datasets, refresh_datasets, refresh_cached
 
 
-.. currentmodule:: pymodaq_data.h5modules.file_actions
+.. currentmodule:: pymodaq_data.h5modules.h5_file_events
 
-.. automodule:: pymodaq_data.h5modules.file_actions
+.. automodule:: pymodaq_data.h5modules.h5_file_events
    :no-index:
-   :members: FileActions
+   :members: H5FileEvents
 
 .. currentmodule:: pymodaq_data.h5modules.ext_saving_events
 
