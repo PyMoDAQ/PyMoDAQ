@@ -132,8 +132,36 @@ class BaseDataDisplayer(QObject):
         elif isinstance(roi, SimpleRectROI):
             x, y = roi.pos().x(), roi.pos().y()
             width, height = roi.size().x(), roi.size().y()
-            self._nav_limits = (int(x), int(y), int(width), int(height))
+            self._nav_limits = (x, y, width, height)
         self.update_nav_data(*self._nav_limits)
+
+    @staticmethod
+    def _value_to_index(axis, value: float) -> int:
+        """Convert a position along an axis (axis units, i.e. what the ROIs of the viewers give) into the
+        corresponding (clipped) index of the axis data. Works for ascending or descending axes."""
+        axis_data = np.asarray(axis.get_data(), dtype=float)
+        if len(axis_data) < 2:
+            return 0
+        indexes = np.arange(len(axis_data), dtype=float)
+        if axis_data[0] > axis_data[-1]:
+            axis_data, indexes = axis_data[::-1], indexes[::-1]
+        return int(round(float(np.interp(value, axis_data, indexes))))
+
+    def get_sig_slices_2D(self, data: DataWithAxes, x, y, width, height):
+        """Convert the 2D signal ROI (position and size in axis units) into slices of the signal indexes (isig)
+
+        The ROI of the signal viewer lives in real axis coordinates (the image is scaled with the axes), not in
+        pixel indexes. Returns None if the ROI is too small or None.
+        """
+        if width is None or height is None:
+            return None
+        sig_axes = [data.get_axis_from_index(index)[0] for index in data.sig_indexes]
+        y_axis, x_axis = sig_axes[0], sig_axes[1]
+        ix0, ix1 = sorted((self._value_to_index(x_axis, x), self._value_to_index(x_axis, x + width)))
+        iy0, iy1 = sorted((self._value_to_index(y_axis, y), self._value_to_index(y_axis, y + height)))
+        if ix1 - ix0 < 2 or iy1 - iy0 < 2:
+            return None
+        return slice(iy0, iy1), slice(ix0, ix1)
 
     @staticmethod
     def get_out_of_range_limits(x, y, width, height):
@@ -271,9 +299,9 @@ class UniformDataDisplayer(BaseDataDisplayer):
                 elif len(self._data.axes_manager.sig_shape) == 2:  # means 2D data, plot on 2D viewer
                     self._viewer2D.show_data(data)
                     if DEBUG_VIEWER:
-                        x, y, width, height = self.get_out_of_range_limits(*self._nav_limits)
-                        _data_sig = data.isig[y: y + height, x: x + width]
-                        self._debug_viewer_2D.show_data(_data_sig)
+                        slices = self.get_sig_slices_2D(data, *self._nav_limits)
+                        if slices is not None:
+                            self._debug_viewer_2D.show_data(data.isig[slices])
 
             except Exception as e:
                 logger.exception(str(e))
@@ -301,9 +329,9 @@ class UniformDataDisplayer(BaseDataDisplayer):
                 navigator_data = self._processor.get(self._filter_type).process(data.isig[indx:indy])
 
             elif len(data.axes_manager.sig_shape) == 2:  # signal data is 2D
-                x, y, width, height = self.get_out_of_range_limits(x, y, width, height)
-                if not (width is None or height is None or width < 2 or height < 2):
-                    navigator_data = self._processor.get(self._filter_type).process(data.isig[y: y + height, x: x + width])
+                slices = self.get_sig_slices_2D(data, x, y, width, height)
+                if slices is not None:
+                    navigator_data = self._processor.get(self._filter_type).process(data.isig[slices])
                 else:
                     navigator_data = None
             else:
@@ -392,9 +420,9 @@ class SpreadDataDisplayer(BaseDataDisplayer):
                 elif len(self._data.axes_manager.sig_shape) == 2:  # means 2D data, plot on 2D viewer
                     self._viewer2D.show_data(data)
                     if DEBUG_VIEWER:
-                        x, y, width, height = self.get_out_of_range_limits(*self._nav_limits)
-                        _data_sig = data.isig[y: y + height, x: x + width]
-                        self._debug_viewer_2D.show_data(_data_sig)
+                        slices = self.get_sig_slices_2D(data, *self._nav_limits)
+                        if slices is not None:
+                            self._debug_viewer_2D.show_data(data.isig[slices])
 
             except Exception as e:
                 logger.exception(str(e))
@@ -439,9 +467,9 @@ class SpreadDataDisplayer(BaseDataDisplayer):
                 navigator_data = self._processor.get(self._filter_type).process(data.isig[ind_x:ind_y])
 
             elif len(data.axes_manager.sig_shape) == 2:  # signal data is 2D
-                x, y, width, height = self.get_out_of_range_limits(x, y, width, height)
-                if not (width is None or height is None or width < 2 or height < 2):
-                    navigator_data = self._processor.get(self._filter_type).process(data.isig[y: y + height, x: x + width])
+                slices = self.get_sig_slices_2D(data, x, y, width, height)
+                if slices is not None:
+                    navigator_data = self._processor.get(self._filter_type).process(data.isig[slices])
                 else:
                     navigator_data = None
             else:
