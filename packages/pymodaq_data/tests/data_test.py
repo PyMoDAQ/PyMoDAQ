@@ -1288,6 +1288,34 @@ class TestSlicingUniform:
         assert data_sliced.nav_indexes == (0,)
 
 
+    def test_slice_by_value_robustness(self):
+        sig_y = np.linspace(100, 200, 40)
+        sig_x = np.linspace(-50, 50, 30)
+        arr = np.random.rand(4, 5, 40, 30)
+
+        def make(y_axis_values):
+            axes = [data_mod.Axis('ny', data=np.arange(4.), index=0),
+                    data_mod.Axis('nx', data=np.arange(5.), index=1),
+                    data_mod.Axis('sy', data=y_axis_values, index=2),
+                    data_mod.Axis('sx', data=sig_x, index=3)]
+            return data_mod.DataRaw('d', data=[arr], nav_indexes=(0, 1), axes=axes)
+
+        data = make(sig_y)
+        # limits outside of the axis are clipped
+        assert data.vsig[0:1000, -1000:1000].shape == (4, 5, 40, 30)
+        # order of limits does not matter
+        assert data.vsig[130:110, 10:-10] == data.vsig[110:130, -10:10]
+        # descending axis gives the same data (flipped axis) as the equivalent index slicing
+        data_desc = make(sig_y[::-1])
+        sliced = data_desc.vsig[110:130, :]
+        assert np.all(sliced.axes_manager.get_axis_from_index(2)[0].get_data() >= 110)
+        assert np.all(sliced.axes_manager.get_axis_from_index(2)[0].get_data() <= 130 + 5)
+        # no selection
+        with pytest.raises(ValueError):
+            data.vsig[300:400, :]
+        with pytest.raises(ValueError):
+            data.vsig[110:110.1, :]
+
     def test_slice_signal(self, init_data_uniform):
         data_raw = init_data_uniform
         Ndata0 = DATA2D.shape[0]

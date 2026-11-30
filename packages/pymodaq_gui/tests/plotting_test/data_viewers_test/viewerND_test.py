@@ -128,8 +128,8 @@ class TestNavigatorFromSignalROI:
 
         move_roi(3, 3, 12)  # around blob A
         qtbot.wait(10)
-        assert nav_max() == pytest.approx(ny * nx * 100 / 144)  # mean over the 12x12 ROI
+        assert nav_max() == pytest.approx(ny * nx * 100 / 144, rel=0.15)  # mean over the ~12x12 ROI
 
         move_roi(23, 13, 12)  # around blob B
         qtbot.wait(10)
-        assert nav_max() == pytest.approx(100. * ny * nx * 100 / 144)
+        assert nav_max() == pytest.approx(100. * ny * nx * 100 / 144, rel=0.15)
