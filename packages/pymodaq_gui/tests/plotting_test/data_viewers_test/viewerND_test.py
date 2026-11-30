@@ -176,3 +176,31 @@ class TestNavigatorFromSignalROI:
         move_roi(23, 13, 12)  # around blob B
         qtbot.wait(10)
         assert nav_max() == pytest.approx(100. * ny * nx * 100 / 144, rel=0.15)
+
+    def test_roi_outside_or_tiny(self, init_viewernd, qtbot):
+        viewer = init_viewernd
+        arr = np.random.rand(4, 5, 40, 30) + 1.
+        axes = [data_mod.Axis('ny', data=np.arange(4.), index=0),
+                data_mod.Axis('nx', data=np.arange(5.), index=1),
+                data_mod.Axis('sy', data=np.linspace(100, 200, 40), index=2),
+                data_mod.Axis('sx', data=np.linspace(-50, 50, 30), index=3)]
+        viewer.show_data(data_mod.DataRaw('d', data=[arr], nav_indexes=(0, 1), axes=axes))
+
+        def nav():
+            return np.asarray(viewer.navigator2D._raw_data.data[0])
+
+        viewer.viewer2D.roi.setPos((-20, 120))
+        viewer.viewer2D.roi.setSize((30, 30))
+        qtbot.wait(10)
+        assert nav().shape == (4, 5) and np.all(np.isfinite(nav()))
+
+        # entirely outside of the signal axes: the navigator is blanked (not left with the old image)
+        viewer.viewer2D.roi.setPos((500, 500))
+        qtbot.wait(10)
+        assert nav().shape == (4, 5) and np.all(np.isnan(nav()))
+
+        # thinner than a pixel but inside: snapped to the closest points
+        viewer.viewer2D.roi.setPos((0, 150))
+        viewer.viewer2D.roi.setSize((0.1, 0.1))
+        qtbot.wait(10)
+        assert nav().shape == (4, 5) and np.all(np.isfinite(nav()))
