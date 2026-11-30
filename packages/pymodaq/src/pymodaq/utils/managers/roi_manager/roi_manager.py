@@ -127,6 +127,7 @@ class ROIManager(DashboardMixin, ManagerBase):
         self.connect_action('update_viewers', self.update_viewer_list_from_dashboard)
 
     def save_entries(self, entry_path: Path = None):
+        self.update_roi_list()  # the list only knows the ROIs of the last refresh, not the ones added since
         objects = []
         for subentry in self.saved_rois.settings['rois']['selected']:
             module_name, viewer_name, roi_name, descriptor = subentry.split('/')
@@ -204,18 +205,30 @@ class ROIManager(DashboardMixin, ManagerBase):
         self.update_roi_list_from_entry(entry_path)
 
     def update_roi_list(self):
+        """ Refresh the list of ROIs from the live viewers selected in the *Viewers* list
+
+        The ROIs checked in the list stay checked, the ROIs that were not in the list yet are checked.
+        """
+        previous = self.saved_rois.settings['rois']
         roi_list = []
         for subentry in self.settings['viewers']['selected']:
             module_name, viewer_name = subentry.split('/')
             detector = self.modules_manager.get_mod_from_name(module_name)
-            viewer: Viewer1D | Viewer2D = find_objects_in_list_from_attr_name_val(detector.viewers, 'title', viewer_name)[0]
+            if detector is None:
+                continue
+            viewers = find_objects_in_list_from_attr_name_val(detector.viewers, 'title', viewer_name)
+            if len(viewers) == 0:
+                continue
+            viewer: Viewer1D | Viewer2D = viewers[0]
             if viewer.roi_manager is not None:
                 for roi_meta in viewer.roi_manager.ROIs:
                     roi_list.append(self.format_roi(roi_meta.param,
                                                     module_name,
                                                     viewer_name))
+        selected = [roi for roi in roi_list
+                    if roi in previous['selected'] or roi not in previous['all_items']]
         self.saved_rois.settings.child('rois').setValue({'all_items': roi_list,
-                                                         'selected': roi_list})
+                                                         'selected': selected})
 
     @staticmethod
     def format_roi(roi_param: RoiParameter, module_name: str, viewer_name: str):
@@ -229,6 +242,7 @@ class ROIManager(DashboardMixin, ManagerBase):
                 viewers_name.append(f'{detector.title}/{viewer.title}')
         self.settings.child('viewers').setValue({'all_items': viewers_name,
                                                  'selected': viewers_name})
+        self.update_roi_list()  # value_changed is not fired if the viewers did not change
 
 
 if __name__ == "__main__":
