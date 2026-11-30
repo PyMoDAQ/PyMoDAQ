@@ -2,9 +2,9 @@
 """Events sent when an extension starts and ends a saving (a scan, a logging, a ramp...)
 
 An extension that saves data (see :class:`~pymodaq.utils.h5modules.module_saving.ExtensionSaver`) tells the
-registered actions when a saving starts and when it ends. An action receives a :class:`ExtSavingInfo` and can, for
+registered actions when a saving starts and when it ends. An action receives a :class:`SavingInfo` and can, for
 instance, create an entry in an electronic lab notebook, then update it. The action does not need to know
-the extensions: it only reads the information given in the :class:`ExtSavingInfo`.
+the extensions: it only reads the information given in the :class:`SavingInfo`.
 
 The end of a saving is the end of the writing of its group: the h5 file may stay open (the restart of an optimizer goes on in
 the same file). The closing of the files is announced by
@@ -43,7 +43,7 @@ def freeze(value: Any) -> Any:
 
 
 @dataclasses.dataclass(frozen=True)
-class ExtSavingInfo:
+class SavingInfo:
     """What is known about a saving. It cannot be modified: the end of a saving gets a new one, made with :meth:`ended`
 
     Attributes
@@ -82,22 +82,22 @@ class ExtSavingInfo:
         """What identifies the saving in its file: the path of its group"""
         return self.group_path
 
-    def ended(self, snapshot_path: Optional[Path] = None) -> 'ExtSavingInfo':
+    def ended(self, snapshot_path: Optional[Path] = None) -> 'SavingInfo':
         """The same saving, with its end time taken now and the picture taken at its end"""
         return dataclasses.replace(self, ended_at=iso_now(), snapshot_path=snapshot_path)
 
 
-ExtSavingEvent = Callable[[ExtSavingInfo], None]  # what an action calls: it receives the information on the saving
+SavingEvent = Callable[[SavingInfo], None]  # what an action calls: it receives the information on the saving
 
 
 @dataclasses.dataclass(frozen=True)
 class SavingListener:
     """The two functions of an action, each of them can be None. It cannot be modified once created"""
-    on_started: Optional[ExtSavingEvent] = None
-    on_ended: Optional[ExtSavingEvent] = None
+    on_started: Optional[SavingEvent] = None
+    on_ended: Optional[SavingEvent] = None
 
 
-class ExtSavingEvents:
+class SavingEvents:
     """List of the actions to call when an extension starts or ends a saving, each one has a name
 
     As :class:`~pymodaq_data.h5modules.h5_file_events.H5FileEvents`, the class is used directly, as a registry,
@@ -112,7 +112,7 @@ class ExtSavingEvents:
         raise TypeError(f'{cls.__name__} is a registry: use its class methods, do not create an instance')
 
     @classmethod
-    def register(cls, name: str, on_started: Optional[ExtSavingEvent] = None, on_ended: Optional[ExtSavingEvent] = None):
+    def register(cls, name: str, on_started: Optional[SavingEvent] = None, on_ended: Optional[SavingEvent] = None):
         """Register (or replace) the action called ``name``"""
         with cls._lock:
             cls._actions[name] = SavingListener(on_started, on_ended)
@@ -128,17 +128,17 @@ class ExtSavingEvents:
             return list(cls._actions)
 
     @classmethod
-    def notify_started(cls, info: ExtSavingInfo):
+    def notify_started(cls, info: SavingInfo):
         """Run the ``on_started`` functions: a run has just started"""
         cls._notify('on_started', info)
 
     @classmethod
-    def notify_ended(cls, info: ExtSavingInfo):
+    def notify_ended(cls, info: SavingInfo):
         """Run the ``on_ended`` functions: a saving is over (its file may stay open)"""
         cls._notify('on_ended', info)
 
     @classmethod
-    def _notify(cls, event: str, info: ExtSavingInfo):
+    def _notify(cls, event: str, info: SavingInfo):
         with cls._lock:
             actions = list(cls._actions.items())  # a copy: an action may register another one
 
@@ -154,7 +154,7 @@ class ExtSavingEvents:
 
 
 class SavingEventsMixin:
-    """Mixin for the savers that tell the :class:`ExtSavingEvents` when a saving starts and when it ends
+    """Mixin for the savers that tell the :class:`SavingEvents` when a saving starts and when it ends
 
     The saver using it (the ``ExtensionSaver`` for instance) must have a ``_h5saver`` (the saver of the h5 file) and
     a ``_module`` with a ``title`` and a ``saving_payload()`` method (a ``CustomApp`` for instance). It calls
@@ -166,15 +166,15 @@ class SavingEventsMixin:
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self._open_savings: Dict[str, ExtSavingInfo] = {}  # the savings that started and did not end yet, by id
+        self._open_savings: Dict[str, SavingInfo] = {}  # the savings that started and did not end yet, by id
 
     @property
-    def saving(self) -> Optional[ExtSavingInfo]:
+    def saving(self) -> Optional[SavingInfo]:
         """The last saving that started and did not end yet (see :meth:`saving_started`), None if there is none"""
         return list(self._open_savings.values())[-1] if self._open_savings else None
 
     def saving_started(self, node: Any):
-        """Tell the registered actions (see :class:`ExtSavingEvents`) that a saving starts, in the current h5 file
+        """Tell the registered actions (see :class:`SavingEvents`) that a saving starts, in the current h5 file
 
         Called when the group ``node`` is created for the saving. The start time is written in the group as the
         ``saving_start`` attribute. The information on the saving is given by the module (``saving_payload``).
@@ -188,14 +188,14 @@ class SavingEventsMixin:
         except Exception as e:  # a payload that fails must not prevent the saving
             logger.warning(f'The payload of the saving of {self._module.title} could not be read: {e}')
             payload = {}
-        info = ExtSavingInfo(extension=self._module.title, h5_path=h5_path, payload=payload,
+        info = SavingInfo(extension=self._module.title, h5_path=h5_path, payload=payload,
                              group_path=str(node.path))
         try:
             node.set_attr('saving_start', info.started_at)
         except Exception as e:  # the attribute is a help for who reads the file: it must not prevent the saving
             logger.warning(f'The start time of the saving of {self._module.title} could not be written: {e}')
         self._open_savings[info.saving_id] = info
-        ExtSavingEvents.notify_started(info)
+        SavingEvents.notify_started(info)
 
     def snapshot_file_path(self, saving_id: Optional[str] = None) -> Optional[Path]:
         """Where the picture of a saving is saved: next to its h5 file. None if there is no such saving or no file
@@ -236,4 +236,4 @@ class SavingEventsMixin:
         info = saving.ended(snapshot_path)
         if snapshot_path is not None:
             H5FileEvents.notify_closed(snapshot_path)
-        ExtSavingEvents.notify_ended(info)
+        SavingEvents.notify_ended(info)

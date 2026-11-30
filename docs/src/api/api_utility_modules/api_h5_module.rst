@@ -73,11 +73,11 @@ the file while a scan is in progress.
    :no-index:
    :members: H5FileEvents
 
-.. currentmodule:: pymodaq_data.h5modules.ext_saving_events
+.. currentmodule:: pymodaq_data.h5modules.saving_events
 
-.. automodule:: pymodaq_data.h5modules.ext_saving_events
+.. automodule:: pymodaq_data.h5modules.saving_events
    :no-index:
-   :members: ExtSavingEvents, ExtSavingInfo, SavingEventsMixin
+   :members: SavingEvents, SavingInfo, SavingEventsMixin
 
 .. currentmodule:: pymodaq_data.h5modules.file_copy
 

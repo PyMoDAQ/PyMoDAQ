@@ -4,7 +4,7 @@ import pytest
 import qt_themes
 from qtpy import QtWidgets
 
-from pymodaq_data.h5modules.ext_saving_events import SavingEventsMixin
+from pymodaq_data.h5modules.saving_events import SavingEventsMixin
 from pymodaq_gui.utils.custom_app import CustomApp, WorkFlowActions
 
 

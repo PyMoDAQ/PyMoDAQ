@@ -13,7 +13,7 @@ import pytest
 from pymodaq_data.h5modules.saving import H5SaverLowLevel
 from pymodaq_data.h5modules import backends
 from pymodaq_data.h5modules.h5_file_events import H5FileEvents
-from pymodaq_data.h5modules.ext_saving_events import ExtSavingEvents, SavingEventsMixin
+from pymodaq_data.h5modules.saving_events import SavingEvents, SavingEventsMixin
 from pymodaq.utils.h5modules.module_saving import DetectorSaver, ScanSaver, GroupModuleType, TimeModuleSaver
 
 from pymodaq_gui.parameter import Parameter
@@ -233,16 +233,16 @@ class TestTimeModuleSaver:
 
 
 
-class TestExtSavingEvents:
-    """The extension savers tell the ExtSavingEvents registry when a saving starts and when it ends"""
+class TestSavingEvents:
+    """The extension savers tell the SavingEvents registry when a saving starts and when it ends"""
 
     @pytest.fixture
     def events(self):
         received = []
-        ExtSavingEvents.register('test', on_started=lambda info: received.append(('started', info)),
+        SavingEvents.register('test', on_started=lambda info: received.append(('started', info)),
                            on_ended=lambda info: received.append(('ended', info)))
         yield received
-        ExtSavingEvents.unregister('test')
+        SavingEvents.unregister('test')
 
     @pytest.fixture
     def scan_saver(self, h5saver_with_settings):

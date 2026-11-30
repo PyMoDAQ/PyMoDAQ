@@ -8,7 +8,7 @@ from qtpy.QtCore import QObject, QLocale
 from qtpy import QtCore, QtWidgets
 
 from pymodaq_data.h5modules.data_saving import DataToExportSaver
-from pymodaq_data.h5modules.ext_saving_events import SavingEventsMixin
+from pymodaq_data.h5modules.saving_events import SavingEventsMixin
 from pymodaq_gui.h5modules.saving import H5Saver
 from pymodaq_gui.managers.runner_thread_manager import WorkerThreadManager
 from pymodaq_gui.managers.h5manager import FileStatus, H5Manager, FileAction

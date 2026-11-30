@@ -298,7 +298,7 @@ class TestSaveMetadata:
         assert node.attrs['date_time'] == '26/11/2026 22:14:03'
 
 
-class TestExtSavingEvents:
+class TestSavingEvents:
     def test_payload_describes_the_scan(self, scan):
         payload = scan.saving_payload()
 

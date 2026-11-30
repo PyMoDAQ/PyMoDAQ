@@ -6,35 +6,35 @@ from types import SimpleNamespace
 
 import pytest
 
-from pymodaq_data.h5modules.ext_saving_events import ExtSavingEvents, ExtSavingInfo, SavingEventsMixin
+from pymodaq_data.h5modules.saving_events import SavingEvents, SavingInfo, SavingEventsMixin
 
 
 @pytest.fixture(autouse=True)
 def clean_registry():
     yield
-    for name in ExtSavingEvents.names():
-        ExtSavingEvents.unregister(name)
+    for name in SavingEvents.names():
+        SavingEvents.unregister(name)
 
 
 def test_registry_cannot_be_instantiated():
     with pytest.raises(TypeError):
-        ExtSavingEvents()
+        SavingEvents()
 
 
 def test_saving_info_is_immutable():
-    info = ExtSavingInfo(extension='MyScan')
+    info = SavingInfo(extension='MyScan')
     with pytest.raises(dataclasses.FrozenInstanceError):
         info.extension = 'other'
 
 
 def test_times_have_an_offset_to_utc():
-    info = ExtSavingInfo(extension='MyScan')
+    info = SavingInfo(extension='MyScan')
     assert datetime.fromisoformat(info.started_at).utcoffset() is not None
     assert datetime.fromisoformat(info.ended().ended_at).utcoffset() is not None
 
 
 def test_ended_keeps_the_saving_and_adds_its_end():
-    info = ExtSavingInfo(extension='MyScan', payload={'a': 1})
+    info = SavingInfo(extension='MyScan', payload={'a': 1})
     ended = info.ended()
 
     assert info.ended_at is None  # the first one is not modified
@@ -45,43 +45,43 @@ def test_ended_keeps_the_saving_and_adds_its_end():
 
 def test_actions_are_called_in_each_event():
     calls = []
-    ExtSavingEvents.register('a', on_started=lambda i: calls.append('a started'), on_ended=lambda i: calls.append('a ended'))
-    ExtSavingEvents.register('b', on_ended=lambda i: calls.append('b ended'))
-    info = ExtSavingInfo(extension='MyScan')
+    SavingEvents.register('a', on_started=lambda i: calls.append('a started'), on_ended=lambda i: calls.append('a ended'))
+    SavingEvents.register('b', on_ended=lambda i: calls.append('b ended'))
+    info = SavingInfo(extension='MyScan')
 
-    ExtSavingEvents.notify_started(info)
-    ExtSavingEvents.notify_ended(info)
+    SavingEvents.notify_started(info)
+    SavingEvents.notify_ended(info)
 
     assert calls == ['a started', 'a ended', 'b ended']
 
 
 def test_failing_action_does_not_stop_the_others():
     calls = []
-    ExtSavingEvents.register('bad', on_started=lambda i: 1 / 0)
-    ExtSavingEvents.register('good', on_started=calls.append)
-    info = ExtSavingInfo(extension='MyScan')
+    SavingEvents.register('bad', on_started=lambda i: 1 / 0)
+    SavingEvents.register('good', on_started=calls.append)
+    info = SavingInfo(extension='MyScan')
 
-    ExtSavingEvents.notify_started(info)
+    SavingEvents.notify_started(info)
 
     assert calls == [info]
 
 
 def test_unregister():
-    ExtSavingEvents.register('a', on_started=print)
-    ExtSavingEvents.unregister('a')
-    ExtSavingEvents.unregister('a')  # unknown names are ignored
-    assert ExtSavingEvents.names() == []
+    SavingEvents.register('a', on_started=print)
+    SavingEvents.unregister('a')
+    SavingEvents.unregister('a')  # unknown names are ignored
+    assert SavingEvents.names() == []
 
 
 class TestPayload:
     def test_payload_cannot_be_modified(self):
-        info = ExtSavingInfo(extension='MyScan', payload={'scan_type': 'Scan1D'})
+        info = SavingInfo(extension='MyScan', payload={'scan_type': 'Scan1D'})
         with pytest.raises(TypeError):
             info.payload['scan_type'] = 'other'
 
     def test_payload_is_a_copy(self):
         payload = {'scan_type': 'Scan1D', 'detectors': ['a', 'b']}
-        info = ExtSavingInfo(extension='MyScan', payload=payload)
+        info = SavingInfo(extension='MyScan', payload=payload)
 
         payload['scan_type'] = 'other'
         payload['detectors'].append('c')
@@ -90,14 +90,14 @@ class TestPayload:
         assert info.payload['detectors'] == ('a', 'b')
 
     def test_nested_values_cannot_be_modified(self):
-        info = ExtSavingInfo(extension='MyScan', payload={'nested': {'a': [1, 2]}})
+        info = SavingInfo(extension='MyScan', payload={'nested': {'a': [1, 2]}})
 
         with pytest.raises(TypeError):
             info.payload['nested']['a'] = 3
         assert info.payload['nested']['a'] == (1, 2)
 
     def test_ended_saving_keeps_the_payload(self):
-        info = ExtSavingInfo(extension='MyScan', payload={'a': {'b': 1}})
+        info = SavingInfo(extension='MyScan', payload={'a': {'b': 1}})
         assert dict(info.ended().payload['a']) == {'b': 1}
 
 
@@ -128,10 +128,10 @@ class TestSavingEventsMixin:
     @pytest.fixture
     def events(self):
         received = []
-        ExtSavingEvents.register('mixin_test', on_started=lambda info: received.append(('started', info)),
+        SavingEvents.register('mixin_test', on_started=lambda info: received.append(('started', info)),
                                  on_ended=lambda info: received.append(('ended', info)))
         yield received
-        ExtSavingEvents.unregister('mixin_test')
+        SavingEvents.unregister('mixin_test')
 
     def test_no_saving_before_it_starts(self, host):
         assert host.saving is None

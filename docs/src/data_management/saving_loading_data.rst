@@ -77,18 +77,18 @@ it is really closed (not when the file is kept open by ``finalize_swmr(keep_open
 the files of an HSDS server, do not trigger them. The copy is one of these actions, named ``copy``.
 
 
-.. _ext_saving_events:
+.. _saving_events:
 
 Events of a saving
 ------------------
 
 An extension that saves data (the scan, the logger, the ramping, the sequencer or the optimizers) makes one saving
 for each scan, logging, ramp... in its own group of the h5 file. Other code can be told when a saving starts and when it ends with the registry of saving events
-(:class:`~pymodaq_data.h5modules.ext_saving_events.ExtSavingEvents`), as the file events tell when a file is closed. The time at which the saving really started is also written in its group, as the
+(:class:`~pymodaq_data.h5modules.saving_events.SavingEvents`), as the file events tell when a file is closed. The time at which the saving really started is also written in its group, as the
 ``saving_start`` attribute, and ``info.group_path`` is the path of that group: with ``info.h5_path`` it links the
 start event and the end event of a saving::
 
-    from pymodaq_data.h5modules.ext_saving_events import ExtSavingEvents
+    from pymodaq_data.h5modules.saving_events import SavingEvents
 
     def saving_started(info):
         print(info.extension, info.started_at, info.payload)
@@ -96,9 +96,9 @@ start event and the end event of a saving::
     def saving_ended(info):
         print(info.ended_at, info.h5_path, info.snapshot_path)
 
-    ExtSavingEvents.register('my_action', on_started=saving_started, on_ended=saving_ended)
+    SavingEvents.register('my_action', on_started=saving_started, on_ended=saving_ended)
 
-Both functions receive a :class:`~pymodaq_data.h5modules.ext_saving_events.ExtSavingInfo`:
+Both functions receive a :class:`~pymodaq_data.h5modules.saving_events.SavingInfo`:
 
 * the title of the extension, the h5 file in which the data of the saving are written and a free ``payload`` given by the extension
   (for the scan: the scan type, the detectors, the actuators and the average)

@@ -22,7 +22,7 @@ from pymodaq_data.h5modules.data_saving import (
     DataToExportSaver, DataToExportEnlargeableSaver,
     DataToExportTimedSaver, DataToExportExtendedSaver, DataBundle)
 from pymodaq_data.h5modules.backends import GROUP, Node, snapshot_path
-from pymodaq_data.h5modules.ext_saving_events import SavingEventsMixin
+from pymodaq_data.h5modules.saving_events import SavingEventsMixin
 
 from pymodaq_gui.h5modules.saving import H5SaverBase
 from pymodaq_gui.parameter import ioxml
