@@ -136,32 +136,22 @@ class BaseDataDisplayer(QObject):
         self.update_nav_data(*self._nav_limits)
 
     @staticmethod
-    def _value_to_index(axis, value: float) -> int:
-        """Convert a position along an axis (axis units, i.e. what the ROIs of the viewers give) into the
-        corresponding (clipped) index of the axis data. Works for ascending or descending axes."""
-        axis_data = np.asarray(axis.get_data(), dtype=float)
-        if len(axis_data) < 2:
-            return 0
-        indexes = np.arange(len(axis_data), dtype=float)
-        if axis_data[0] > axis_data[-1]:
-            axis_data, indexes = axis_data[::-1], indexes[::-1]
-        return int(round(float(np.interp(value, axis_data, indexes))))
-
-    def get_sig_slices_2D(self, data: DataWithAxes, x, y, width, height):
-        """Convert the 2D signal ROI (position and size in axis units) into slices of the signal indexes (isig)
+    def get_sig_roi_data_2D(data: DataWithAxes, x, y, width, height):
+        """Get the part of the data within the 2D signal ROI
 
         The ROI of the signal viewer lives in real axis coordinates (the image is scaled with the axes), not in
-        pixel indexes. Returns None if the ROI is too small or None.
+        pixel indexes, hence the slicing by value (vsig). Returns None if the ROI selects less than 2 points
+        along any signal axis (or is outside of the axes).
         """
         if width is None or height is None:
             return None
-        sig_axes = [data.get_axis_from_index(index)[0] for index in data.sig_indexes]
-        y_axis, x_axis = sig_axes[0], sig_axes[1]
-        ix0, ix1 = sorted((self._value_to_index(x_axis, x), self._value_to_index(x_axis, x + width)))
-        iy0, iy1 = sorted((self._value_to_index(y_axis, y), self._value_to_index(y_axis, y + height)))
-        if ix1 - ix0 < 2 or iy1 - iy0 < 2:
+        try:
+            roi_data = data.vsig[y: y + height, x: x + width]
+        except ValueError:  # empty selection
             return None
-        return slice(iy0, iy1), slice(ix0, ix1)
+        if any(size < 2 for size in roi_data.axes_manager.sig_shape):
+            return None
+        return roi_data
 
     @staticmethod
     def get_out_of_range_limits(x, y, width, height):
@@ -261,9 +251,10 @@ class UniformDataDisplayer(BaseDataDisplayer):
                     if self._show_nav_integration:
                         if self._navigator1D.view.is_action_checked('ROIselect'):
                             x0, x1 = self._navigator1D.view.ROIselect.getRegion()
-                            ind_x0 = max(0, int(nav_axis.find_index(x0)))
-                            ind_x1 = min(int(nav_axis.max()), int(nav_axis.find_index(x1)))
-                            data.append(self._data.inav[ind_x0:ind_x1].mean(axis=(nav_axis.index)))
+                            try:  # the ROI is in axis units, hence slicing by value
+                                data.append(self._data.vnav[x0:x1].mean(axis=(nav_axis.index)))
+                            except ValueError:  # ROI selects nothing
+                                data.append(self._data.mean(axis=nav_axis.index))
                         else:
                             data.append(self._data.mean(axis=nav_axis.index))
 
@@ -280,11 +271,13 @@ class UniformDataDisplayer(BaseDataDisplayer):
                     data = self._data.inav[ind_y, ind_x]
                     if self._show_nav_integration:
                         if self._navigator2D.view.is_action_checked('ROIselect'):
-                            ind_x0 = max(0, int(self._navigator2D.view.ROIselect.x()))
-                            ind_y0 = max(0, int(self._navigator2D.view.ROIselect.y()))
-                            ind_x1 = min(int(nav_x.max()), ind_x0 + int(self._navigator2D.view.ROIselect.size().x()))
-                            ind_y1 = min(int(nav_y.max()), ind_y0 + int(self._navigator2D.view.ROIselect.size().y()))
-                            data.append(self._data.inav[ind_y0:ind_y1, ind_x0:ind_x1].mean(axis=(nav_x.index, nav_y.index)))
+                            roi = self._navigator2D.view.ROIselect
+                            try:  # the ROI is in axis units, hence slicing by value
+                                data.append(self._data.vnav[roi.y(): roi.y() + roi.size().y(),
+                                                            roi.x(): roi.x() + roi.size().x()].mean(
+                                    axis=(nav_x.index, nav_y.index)))
+                            except ValueError:  # ROI selects nothing
+                                data.append(self._data.mean(axis=(nav_x.index, nav_y.index)))
                         else:
                             data.append(self._data.mean(axis=(nav_x.index, nav_y.index)))
                 else:
@@ -299,9 +292,9 @@ class UniformDataDisplayer(BaseDataDisplayer):
                 elif len(self._data.axes_manager.sig_shape) == 2:  # means 2D data, plot on 2D viewer
                     self._viewer2D.show_data(data)
                     if DEBUG_VIEWER:
-                        slices = self.get_sig_slices_2D(data, *self._nav_limits)
-                        if slices is not None:
-                            self._debug_viewer_2D.show_data(data.isig[slices])
+                        roi_data = self.get_sig_roi_data_2D(data, *self._nav_limits)
+                        if roi_data is not None:
+                            self._debug_viewer_2D.show_data(roi_data)
 
             except Exception as e:
                 logger.exception(str(e))
@@ -325,13 +318,15 @@ class UniformDataDisplayer(BaseDataDisplayer):
                 navigator_data = data.deepcopy()
 
             elif len(data.axes_manager.sig_shape) == 1:  # signal data is 1D
-                indx, indy = data.get_axis_from_index(data.sig_indexes[0])[0].find_indexes((x, y))
-                navigator_data = self._processor.get(self._filter_type).process(data.isig[indx:indy])
+                try:  # x, y are axis units (ROI of the signal viewer)
+                    navigator_data = self._processor.get(self._filter_type).process(data.vsig[x:y])
+                except ValueError:  # ROI selects nothing
+                    navigator_data = None
 
             elif len(data.axes_manager.sig_shape) == 2:  # signal data is 2D
-                slices = self.get_sig_slices_2D(data, x, y, width, height)
-                if slices is not None:
-                    navigator_data = self._processor.get(self._filter_type).process(data.isig[slices])
+                roi_data = self.get_sig_roi_data_2D(data, x, y, width, height)
+                if roi_data is not None:
+                    navigator_data = self._processor.get(self._filter_type).process(roi_data)
                 else:
                     navigator_data = None
             else:
@@ -420,9 +415,9 @@ class SpreadDataDisplayer(BaseDataDisplayer):
                 elif len(self._data.axes_manager.sig_shape) == 2:  # means 2D data, plot on 2D viewer
                     self._viewer2D.show_data(data)
                     if DEBUG_VIEWER:
-                        slices = self.get_sig_slices_2D(data, *self._nav_limits)
-                        if slices is not None:
-                            self._debug_viewer_2D.show_data(data.isig[slices])
+                        roi_data = self.get_sig_roi_data_2D(data, *self._nav_limits)
+                        if roi_data is not None:
+                            self._debug_viewer_2D.show_data(roi_data)
 
             except Exception as e:
                 logger.exception(str(e))
@@ -467,9 +462,9 @@ class SpreadDataDisplayer(BaseDataDisplayer):
                 navigator_data = self._processor.get(self._filter_type).process(data.isig[ind_x:ind_y])
 
             elif len(data.axes_manager.sig_shape) == 2:  # signal data is 2D
-                slices = self.get_sig_slices_2D(data, x, y, width, height)
-                if slices is not None:
-                    navigator_data = self._processor.get(self._filter_type).process(data.isig[slices])
+                roi_data = self.get_sig_roi_data_2D(data, x, y, width, height)
+                if roi_data is not None:
+                    navigator_data = self._processor.get(self._filter_type).process(roi_data)
                 else:
                     navigator_data = None
             else:
