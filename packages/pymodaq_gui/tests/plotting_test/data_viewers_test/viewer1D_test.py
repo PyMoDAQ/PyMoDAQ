@@ -142,6 +142,24 @@ class TestViewer1D:
         assert region_max - region_min == approx(expected_width)
         assert (region_min + region_max) / 2 == approx((xmin + xmax) / 2)
 
+    def test_roi_select_centers_on_view(self, init_viewer1d):
+        """The ROIselect tool is centered on the current view and sized to the configured
+        fraction of it when shown."""
+        prog, data = init_viewer1d
+        prog.show_data(data)
+
+        view_box = prog.view.roi_manager.view_box
+        view_box.enableAutoRange(enable=False)
+        view_box.setRange(xRange=(40, 60), padding=0)
+        xmin, xmax = view_box.viewRange()[0]
+        fraction = plot_utils.config('gui', 'viewer', 'roi_default_size_fraction')
+
+        prog.get_action('ROIselect').trigger()
+
+        region_min, region_max = prog.view.ROIselect.getRegion()
+        assert region_max - region_min == approx((xmax - xmin) * fraction)
+        assert (region_min + region_max) / 2 == approx((xmin + xmax) / 2)
+
     def test_scatter(self, init_viewer1d):
         prog, data = init_viewer1d
         prog.show_data(data)
