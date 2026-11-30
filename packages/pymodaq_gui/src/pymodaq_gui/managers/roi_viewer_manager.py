@@ -27,6 +27,7 @@ from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.utils.utils import first_available_integer
 from pymodaq_gui.plotting.items.roi_sync import (roi_format, ROISync, RoiParameter,
                                                  ROIFactory, ROI, ROIDim)
+from pymodaq_gui.plotting.items.roi import CircularROI
 
 data_processors = DataProcessorFactory()
 
@@ -189,6 +190,8 @@ class ROIViewerManager(ROIParameterManager, QtCore.QObject):
         else:
             width = (xmax - xmin) * fraction
             height = (ymax - ymin) * fraction
+            if isinstance(roi, CircularROI):
+                width = height = min(width, height)  # keep it a circle on a non-square view
             roi.setSize([width, height])
             roi.setPos([xmin + (xmax - xmin - width) / 2, ymin + (ymax - ymin - height) / 2])
 
