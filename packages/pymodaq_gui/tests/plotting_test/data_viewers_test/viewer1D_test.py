@@ -13,6 +13,8 @@ from pymodaq_utils import math_utils as mutils
 
 from pymodaq_gui.plotting.data_viewers.viewer1D import Viewer1D
 from pymodaq_gui.managers.roi_viewer_manager import ROIFactory, ROIDim
+import pymodaq_gui.plotting.utils.plot_utils as plot_utils
+from pytest import approx
 
 from pymodaq_utils.math_utils import gauss1D
 
