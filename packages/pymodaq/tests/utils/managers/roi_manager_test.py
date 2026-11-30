@@ -81,3 +81,21 @@ def test_unchecked_roi_is_not_saved(roi_manager, viewer, tmp_path):
 
     selected = roi_manager.saved_rois.settings['rois']['selected']
     assert [item.split('/')[2] for item in selected] == ['ROI_00', 'ROI_02']
+
+
+def test_removed_detector_and_viewer_are_skipped(roi_manager, viewer, tmp_path):
+    viewer.roi_manager.add_roi_programmatically()
+    path = tmp_path / 'test.rois'
+    roi_manager.save_entries(path)
+
+    detector = roi_manager.modules_manager.get_mod_from_name('Det')
+    # the viewer is removed from its detector
+    detector.viewers = []
+    roi_manager.save_entries(path)  # nothing raises, the ROI of the removed viewer is not saved
+    assert roi_manager.saved_rois.settings['rois']['selected'] == []
+    assert roi_manager._execute_entry(path)  # nothing raises either
+
+    # the whole detector is removed from the Dashboard
+    roi_manager.modules_manager.get_mod_from_name.side_effect = lambda name: None
+    roi_manager.save_entries(path)
+    assert roi_manager._execute_entry(path)
