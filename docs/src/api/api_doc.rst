@@ -1,7 +1,7 @@
 .. _library_reference:
 
-Library Reference
-=================
+API Reference
+=============
 
 
 .. toctree::

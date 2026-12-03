@@ -209,6 +209,8 @@ html_theme_options = {
                      else "_static/switcher.json"),
         "version_match": 'dev' if _rtd_version == 'latest' else _rtd_version,
     },
+    # six top-level sections: keep them all in the navbar instead of folding the last ones into "More"
+    "header_links_before_dropdown": 6,
     "github_url": "https://github.com/PyMoDAQ/PyMoDAQ",
     "icon_links": [
         {

@@ -24,79 +24,46 @@ actuator hardware to go straight to the data acquisition of interest. It provide
    :class-container: pmd-landing-grid
 
    .. grid-item-card:: :octicon:`rocket;1.8em;sd-text-primary` Get Started
+      :link: quick_start
+      :link-type: ref
       :class-card: sd-p-3
 
       Install PyMoDAQ and run your first acquisition in a few minutes.
 
-      .. card-footer::
-
-         .. button-ref:: quick_start
-            :ref-type: ref
-            :color: primary
-            :outline:
-            :expand:
-
-            Quick Start
-
-   .. grid-item-card:: :octicon:`mortar-board;1.8em;sd-text-primary` User Guide
+   .. grid-item-card:: :octicon:`book;1.8em;sd-text-primary` User Guide
+      :link: user_guide
+      :link-type: ref
       :class-card: sd-p-3
 
       Control modules, viewers, extensions, configuration, scripting, and the data model.
 
-      .. card-footer::
-
-         .. button-ref:: user_guide
-            :ref-type: ref
-            :color: primary
-            :outline:
-            :expand:
-
-            User's Guide
-
    .. grid-item-card:: :octicon:`tools;1.8em;sd-text-primary` Developer Guide
+      :link: /developer
+      :link-type: doc
       :class-card: sd-p-3
 
       Write an instrument plugin or extension, or contribute to PyMoDAQ's core.
 
-      .. card-footer::
+   .. grid-item-card:: :octicon:`mortar-board;1.8em;sd-text-primary` Tutorials
+      :link: tutorials
+      :link-type: doc
+      :class-card: sd-p-3
 
-         .. button-ref:: /developer
-            :ref-type: doc
-            :color: primary
-            :outline:
-            :expand:
-
-            Developer's Guide
+      Learn by example: your first plugin, data analysis, contributing, and stories from real labs.
 
    .. grid-item-card:: :octicon:`list-unordered;1.8em;sd-text-primary` API Reference
+      :link: library_reference
+      :link-type: ref
       :class-card: sd-p-3
 
       The full API, generated from the source code docstrings.
 
-      .. card-footer::
-
-         .. button-ref:: library_reference
-            :ref-type: ref
-            :color: primary
-            :outline:
-            :expand:
-
-            API Reference
-
    .. grid-item-card:: :octicon:`people;1.8em;sd-text-primary` About/Community
+      :link: about_community
+      :link-type: ref
       :class-card: sd-p-3
 
-      Project info, changelogs, lab stories, and the PyMoDAQ ecosystem.
-
-      .. card-footer::
-
-         .. button-ref:: about_community
-            :ref-type: ref
-            :color: primary
-            :outline:
-            :expand:
-
-            About/Community
+      Project info, changelogs, other tools, and the PyMoDAQ ecosystem.
 
 .. raw:: html
 
@@ -155,28 +122,35 @@ If you would like to get updated with the evolutions of the project, please subs
    :caption: Get Started
    :hidden:
 
-   quick_start
+   Get Started <quick_start>
 
 .. toctree::
    :maxdepth: 2
    :caption: User Guide
    :hidden:
 
-   user
+   User Guide <user>
 
 .. toctree::
    :maxdepth: 2
    :caption: Developer Guide
    :hidden:
 
-   developer
+   Developer Guide <developer>
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Tutorials
+   :hidden:
+
+   tutorials
 
 .. toctree::
    :maxdepth: 1
    :caption: API Reference
    :hidden:
 
-   api/api_doc
+   API Reference <api/api_doc>
 
 .. toctree::
    :maxdepth: 1
