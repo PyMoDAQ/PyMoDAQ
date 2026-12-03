@@ -39,12 +39,52 @@ features section.
 
 
 
+.. grid:: 1 1 2 3
+   :gutter: 3
+
+   .. grid-item-card:: :octicon:`cpu;1.5em;sd-text-primary` Instrument plugins
+      :link: /developer_folder/instrument_plugins
+      :link-type: doc
+      :class-card: sd-p-2
+
+      The classes an actuator or detector plugin derives from, and the methods it must implement.
+
+   .. grid-item-card:: :octicon:`workflow;1.5em;sd-text-primary` How an instrument plugin works with the Dashboard
+      :link: /developer_folder/plugin_workflow
+      :link-type: doc
+      :class-card: sd-p-2
+
+      The objects that talk to an instrument plugin, and which thread each one lives in.
+
+   .. grid-item-card:: :octicon:`book;1.5em;sd-text-primary` Plugin cookbook
+      :link: /developer_folder/plugin_cookbook
+      :link-type: doc
+      :class-card: sd-p-2
+
+      Recipes for the communication with your instrument: text protocol, serial line, VISA, DLL, .NET...
+
+   .. grid-item-card:: :octicon:`plug;1.5em;sd-text-primary` Extension plugins
+      :link: /developer_folder/extension_plugins
+      :link-type: doc
+      :class-card: sd-p-2
+
+      Add a Dashboard extension, or a manager, from your own plugin package.
+
+   .. grid-item-card:: :octicon:`history;1.5em;sd-text-primary` Legacy to current
+      :link: /developer_folder/legacy_to_current
+      :link-type: doc
+      :class-card: sd-p-2
+
+      What is deprecated in PyMoDAQ, and what to use instead.
+
+
 .. toctree::
+   :hidden:
    :maxdepth: 2
-   :caption: Contents:
 
    /developer_folder/instrument_plugins
    /developer_folder/plugin_workflow
    /developer_folder/plugin_cookbook
    /developer_folder/extension_plugins
    /developer_folder/legacy_to_current
+

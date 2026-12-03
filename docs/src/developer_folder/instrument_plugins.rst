@@ -1,11 +1,7 @@
 .. _instrument_plugin_doc:
 
-Instrument Plugins
+Instrument plugins
 ==================
-
-.. toctree::
-   :maxdepth: 3
-   :caption: Contents:
 
 Any new hardware has to be included in PyMoDAQ within a :term:`plugin`. A PyMoDAQ's plugin is a python package
 containing several added functionalities such as instruments objects. An instrument object is a class inheriting from either
@@ -482,7 +478,7 @@ This object inherits from the ``Parameter`` object defined in `pyqtgraph`__.
 
 __ https://pyqtgraph.readthedocs.io/en/latest/api_reference/parametertree/parameter.html
 
-   .. _figure_settings:
+.. _figure_settings:
 
 .. figure:: /image/settings_example.PNG
    :alt: Settings example
@@ -960,7 +956,7 @@ class should defines two class attributes:
 would produce such display on the UI (:numref:`multiaxes_xyz`):
 
 
-   .. _multiaxes_xyz:
+.. _multiaxes_xyz:
 
 .. figure:: /image/DAQ_Move/multiaxes_xyz.png
    :alt: Settings example
