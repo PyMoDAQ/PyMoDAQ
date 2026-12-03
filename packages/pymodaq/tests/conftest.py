@@ -4,6 +4,17 @@ import gc
 import pytest
 
 
+def pytest_configure(config):
+    """Run the garbage collection from the main thread only
+
+    The automatic garbage collection runs in whichever thread allocates. With the hardware threads of the control
+    modules it destroyed Qt objects owned by the main thread (parameter trees, timers) from another thread
+    ("QObject::killTimer: Timers cannot be stopped from another thread"), which corrupted the heap and made the
+    PySide6 CI crash at random. It is run explicitly at the end of each test instead.
+    """
+    gc.disable()
+
+
 @pytest.hookimpl(trylast=True)
 def pytest_runtest_teardown(item, nextitem):
     """Run the deferred deletions once the fixtures are torn down
@@ -15,6 +26,7 @@ def pytest_runtest_teardown(item, nextitem):
     from qtpy import QtCore
     if QtCore.QCoreApplication.instance() is not None:
         QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+    gc.collect()
 
 
 #
