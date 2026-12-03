@@ -82,7 +82,7 @@ the files of an HSDS server, do not trigger them. The copy is one of these actio
 Events of a saving
 ------------------
 
-An extension that saves data (the scan, the logger, the ramping, the sequencer or the optimizers) makes one saving
+An extension that saves data (the scan, the logger, the ramping or the optimizers) makes one saving
 for each scan, logging, ramp... in its own group of the h5 file. Other code can be told when a saving starts and when it ends with the registry of saving events
 (:class:`~pymodaq_data.h5modules.saving_events.SavingEvents`), as the file events tell when a file is closed. The time at which the saving really started is also written in its group, as the
 ``saving_start`` attribute, and ``info.group_path`` is the path of that group: with ``info.h5_path`` it links the
@@ -109,6 +109,8 @@ A saving starts when the extension creates a new group in the file, and ends whe
 that group. The h5 file itself may stay open (the restart of an optimizer goes on in the same file):
 the closing of the file is told by the file events, see above. The picture is a file written by PyMoDAQ: it is announced to the file events as a closed file, so
 the copy of the closed files copies it with the h5 file. A failing action is logged and never stops the saving.
+
+The flow of the two kinds of events, who sends them and when, is explained in :ref:`saving_events_flow` of the developer's guide.
 
 An extension chooses what is photographed by reimplementing ``snapshot_widget`` (the main window by default, the live
 plots for the scan; None for no picture) and what it tells about its saving by reimplementing ``saving_payload``.

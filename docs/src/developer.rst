@@ -12,6 +12,7 @@ Writing plugins & extensions
    /developer_folder/extension_workflow
    /developer_folder/sequencer_development
    /developer_folder/custom_app
+   /developer_folder/saving_events
    /developer_folder/make_component_leco_available
    /tutorials/first_plugin
    /tutorials/new_plugin
