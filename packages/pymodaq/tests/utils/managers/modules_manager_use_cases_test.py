@@ -138,3 +138,19 @@ def test_move_with_a_wrong_number_of_positions_times_out(qtbot, modules_manager,
     finally:
         modules_manager.connect_actuators(False)
     assert blocker.args[0] == ['X', 'Y']
+
+
+def test_blocking_move_emits_move_done_signal_once(modules_manager):
+    modules_manager.selected_actuators_name = ['X', 'Y']
+    modules_manager.connect_actuators()
+    emitted = []
+    modules_manager.move_done_signal.connect(emitted.append)
+    try:
+        positions = modules_manager.move_actuators(
+            DataToExport('targets', data=[DataActuator('X', data=1.0), DataActuator('Y', data=2.0)]))
+    finally:
+        modules_manager.connect_actuators(False)
+        modules_manager.move_done_signal.disconnect(emitted.append)
+
+    assert len(emitted) == 1
+    assert emitted[0] is positions
