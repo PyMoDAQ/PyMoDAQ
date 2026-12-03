@@ -861,6 +861,9 @@ class GenericOptimization(CustomExt):
         if self.is_action_checked(OptimizerAction.SAVE):
             # before the displays are cleared: the picture of the previous saving shows its result
             self.check_create_save_node()
+        else:
+            # the new optimization is not saved: the previous saving still ends with its own result
+            self.end_saving()
 
         if self.viewer_observable is not None:
             for viewer in self.viewer_observable.viewers:
