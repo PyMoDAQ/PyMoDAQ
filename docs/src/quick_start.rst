@@ -224,7 +224,7 @@ that consists in scanning automatically one or several parameters and save the d
 Organization of the documentation
 ----------------------------------
 
-The documentation is organised in five sections:
+Besides this Quick Start, the documentation is organised in five sections:
 
 * the :ref:`user_guide`: how to install, use and configure PyMoDAQ, with no coding needed;
 * the :doc:`/developer`: how PyMoDAQ is built, and how to extend it with your own plugins, extensions and applications;

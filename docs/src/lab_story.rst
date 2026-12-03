@@ -1,3 +1,5 @@
+:orphan:
+
 .. _lab_story:
 
 Lab stories
@@ -28,13 +30,3 @@ Examples of use with real instruments, from the lab: how each one was brought in
       :class-card: sd-p-2
 
       Interface a SmarAct linear positioner, with nanometer precision, with PyMoDAQ.
-
-
-.. toctree::
-   :hidden:
-   :maxdepth: 2
-   :caption: Lab stories
-
-   lab_story_folder/arduino_ubuntu
-   lab_story_folder/basler
-   lab_story_folder/smaract

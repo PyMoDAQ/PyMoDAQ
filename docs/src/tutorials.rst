@@ -171,4 +171,6 @@ Lab stories
    :maxdepth: 2
    :caption: Lab stories
 
-   lab_story
+   lab_story_folder/arduino_ubuntu
+   lab_story_folder/basler
+   lab_story_folder/smaract
