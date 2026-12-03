@@ -79,7 +79,7 @@ during the process of optimisation. Among the possibilities, you'll find:
 
 You can find details and implementation of each in `here <https://medium.com/@okanyenigun/step-by-step-guide-to-bayesian-optimization-a-python-based-approach-3558985c6818>`__.
 PyMoDAQ uses by default the Upper Confidence Bound function together with its `kappa` hyperparameter,
-see :ref:`bayesian_settings` and `here <http://bayesian-optimization.github.io/BayesianOptimization/exploitation_vs_exploration.html>`__.
+see :ref:`bayesian_settings` and `here <https://bayesian-optimization.github.io/BayesianOptimization/master/exploitation_vs_exploration.html>`__.
 
 .. note::
 

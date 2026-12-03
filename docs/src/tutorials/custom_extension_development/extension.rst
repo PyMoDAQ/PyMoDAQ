@@ -24,12 +24,12 @@ Now load the renamed file and adapt the names close to the top of the file accor
 .. code-block::
 
     ...
-    from pymodaq_plugins_tutorial_extension.utils import Config as PluginConfig
+    from pymodaq_utils.config import GlobalConfig
 
     logger = set_logger(get_module_name(__file__))
 
-    main_config = Config()
-    plugin_config = PluginConfig()
+    # the preferences of PyMoDAQ and of every installed plugin, this one under 'tutorial_extension'
+    config = GlobalConfig()
 
     EXTENSION_NAME = 'Absorption'
     CLASS_NAME = 'AbsorptionExtension'

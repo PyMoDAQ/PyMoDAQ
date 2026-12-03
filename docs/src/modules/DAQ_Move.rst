@@ -185,7 +185,7 @@ Other actions
 Other actions present in the toolbar allow to:
 
 * |stop|: stop the current motion (if possible)
-* |display|: stop the current motion (if possible)
+* |display|: show or hide a graph of the actuator value over time
 * |refresh|: Refresh the current value periodically (period can be set in the settings)
 
 Binary User Interface

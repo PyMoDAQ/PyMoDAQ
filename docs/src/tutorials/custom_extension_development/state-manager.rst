@@ -9,14 +9,13 @@ This section covers the use of the state manager. It can be used to trigger acti
     from pymodaq_utils.config import Config, ConfigError
     from pymodaq.utils.managers.modules.utils import ModuleType
     from pymodaq.utils.data import DataFromPlugins, Axis
-    from pymodaq_plugins_tutorial_extension.utils import Config as PluginConfig
+    from pymodaq_utils.config import GlobalConfig
     from pymodaq_plugins_tutorial_extension.extensions.absorption_extension \
         import AbsorptionExtension
 
     logger = set_logger(get_module_name(__file__))
 
-    main_config = Config()
-    plugin_config = PluginConfig()
+    config = GlobalConfig()
 
     EXTENSION_NAME = 'StateManagerAbsorption'
     CLASS_NAME = 'StateManagerAbsorptionExtension'

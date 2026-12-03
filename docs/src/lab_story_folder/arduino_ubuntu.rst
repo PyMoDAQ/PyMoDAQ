@@ -87,7 +87,7 @@ Make our circuit
 ----------------
 
 We mainly follow the *LOVE-O-METER* project of the
-`Arduino projects book <https://www.uio.no/studier/emner/matnat/ifi/IN1060/v21/arduino/arduino-projects-book.pdf>`_.
+*Arduino projects book* (provided with the Arduino Starter Kit).
 
 We build the following circuit, without the LEDs part that is inside the red rectangle. We just want to read the
 temperature of the TMP sensor, so we just bring him a 5V voltage, and connect its output (its central pin) to the A0
@@ -323,7 +323,7 @@ supplier provides Linux compatible drivers. (If it can also provide an open-sour
 better!)
 
 When the PyMoDAQ 5 version will be released, the last section of this story should be simplified thanks to the
-`data mixer extension <https://github.com/PyMoDAQ/pymodaq_plugins_datamixer>`_.
+:ref:`data mixer extension <datamixer_extension>`.
 
 .. figure:: /image/lab_story/arduino_ubuntu/arduino_the_laughing_cow.jpg
 

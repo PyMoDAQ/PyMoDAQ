@@ -35,10 +35,10 @@ Let consider this physical system. Some water is put in a jar, let say we want t
 
 The control of the heater and the thermometer is a prerequisite to achieve the control of the temperature, but we also need a logic. For example:
 
-* if T - T_setpoint < 5°C then heater is ON
-* if T - T_setpoint > 5°C then heater is OFF
+* if T < T_setpoint - 5°C (35°C), switch the heater ON
+* if T > T_setpoint + 5°C (45°C), switch the heater OFF
 
-With this logic, when the hot water will have dissipated enough energy in its environment to reach 35°C, the heater will be switch on to heat it up to 45°C and then switch off. The temperature of the water will then be oscillating approximatelly around 40°C.
+With this logic, when the hot water will have dissipated enough energy in its environment to reach 35°C, the heater will be switched on to heat it up to 45°C and then switched off. The temperature of the water will then oscillate between 35 and 45°C, around 40°C.
 
 The difference between the setpoint and the current value of the control parameter, here T - T_setpoint, is called the **error signal**.
 
@@ -91,13 +91,10 @@ In a console, first create a dedicated environment and activate it
 
 ``conda activate mock_beam_steering``
 
-Install PyMoDAQ with the latest version (all the features discussed here require version 5.1 at least).
+Install PyMoDAQ with the latest version (all the features discussed here require version 5.1 at least), together
+with your favorite Qt backend, PySide6 or PyQt6:
 
-``pip install pymodaq``
-
-and your favorite Qt backend, we recommand using either PySide6 or PyQt6.
-
-``pip install PySide6``
+``pip install "pymodaq[pyside6]"``
 
 We also need to install (from source) another package that contains all the mock plugins to test the PID module.
 This step is optional if you wish to use the PID module with real actuators and detectors but it provides an interesting
@@ -186,7 +183,7 @@ The loading of the PID module is done through the dashboard menu
 
 **Extensions > PID Module**
 
-It will popup a new window, in the parameter tree settings, look for the Model class parameter and select PIDModelBeamSteering, then press **(2) initialize the model**.
+It will popup a new window (the numbers below refer to :numref:`fig_pid_module_interface`). In the parameter tree settings, look for the Model class parameter and select PIDModelBeamSteering, then press **(2) initialize the model**.
 
 
 Then **(3) intialize the PID** and **(4) start the PID** loop with the **PLAY** button. Notice that at this stage the corrections are calculated, but the piezo motors are not moving. It is only when you will **(5) untick the PAUSE button** that the corrections will be applied.
@@ -347,7 +344,7 @@ If there is no plugin developped for the hardware you want to use, you will have
 .. note::
     It is not necessary that the plugins you use are declared in the same package as your model. Actually a model is in principle independent of the hardware. If you use plugins that are declared in other packages, you just need them to be installed in your python environment.
 
-__ https://github.com/CEMES-CNRS/pymodaq_plugin_manager/blob/main/doc/PluginList.md
+__ https://github.com/PyMoDAQ/pymodaq_plugin_manager/blob/main/doc/PluginList.md
 
 __ https://www.youtube.com/watch?v=9O6pqz89UT8
 

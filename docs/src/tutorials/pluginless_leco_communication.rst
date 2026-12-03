@@ -18,7 +18,7 @@ is too high (or time too short), you can easily connect them with the PymoDAQ ec
 recommended to implement their instrument plugin).
 
 To do that, you'll have to install PyMoDAQ, this should install all PyMoDAQ packages and `pyleco <https://github.com/pymeasure/pyleco>`_.
-You can then follow the example of the `qt-less standalone <https://github.com/PyMoDAQ/PyMoDAQ/blob/5.0.x/src/pymodaq/examples/qt_less_standalone_module.py>`_
+You can then follow the example of the `qt-less standalone <https://github.com/PyMoDAQ/PyMoDAQ/blob/dev/packages/pymodaq/src/pymodaq/examples/qt_less_standalone_module.py>`_
 to interface an actuator using your existing code with PyMoDAQ. Doing so results in a code similar to what you'll get by
 writing a plugin, so once again it is advised to consider writing the plugin directly.
 
@@ -598,7 +598,7 @@ a possible action of a :ref:`DAQ_Move <DAQ_Move_module>` GUI.
    Communication flow: Director → Actor
 
 A request to ``move_home``, i.e. to move to a setpoint value. A first request is sent, followed by the reponse. In the
-background, a request to move is sent to the actuator. Until the target value is reached (or a :py:attr:`stop_move` is
+background, a request to move is sent to the actuator. Until the target value is reached (or a :py:attr:`stop_motion` is
 received), the actuator is probed and its value is periodically sent to the remote name stored after
 :py:attr:`set_remote_name` using the :py:attr:`send_position` request. Once done moving, the final value is sent with
 :py:attr:`set_move_done`.
@@ -749,7 +749,7 @@ A request to ask for the current value. First the response is sent. Then, the ac
 
 - Async actuator-initiated messages:
 
-An optional :py:attr:`set_unit` followed by :py:attr:`send_position`
+An optional :py:attr:`set_units` followed by :py:attr:`send_position`
 
 
 
@@ -764,7 +764,7 @@ They are sent to the receiver saved after processing :py:attr:`set_remote_name`.
 
 Send the current position to the Director. It is either a number, a 1D array or a 2D array.
 
-A 2D actuator could be, for example a `Spatial Light Modulator <SLM>`_, where each pixel is controled and correspond to
+A 2D actuator could be, for example a `Spatial Light Modulator <SLM_>`_, where each pixel is controled and correspond to
 a phase.
 
 .. _SLM: https://en.wikipedia.org/wiki/Spatial_light_modulator

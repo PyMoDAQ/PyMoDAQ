@@ -6,7 +6,7 @@ Your first plugin in 10 minutes
 This page is the shortest path to a working instrument plugin: one actuator and one detector for a made-up
 instrument, **Acme**, each under 80 lines, and a test that runs them without hardware. Replace *Acme* by the name of your
 instrument (``Acme`` becomes ``Xxxx`` in the file and class names, see the :ref:`naming convention
-<instrument_plugin_doc>`). The complete reference is the :ref:`plugin tutorial <plugin_development>`.
+<instrument_plugin_naming_convention>`). The complete reference is the :ref:`plugin tutorial <plugin_development>`.
 
 The code of this page is tested: the files below are written to a package and checked by PyMoDAQ's test suite.
 

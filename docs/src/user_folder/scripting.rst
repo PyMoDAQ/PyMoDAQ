@@ -4,8 +4,8 @@ Scripting PyMoDAQ
 =================
 
 PyMoDAQ can be controlled from a plain Python script.
-The :mod:`pymodaq.scripting` module provides a small, synchronous and asynchronous API
-that lets you move actuators, acquire data, and manage experiments or configurations programmatically.
+The :mod:`pymodaq_scripting` package provides a small, synchronous and asynchronous API
+that lets you move actuators, acquire data, and manage experiments and states programmatically.
 
 Communication between the script and the running PyMoDAQ application uses
 `LECO`_.  Before running any script you must therefore have:
@@ -23,7 +23,7 @@ Communication between the script and the running PyMoDAQ application uses
 Public Classes
 --------------
 
-Three classes are available directly from :mod:`pymodaq.scripting`:
+Three classes are available directly from :mod:`pymodaq_scripting`:
 
 .. list-table::
    :header-rows: 1
@@ -31,13 +31,13 @@ Three classes are available directly from :mod:`pymodaq.scripting`:
 
    * - Class
      - Purpose
-   * - :class:`~pymodaq.scripting.devices.Dashboard`
-     - Connect to a running Dashboard, apply experiments/configurations, retrieve
+   * - :class:`~pymodaq_scripting.devices.Dashboard`
+     - Connect to a running Dashboard, apply experiments and states, retrieve
        the list of loaded modules.
-   * - :class:`~pymodaq.scripting.devices.Actuator`
+   * - :class:`~pymodaq_scripting.devices.Actuator`
      - Move an actuator (absolute, relative, home), read its current position,
        stop a move.
-   * - :class:`~pymodaq.scripting.devices.Detector`
+   * - :class:`~pymodaq_scripting.devices.Detector`
      - Acquire a single frame (snap) or a continuous stream (grab), stop
        acquisition.
 
@@ -54,14 +54,14 @@ until the remote component replies and the result in set in the corresponding `F
 Connecting to a Dashboard
 --------------------------
 
-A good starting point is a :class:`~pymodaq.scripting.devices.Dashboard`.
+A good starting point is a :class:`~pymodaq_scripting.devices.Dashboard`.
 It lets you load an experiment (which starts the instrument modules), then retrieve
-the corresponding :class:`~pymodaq.scripting.devices.Actuator` and
-:class:`~pymodaq.scripting.devices.Detector` objects with a single call.
+the corresponding :class:`~pymodaq_scripting.devices.Actuator` and
+:class:`~pymodaq_scripting.devices.Detector` objects with a single call.
 
 .. code-block:: python
 
-   from pymodaq.scripting import Dashboard
+   from pymodaq_scripting import Dashboard
 
    dashboard = Dashboard()
 
@@ -70,10 +70,10 @@ the corresponding :class:`~pymodaq.scripting.devices.Actuator` and
    # >>> ['default']
    dashboard.apply_experiment('default').result()
 
-   # list available configurations
-   print(dashboard.get_configurations().result())
-   # >>> ['default', 'my_custom_config']
-   dashboard.apply_configuration('default').result()
+   # list the states of the experiment and apply one
+   print(dashboard.get_states().result())
+   # >>> ['default', 'my_custom_state']
+   dashboard.apply_state('default').result()
 
    # retrieve all loaded modules by name
    print(dashboard.get_devices().result())
@@ -90,7 +90,7 @@ Controlling Actuators
 
 .. code-block:: python
 
-   from pymodaq.scripting import Actuator
+   from pymodaq_scripting import Actuator
    from pymodaq_data import Q_
 
    theta = Actuator('Theta')
@@ -116,19 +116,25 @@ Acquiring Data with Detectors
 
 .. code-block:: python
 
-   from pymodaq.scripting import Detector
+   from pymodaq_scripting import Detector
 
    camera = Detector('Camera')
 
    # single acquisition (blocking)
    data = camera.snap().result()   # returns a DataToExport
 
-   # continuous acquisition — collect N frames
-   frames = []
-   for _ in range(10):
-       camera.grab()           # start / continue grabbing
-       frames.append(camera.grab(keep=True))  # keep=True returns accumulated data
+   # continuous acquisition: collect 10 data sets
+   import time
+
+   frames = camera.grab(keep=True)   # starts grabbing; the list fills up as data sets arrive
+   while len(frames) < 10:
+       time.sleep(0.1)
    camera.stop_grab()
+
+.. note::
+
+   Each call to ``grab()`` toggles the acquisition: the first call starts it, the next one stops it.
+   Use ``stop_grab()`` to stop it explicitly. While a grab is running, ``snap()`` returns ``None``.
 
 
 A Complete Scan Script
@@ -144,7 +150,7 @@ each step, and saves the result to an HDF5 file.
    from pymodaq_data import Q_
    from pymodaq_data.h5modules.backends import GroupType
    from pymodaq_data.h5modules.data_saving import DataToExportEnlargeableSaver
-   from pymodaq.scripting import Actuator, Detector
+   from pymodaq_scripting import Actuator, Detector
 
    theta  = Actuator('Angle')
    det0d  = Detector('Det0D')

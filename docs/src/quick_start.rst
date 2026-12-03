@@ -16,7 +16,9 @@ below for the PyMoDAQ installation itself.
       With the environment activated, installing PyMoDAQ is done with a single command line. It takes a few
       minutes to download and install all the dependencies in our new environment.
 
-      ``pip install pymodaq pyside6``
+      ``pip install "pymodaq[pyside6]"``
+
+      Either Qt binding, PySide6 or PyQt6, works (see :ref:`qtbackend`).
 
       .. note::
 
@@ -29,7 +31,9 @@ below for the PyMoDAQ installation itself.
       With the environment activated, installing PyMoDAQ is done with a single command line. It takes a few
       minutes to download and install all the dependencies in our new environment.
 
-      ``pip install pymodaq pyqt6``
+      ``pip install "pymodaq[pyqt6]"``
+
+      Either Qt binding, PyQt6 or PySide6, works (see :ref:`qtbackend`).
 
       One also needs to make sure
       that the Qt environment can be used. Running the following command should be sufficient to start with:
@@ -44,9 +48,14 @@ below for the PyMoDAQ installation itself.
       * ``sudo mkdir /etc/.pymodaq/``
       * ``sudo chmod uo+rw /etc/.pymodaq``
 
-      As a side note, these files are shared between different pymodaq's versions (going from 3 to 4 for example). It is
-      suggested to delete/remake the folder (or empty its content) when setting up a new environment with a different pymodaq
-      version.
+      As a side note, these files are shared between the PyMoDAQ versions installed in different environments. When
+      you set up an environment with a different major version of PyMoDAQ (going from 4 to 5 for example), it is
+      suggested to start from an empty folder.
+
+      .. warning::
+
+         This folder also holds your saved experiments, states, scans and sequences (see :ref:`section_configuration`).
+         Back it up before emptying or deleting it.
 
 Check the installation
 -----------------------

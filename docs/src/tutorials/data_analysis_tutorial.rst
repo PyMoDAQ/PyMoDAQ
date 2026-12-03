@@ -58,7 +58,7 @@ the physics, it's not an issue as this notebook is here to show you how to load,
 
 .. code:: ipython3
 
-    %gui qt5 
+    %gui qt
     # magic keyword only used to start a qt event loop within the jupyter notebook framwork
     
     # importing built in modules
@@ -80,6 +80,7 @@ the physics, it's not an issue as this notebook is here to show you how to load,
     print(__version__)
     
     LIGHT_SPEED = 3e8  #m/s
+    SOUND_SPEED_GOLD = 3240  # m/s, longitudinal sound velocity in gold
 
 
 .. parsed-literal::

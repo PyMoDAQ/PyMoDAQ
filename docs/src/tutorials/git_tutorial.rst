@@ -299,7 +299,7 @@ Let us now put some interesting content in our file. We will found this in the `
 animal and copy paste it into our file. (Textart is the art of drawing something with some keyboard characters. It
 would be equivalent to just add a sentence in the file).
 
-__ https://textart.me/#animals and birds
+__ https://textart.me/
 
 .. figure:: /image/tutorial_git/git_textart.png
     :width: 700
@@ -550,7 +550,7 @@ What we will do now is to push the content of our local repository to our remote
     Note that it is not obvious that we will always work this way. Most of the time, we will start by cloning a remote
     repository to our local machine.
 
-__ https://docs.github.com/en/get-started/getting-started-with-git/managing-remote-repositories?platform=windows
+__ https://docs.github.com/en/get-started/git-basics/managing-remote-repositories?platform=windows
 
 With the following command, we tell Git that our local repository (the folder where we are executing the command) from
 now on will be
@@ -701,7 +701,7 @@ following documentations:
 
 `PyCharm & GitHub (jetbrains.com)`__
 
-__ https://www.jetbrains.com/help/pycharm/github.html#9c1dc6ec
+__ https://www.jetbrains.com/help/pycharm/github.html
 
 `PyCharm Integration with GitHub (medium.com)`__
 

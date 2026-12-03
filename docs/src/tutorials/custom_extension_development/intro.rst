@@ -44,7 +44,7 @@ To interface and operate the experiment described in the previous section we'll 
 
 PyMoDAQ's device plugins provide already a direct graphical access to the controlled device, which permits to test and explore the functionality of the device on its own. Some standard measurement procures like acquiring a value or a spectrum at regular intervals in time or as a function of a position, an angle, a temperature or whatever parameter to be scanned, can be achieved by the extensions already built into PyMoDAQ. More specialised work flows, like the one addressed here, have to be implemented in a custom extension.
 
-Technically speaking, the Python class :code:`CustomExtension` inherits from the class :code:`CustomApplication`. Besides coordinating devices controlled by the dashboard, a custom extension also comes with its own graphical user interface. It is therefore possible to expose only those parameters, actions and acquired or processed data to the user which are essential for the flow of the experiment in daily operation.
+Technically speaking, the Python class :code:`CustomExt` inherits from the class :code:`CustomApp`. Besides coordinating devices controlled by the dashboard, a custom extension also comes with its own graphical user interface. It is therefore possible to expose only those parameters, actions and acquired or processed data to the user which are essential for the flow of the experiment in daily operation.
 
 
 How to use this tutorial

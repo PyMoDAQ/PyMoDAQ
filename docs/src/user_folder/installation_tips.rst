@@ -22,9 +22,14 @@ One should then run before/after installing pymodaq:
 * ``sudo mkdir /etc/.pymodaq/``
 * ``sudo chmod uo+rw /etc/.pymodaq``
 
-As a side note, these files are shared between different pymodaq's versions (going from 3 to 4 for example). It is
-suggested to delete/remake the folder (or empty its content) when setting up a new environment with a different pymodaq
-version.
+As a side note, these files are shared between the PyMoDAQ versions installed in different environments. When
+you set up an environment with a different major version of PyMoDAQ (going from 4 to 5 for example), it is
+suggested to start from an empty folder.
+
+.. warning::
+
+   This folder also holds your saved experiments, states, scans and sequences (see :ref:`section_configuration`).
+   Back it up before emptying or deleting it.
 
 
 .. _qtbackend:
@@ -34,13 +39,17 @@ Qt backend
 
 PyMoDAQ source code uses a python package called `qtpy`__ that add an abstraction layer between PyMoDAQ's code
 and the actual Qt python implementation: either PyQt6 or PySide6, which are the two backends PyMoDAQ is tested
-against (PyQt5 is no longer supported). Qtpy will look on what is installed on your environment and load PySide6 by default (see the
+against (PyQt5 is no longer supported). PyMoDAQ loads the first backend of the ``backend`` list of the ``[qtbackend]``
+section of its configuration that is installed in your environment: PyQt6 by default, then PySide6 (see the
 :ref:`configfile` to change this default behaviour).
 
-This means you have to install one of these backends on your environment using either:
+This means you have to install one of these backends on your environment, with PyMoDAQ, using either:
 
-* ``pip install pyside6``
-* ``pip install pyqt6``
+* ``pip install "pymodaq[pyside6]"``
+* ``pip install "pymodaq[pyqt6]"``
+
+The extras (between brackets) install a version of the binding that PyMoDAQ supports: some releases are excluded
+because they break PyMoDAQ.
 
 
 __ https://pypi.org/project/QtPy/
@@ -80,12 +89,13 @@ is the function that launches the module.
 Most PyMoDAQ's modules are Python files with an entry point so each of them can be launched directly with your console.
 For PyModDAQ's main modules, you can also run them by entering the following commands:
 
+*  ``python -m pymodaq.launcher.launcher``
 *  ``python -m pymodaq.dashboard``
-*  ``python -m pymodaq.extensions.daq_scan``
-*  ``python -m pymodaq.extensions.daq_logger``
+*  ``python -m pymodaq.extensions.scan.daq_scan``
+*  ``python -m pymodaq.extensions.daq_logger.daq_logger``
 *  ``python -m pymodaq.control_modules.daq_viewer``
 *  ``python -m pymodaq.control_modules.daq_move``
-*  ``python -m pymodaq.extensions.h5browser``
+*  ``python -m pymodaq_gui.h5modules.h5browser``
 *  ``python -m pymodaq_plugin_manager.manager``
 
 The *-m* option tells Python to look within its *site-packages* folder (where you've just
