@@ -93,3 +93,20 @@ class TestSubEntryRunner:
         assert failed == [0]
         assert executed == [1]  # the end of the failed one is ignored
 
+
+
+@pytest.mark.parametrize('parallel', [False, True])
+def test_many_synchronous_entries_do_not_nest_the_calls(qtbot, parallel):
+    """ A sub-entry signalling its end when started must not start the next one from inside its own call"""
+    import sys
+    count = 3 * sys.getrecursionlimit()
+    runner, executed, failed = run(qtbot, [FakeEntry('ok') for _ in range(count)], parallel)
+    assert len(executed) == count and runner.succeeded
+
+
+@pytest.mark.parametrize('parallel', [False, True])
+def test_many_failing_entries_do_not_nest_the_calls(qtbot, parallel):
+    import sys
+    count = 3 * sys.getrecursionlimit()
+    runner, executed, failed = run(qtbot, [FakeEntry('raise') for _ in range(count)], parallel)
+    assert len(failed) == count and not runner.succeeded

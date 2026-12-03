@@ -73,6 +73,8 @@ class SubEntryRunner(QtCore.QObject):
         self._over: set[int] = set()  # indexes of the sub-entries whose end has been counted
         self._ind_started = -1
         self._processed = 0
+        self._to_start = 0  # requests to start the next sub-entry, see _request_next
+        self._starting = False
         self.running = False
 
     @property
@@ -87,17 +89,40 @@ class SubEntryRunner(QtCore.QObject):
         self._over = set()
         self._ind_started = -1
         self._processed = 0
+        self._to_start = 0
+        self._starting = False
         self.running = True
-        self._advance()
+        if not self.entries:
+            self._finish()
+        elif self.parallel:
+            for ind in range(len(self.entries)):
+                self._start_entry(ind)
+        else:
+            self._request_next()
 
-    def _advance(self):
-        self._ind_started += 1
-        if self._ind_started == len(self.entries):
-            if not self.parallel or len(self.entries) == 0:
-                self._finish()
+    def _request_next(self):
+        """ Start the next sub-entry (sequential execution), without growing the stack
+
+        A handler can signal its end before ``execute_subentry`` returns: starting the next sub-entry from the slot
+        would then nest the calls, as many times as there are sub-entries. The requests made while a sub-entry is being
+        started are served by the loop that is already running.
+        """
+        self._to_start += 1
+        if self._starting:
             return
+        self._starting = True
+        try:
+            while self._to_start > 0:
+                self._to_start -= 1
+                self._ind_started += 1
+                if self._ind_started == len(self.entries):
+                    self._finish()
+                else:
+                    self._start_entry(self._ind_started)
+        finally:
+            self._starting = False
 
-        ind = self._ind_started
+    def _start_entry(self, ind: int):
         entry = self.entries[ind]
         handler = self.handler_factory.get_subentry_handler(entry.entry_type)(
             *self.handler_args, ind_subentry=ind, **self.handler_kwargs(ind))
@@ -108,14 +133,7 @@ class SubEntryRunner(QtCore.QObject):
             handler.execute_subentry(entry, **self.execute_kwargs)
         except (SubEntryError, NotImplementedError) as e:  # could not even be started
             logger.exception(str(e))
-            self._on_failed(SubEntryError(str(e), ind), advance=False)
-            self._advance()  # in parallel execution too: the next ones do not wait for this one
-            if self.parallel and self._processed == len(self.entries):
-                self._finish()
-            return
-
-        if self.parallel:
-            self._advance()
+            self._on_failed(SubEntryError(str(e), ind))
 
     def _count(self, ind: int) -> bool:
         """ Count the end of a sub-entry, once: a handler can signal both a failure and the end of its execution"""
@@ -125,15 +143,14 @@ class SubEntryRunner(QtCore.QObject):
         self._processed += 1
         return True
 
-    def _on_failed(self, exception: Exception, advance: bool = True):
+    def _on_failed(self, exception: Exception):
         ind = exception.args[1]
         if not self._count(ind):
             return
         logger.warning(exception.args[0])
         self.failures[ind] = exception
         self.entry_failed.emit(ind, exception)
-        if advance:
-            self._next()
+        self._next()
 
     def _on_executed(self, ind: int):
         if not self._count(ind):
@@ -144,12 +161,12 @@ class SubEntryRunner(QtCore.QObject):
     def _next(self):
         """ A sub-entry is over: start the next one (sequential), or end if it was the last one (parallel)"""
         if not self.parallel:
-            self._advance()
+            self._request_next()
         elif self._processed == len(self.entries):
             self._finish()
 
     def _finish(self):
-        if not self.running:  # a sub-entry ending while the others are still being started
+        if not self.running:
             return
         self.running = False
         self.finished.emit()
