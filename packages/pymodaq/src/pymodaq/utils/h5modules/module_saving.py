@@ -22,6 +22,7 @@ from pymodaq_data.h5modules.data_saving import (
     DataToExportSaver, DataToExportEnlargeableSaver,
     DataToExportTimedSaver, DataToExportExtendedSaver, DataBundle)
 from pymodaq_data.h5modules.backends import GROUP, Node, snapshot_path
+from pymodaq_data.h5modules.saving_events import SavingEventsMixin
 
 from pymodaq_gui.h5modules.saving import H5SaverBase
 from pymodaq_gui.parameter import ioxml
@@ -504,7 +505,7 @@ class TimeModuleSaver(ModuleSaver):
                 distribution=DataDistribution['uniform'])
 
 
-class ExtensionSaver(ModuleSaver):
+class ExtensionSaver(SavingEventsMixin, ModuleSaver):
     """ Implementation focusing on CustomExt that should save data and metadata from
     Control Modules
 
@@ -515,6 +516,7 @@ class ExtensionSaver(ModuleSaver):
     _module: 'CustomExt' = abstract_attribute()
 
     def __init__(self, module):
+        super().__init__()
         self._module_group: GROUP = None
         self._module: DAQScan = module
 
@@ -614,6 +616,7 @@ class ExtensionSaver(ModuleSaver):
             self.create_module_group(self._module_group)
             if self._time_saver is not None:
                 self._time_saver.get_set_node(self._module_group)
+            self.saving_started(self._module_group)
         return self._module_group
 
     def initialize_time_array(self, extended_shape: Iterable[int]):

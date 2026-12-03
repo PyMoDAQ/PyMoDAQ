@@ -71,10 +71,49 @@ during the copy (otherwise the copy starts again, up to three times).
 A copy that fails is logged and the file is kept in a small file of the configuration folder
 (``pending_copies.json``): it is tried again the next time the copy is enabled.
 
-Other code can react to the files written by PyMoDAQ with the registry of file actions
-(:class:`~pymodaq_data.h5modules.file_actions.FileActions`): an action is called when a file is opened to write and when
+Other code can react to the files written by PyMoDAQ with the registry of file events
+(:class:`~pymodaq_data.h5modules.h5_file_events.H5FileEvents`): an action is called when a file is opened to write and when
 it is really closed (not when the file is kept open by ``finalize_swmr(keep_open=True)``). Files opened only to read, and
 the files of an HSDS server, do not trigger them. The copy is one of these actions, named ``copy``.
+
+
+.. _saving_events:
+
+Events of a saving
+------------------
+
+An extension that saves data (the scan, the logger, the ramping or the optimizers) makes one saving
+for each scan, logging, ramp... in its own group of the h5 file. Other code can be told when a saving starts and when it ends with the registry of saving events
+(:class:`~pymodaq_data.h5modules.saving_events.SavingEvents`), as the file events tell when a file is closed. The time at which the saving really started is also written in its group, as the
+``saving_start`` attribute, and ``info.group_path`` is the path of that group: with ``info.h5_path`` it links the
+start event and the end event of a saving::
+
+    from pymodaq_data.h5modules.saving_events import SavingEvents
+
+    def saving_started(info):
+        print(info.extension, info.started_at, info.payload)
+
+    def saving_ended(info):
+        print(info.ended_at, info.h5_path, info.snapshot_path)
+
+    SavingEvents.register('my_action', on_started=saving_started, on_ended=saving_ended)
+
+Both functions receive a :class:`~pymodaq_data.h5modules.saving_events.SavingInfo`:
+
+* the title of the extension, the h5 file in which the data of the saving are written and a free ``payload`` given by the extension
+  (for the scan: the scan type, the detectors, the actuators and the average)
+* the time of the start and of the end, in ISO 8601 with the offset to UTC, taken when each event happens
+* at the end, the path of a PNG picture of the extension, or None
+
+A saving starts when the extension creates a new group in the file, and ends when the extension has finished writing
+that group. The h5 file itself may stay open (the restart of an optimizer goes on in the same file):
+the closing of the file is told by the file events, see above. The picture is a file written by PyMoDAQ: it is announced to the file events as a closed file, so
+the copy of the closed files copies it with the h5 file. A failing action is logged and never stops the saving.
+
+The flow of the two kinds of events, who sends them and when, is explained in :ref:`saving_events_flow` of the developer's guide.
+
+An extension chooses what is photographed by reimplementing ``snapshot_widget`` (the main window by default, the live
+plots for the scan; None for no picture) and what it tells about its saving by reimplementing ``saving_payload``.
 
 
 DataSaver/DataLoader
