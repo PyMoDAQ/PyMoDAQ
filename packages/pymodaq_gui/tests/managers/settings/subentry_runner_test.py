@@ -92,3 +92,4 @@ class TestSubEntryRunner:
         runner, executed, failed = run(qtbot, entries, parallel)
         assert failed == [0]
         assert executed == [1]  # the end of the failed one is ignored
+

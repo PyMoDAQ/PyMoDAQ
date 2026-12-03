@@ -24,6 +24,7 @@ from pymodaq.extensions.scan.manager.subentries import (
     ControlModulesEntryHandler, ScannnerEntryHandler, StartScanEntryHandler)
 
 from pymodaq_gui.managers.settings.settings_manager import SettingsManager
+from pymodaq_gui.managers.settings.runner import SubEntryRunner
 from pymodaq.utils.dashboard_mixin import DashboardMixin
 
 from pymodaq.utils.scanner.scanner import Scanner
@@ -181,36 +182,10 @@ class ScanManager(DashboardMixin, SettingsManager):
     def can_execute_entry(self) -> bool:
         return self.is_dashboard_available
 
-    def _execute_entry(self, entry_path: Path = None, **kwargs) -> bool:
-        """Applies the entry from the given file in the manager.
-
-        Parameters:
-        -----------
-        file : Path
-            The path to the settings file to be applied.
-        """
-        if entry_path is None:
-            entry_path = self.entry_filepath
-        config_subentries: list[SubEntry | SerializableBase] = read_binary_and_deserialize(entry_path)
-
-        if len(config_subentries) > 0:
-            self.show_subentries(config_subentries, f'Loading {self.entry_type.capitalize()}: {self.entry}')
-
-        for ind, entry in enumerate(config_subentries):
-            subentry_handler = handler_factory.get_subentry_handler(entry.entry_type)(
-                self.config_model, self.settings, manager=self)
-            try:
-                subentry_handler.execute_subentry(entry)
-                self.subentries_model.set_status(ind, True)
-                QtWidgets.QApplication.processEvents()
-                QtCore.QThread.msleep(0)
-            except (SubEntryError, NotImplementedError) as e:
-                logger.exception(str(e))
-                self.subentries_model.set_status(ind, False)
-
-        self.close_subentries_display(1000)
-
-        return True
+    def create_runner(self, subentries: list[SubEntry]) -> SubEntryRunner:
+        """ The scan handlers need the manager to apply their sub-entry"""
+        return SubEntryRunner(subentries, handler_factory, handler_args=(self.config_model, self.settings),
+                              handler_kwargs=lambda ind: dict(manager=self))
 
     def setup_docks_and_widgets(self):
         super().setup_docks_and_widgets()

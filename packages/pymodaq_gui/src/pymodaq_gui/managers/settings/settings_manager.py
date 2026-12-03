@@ -21,6 +21,7 @@ from pymodaq_gui.parameter.ioxml import VALID_FOR_CONFIGURATION
 
 from pymodaq_gui.managers.settings.subentries import (
     SubEntryHandlerFactory, SubEntryHandler, SubEntryError, SubEntryHandlerTypes, SubEntry)
+from pymodaq_gui.managers.settings.runner import SubEntryRunner
 from pymodaq_gui.managers.settings.utils import (
     SettingsManagerParameterTree, SettingsManagerModel, SettingsManagerTableView,
     ParameterDelegate, EntryActions)
@@ -64,6 +65,7 @@ class SettingsManager(ManagerBase):
     def __init__(self, handler_id='settings', **kwargs):
 
         self.subentry_handler: SubEntryHandler = None
+        self.runner: SubEntryRunner | None = None  # applying the sub-entries of the entry being executed
         self.config_model = SettingsManagerModel(save_path=self.get_entry_folder())
 
         super().__init__(tree=SettingsManagerParameterTree(
@@ -102,21 +104,28 @@ class SettingsManager(ManagerBase):
         if len(config_subentries) > 0:
             self.show_subentries(config_subentries, f'Loading {capitalize(self.entry_type)}: {self.entry}')
 
-        for ind, entry in enumerate(config_subentries):
-            subentry_handler = handler_factory.get_subentry_handler(entry.entry_type)(
-                self.config_model, self.settings)
-            try:
-                subentry_handler.execute_subentry(entry)
-                self.subentries_model.set_status(ind, True)
-                QtWidgets.QApplication.processEvents()
-                QtCore.QThread.msleep(0)
-            except (SubEntryError, NotImplementedError) as e:
-                logger.exception(str(e))
-                self.subentries_model.set_status(ind, False)
-
-        self.close_subentries_display(1000)
+        self.runner = self.create_runner(config_subentries)
+        self.runner.entry_executed.connect(self._on_subentry_executed)
+        self.runner.entry_failed.connect(self._on_subentry_failed)
+        self.runner.finished.connect(self._on_subentries_applied)
+        self.runner.start()
 
         return True
+
+    def create_runner(self, subentries: list[SubEntry]) -> SubEntryRunner:
+        """ The runner applying the sub-entries of the entry, to be reimplemented if the handlers need more"""
+        return SubEntryRunner(subentries, handler_factory, handler_args=(self.config_model, self.settings))
+
+    def _on_subentry_executed(self, ind_subentry: int):
+        self.subentries_model.set_status(ind_subentry, True)
+        QtWidgets.QApplication.processEvents()  # to display the progress of the sub-entries
+        QtCore.QThread.msleep(0)
+
+    def _on_subentry_failed(self, ind_subentry: int, exception: Exception):
+        self.subentries_model.set_status(ind_subentry, False)
+
+    def _on_subentries_applied(self):
+        self.close_subentries_display(1000)
 
     def populate_from_settings(self, settings: Parameter):
         """

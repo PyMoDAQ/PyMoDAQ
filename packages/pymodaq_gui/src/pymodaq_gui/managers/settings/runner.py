@@ -17,8 +17,8 @@ class SubEntryRunner(QtCore.QObject):
     handlers are created from the :class:`SubEntryHandlerFactory`, started one after the other (sequential
     execution) or all at once (parallel execution), and the end of each one is signalled by the signals of the handler
     (``executed_signal`` or ``execution_failed``): a handler can end right away or later, when the module it drives
-    is done. A sub-entry that cannot even be started (the handler raises a :class:`SubEntryError`) is a failure like
-    the other ones.
+    is done, and always signals it. A sub-entry that cannot even be started (the handler raises a
+    :class:`SubEntryError`, or a ``NotImplementedError``) is a failure like the other ones.
 
     The runner only runs the sub-entries and reports. Displaying their status, saving a history or any other
     follow-up is up to the manager, which connects to the signals.
@@ -106,7 +106,7 @@ class SubEntryRunner(QtCore.QObject):
             handler.executed_signal.connect(self._on_executed)
             handler.execution_failed.connect(self._on_failed)
             handler.execute_subentry(entry, **self.execute_kwargs)
-        except SubEntryError as e:  # could not even be started
+        except (SubEntryError, NotImplementedError) as e:  # could not even be started
             logger.exception(str(e))
             self._on_failed(SubEntryError(str(e), ind), advance=False)
             self._advance()  # in parallel execution too: the next ones do not wait for this one
