@@ -132,8 +132,51 @@ class BaseDataDisplayer(QObject):
         elif isinstance(roi, SimpleRectROI):
             x, y = roi.pos().x(), roi.pos().y()
             width, height = roi.size().x(), roi.size().y()
-            self._nav_limits = (int(x), int(y), int(width), int(height))
+            self._nav_limits = (x, y, width, height)
         self.update_nav_data(*self._nav_limits)
+
+    @staticmethod
+    def get_sig_roi_data_2D(data: DataWithAxes, x, y, width, height):
+        """Get the part of the data within the 2D signal ROI
+
+        The ROI of the signal viewer lives in real axis coordinates (the image is scaled with the axes), not in
+        pixel indexes, hence the slicing by value (vsig).
+
+        Returns
+        -------
+        DataWithAxes or None
+            None if the ROI is entirely outside of the signal axes. If the ROI selects less than 2 points along
+            one signal axis (but is within the axes), the selection is snapped to the 2 closest points.
+        """
+        y_axis, x_axis = [data.get_axis_from_index(index)[0] for index in data.sig_indexes]
+        try:
+            roi_data = data.vsig[y: y + height, x: x + width]
+            if all(size >= 2 for size in roi_data.axes_manager.sig_shape):
+                return roi_data
+        except ValueError:  # empty selection
+            pass
+
+        slices = []
+        for axis, pos, size in ((y_axis, y, height), (x_axis, x, width)):
+            axis_data = axis.get_data()
+            low, high = sorted((pos, pos + size))
+            if high < np.min(axis_data) or low > np.max(axis_data):
+                return None  # ROI entirely outside of the data
+            center_index = int(np.argmin(np.abs(axis_data - (low + high) / 2)))
+            first = min(max(center_index, 0), max(len(axis_data) - 2, 0))
+            slices.append(slice(first, first + 2))
+        return data.isig[tuple(slices)]
+
+    def blank_nav_data_1D(self, data: DataWithAxes) -> DataWithAxes:
+        blank = self._processor.get(self._filter_type).process(data.isig[0:1])
+        blank.data = [np.full(dat.shape, np.nan) for dat in blank.data]
+        return blank
+
+    def blank_nav_data(self, data: DataWithAxes) -> DataWithAxes:
+        """Navigator data with the proper axes but only NaNs: used when the signal ROI selects nothing"""
+        blank = self._processor.get(self._filter_type).process(data.isig[0:2, 0:2])
+        blank.data = [np.full(dat.shape, np.nan) for dat in blank.data]
+        return blank
 
     @staticmethod
     def get_out_of_range_limits(x, y, width, height):
@@ -233,9 +276,10 @@ class UniformDataDisplayer(BaseDataDisplayer):
                     if self._show_nav_integration:
                         if self._navigator1D.view.is_action_checked('ROIselect'):
                             x0, x1 = self._navigator1D.view.ROIselect.getRegion()
-                            ind_x0 = max(0, int(nav_axis.find_index(x0)))
-                            ind_x1 = min(int(nav_axis.max()), int(nav_axis.find_index(x1)))
-                            data.append(self._data.inav[ind_x0:ind_x1].mean(axis=(nav_axis.index)))
+                            try:  # the ROI is in axis units, hence slicing by value
+                                data.append(self._data.vnav[x0:x1].mean(axis=(nav_axis.index)))
+                            except ValueError:  # ROI selects nothing
+                                data.append(self._data.mean(axis=nav_axis.index))
                         else:
                             data.append(self._data.mean(axis=nav_axis.index))
 
@@ -252,11 +296,13 @@ class UniformDataDisplayer(BaseDataDisplayer):
                     data = self._data.inav[ind_y, ind_x]
                     if self._show_nav_integration:
                         if self._navigator2D.view.is_action_checked('ROIselect'):
-                            ind_x0 = max(0, int(self._navigator2D.view.ROIselect.x()))
-                            ind_y0 = max(0, int(self._navigator2D.view.ROIselect.y()))
-                            ind_x1 = min(int(nav_x.max()), ind_x0 + int(self._navigator2D.view.ROIselect.size().x()))
-                            ind_y1 = min(int(nav_y.max()), ind_y0 + int(self._navigator2D.view.ROIselect.size().y()))
-                            data.append(self._data.inav[ind_y0:ind_y1, ind_x0:ind_x1].mean(axis=(nav_x.index, nav_y.index)))
+                            roi = self._navigator2D.view.ROIselect
+                            try:  # the ROI is in axis units, hence slicing by value
+                                data.append(self._data.vnav[roi.y(): roi.y() + roi.size().y(),
+                                                            roi.x(): roi.x() + roi.size().x()].mean(
+                                    axis=(nav_x.index, nav_y.index)))
+                            except ValueError:  # ROI selects nothing
+                                data.append(self._data.mean(axis=(nav_x.index, nav_y.index)))
                         else:
                             data.append(self._data.mean(axis=(nav_x.index, nav_y.index)))
                 else:
@@ -271,9 +317,10 @@ class UniformDataDisplayer(BaseDataDisplayer):
                 elif len(self._data.axes_manager.sig_shape) == 2:  # means 2D data, plot on 2D viewer
                     self._viewer2D.show_data(data)
                     if DEBUG_VIEWER:
-                        x, y, width, height = self.get_out_of_range_limits(*self._nav_limits)
-                        _data_sig = data.isig[y: y + height, x: x + width]
-                        self._debug_viewer_2D.show_data(_data_sig)
+                        roi_data = None if self._nav_limits[2] is None else self.get_sig_roi_data_2D(
+                            data, *self._nav_limits)
+                        if roi_data is not None:
+                            self._debug_viewer_2D.show_data(roi_data)
 
             except Exception as e:
                 logger.exception(str(e))
@@ -297,15 +344,28 @@ class UniformDataDisplayer(BaseDataDisplayer):
                 navigator_data = data.deepcopy()
 
             elif len(data.axes_manager.sig_shape) == 1:  # signal data is 1D
-                indx, indy = data.get_axis_from_index(data.sig_indexes[0])[0].find_indexes((x, y))
-                navigator_data = self._processor.get(self._filter_type).process(data.isig[indx:indy])
+                try:  # x, y are axis units (ROI of the signal viewer)
+                    navigator_data = self._processor.get(self._filter_type).process(data.vsig[x:y])
+                except ValueError:  # ROI selects nothing
+                    axis_data = data.get_axis_from_index(data.sig_indexes[0])[0].get_data()
+                    low, high = sorted((x, y))
+                    if high < np.min(axis_data) or low > np.max(axis_data):
+                        # ROI outside of the signal: show an empty navigator rather than a misleading old one
+                        navigator_data = self.blank_nav_data_1D(data)
+                    else:  # ROI thinner than the axis step: snap to the 2 closest points
+                        first = min(int(np.argmin(np.abs(axis_data - (low + high) / 2))),
+                                    max(len(axis_data) - 2, 0))
+                        navigator_data = self._processor.get(self._filter_type).process(data.isig[first:first + 2])
 
             elif len(data.axes_manager.sig_shape) == 2:  # signal data is 2D
-                x, y, width, height = self.get_out_of_range_limits(x, y, width, height)
-                if not (width is None or height is None or width < 2 or height < 2):
-                    navigator_data = self._processor.get(self._filter_type).process(data.isig[y: y + height, x: x + width])
-                else:
+                if width is None or height is None:
                     navigator_data = None
+                else:
+                    roi_data = self.get_sig_roi_data_2D(data, x, y, width, height)
+                    if roi_data is not None:
+                        navigator_data = self._processor.get(self._filter_type).process(roi_data)
+                    else:  # ROI outside of the signal: show an empty navigator rather than a misleading old one
+                        navigator_data = self.blank_nav_data(data)
             else:
                 navigator_data = None
 
@@ -392,9 +452,10 @@ class SpreadDataDisplayer(BaseDataDisplayer):
                 elif len(self._data.axes_manager.sig_shape) == 2:  # means 2D data, plot on 2D viewer
                     self._viewer2D.show_data(data)
                     if DEBUG_VIEWER:
-                        x, y, width, height = self.get_out_of_range_limits(*self._nav_limits)
-                        _data_sig = data.isig[y: y + height, x: x + width]
-                        self._debug_viewer_2D.show_data(_data_sig)
+                        roi_data = None if self._nav_limits[2] is None else self.get_sig_roi_data_2D(
+                            data, *self._nav_limits)
+                        if roi_data is not None:
+                            self._debug_viewer_2D.show_data(roi_data)
 
             except Exception as e:
                 logger.exception(str(e))
@@ -439,11 +500,14 @@ class SpreadDataDisplayer(BaseDataDisplayer):
                 navigator_data = self._processor.get(self._filter_type).process(data.isig[ind_x:ind_y])
 
             elif len(data.axes_manager.sig_shape) == 2:  # signal data is 2D
-                x, y, width, height = self.get_out_of_range_limits(x, y, width, height)
-                if not (width is None or height is None or width < 2 or height < 2):
-                    navigator_data = self._processor.get(self._filter_type).process(data.isig[y: y + height, x: x + width])
-                else:
+                if width is None or height is None:
                     navigator_data = None
+                else:
+                    roi_data = self.get_sig_roi_data_2D(data, x, y, width, height)
+                    if roi_data is not None:
+                        navigator_data = self._processor.get(self._filter_type).process(roi_data)
+                    else:  # ROI outside of the signal: show an empty navigator rather than a misleading old one
+                        navigator_data = self.blank_nav_data(data)
             else:
                 navigator_data = None
 

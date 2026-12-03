@@ -236,19 +236,50 @@ class DataDistribution(BaseEnum):
     spread = 1
 
 
+def _value_to_index(axis: Axis, value) -> int:
+    """Index of the axis data corresponding to a value, clipped to [0, len(axis)]
+
+    Works for ascending and descending axes. As for :meth:`Axis.find_index`, a value above (below for
+    descending axes) the last one is clipped to len(axis) so that it can be used as the (exclusive) stop of a slice
+    """
+    if isinstance(value, Q_):
+        value = value.m_as(axis.units)
+    axis_data = axis.get_data()
+    if len(axis_data) > 1 and axis_data[0] > axis_data[-1]:  # descending axis
+        if value >= axis_data[0]:
+            return 0
+        if value <= axis_data[-1]:
+            return len(axis_data)
+        return int(np.argmin(np.abs(axis_data - value)))
+    return axis.find_index(value)
+
+
 def _compute_slices_from_axis(axis: Axis, _slice, *ignored, is_index=True, **ignored_also):
+    """Convert, if needed, a slice (or a number) defined on axis values into a slice (or an int) of indexes
+
+    Value limits of slices are clipped to the axis range, can be given in any order and the axis can be ascending or
+    descending.
+
+    Raises
+    ------
+    ValueError
+        if the slice defined by values does not select any point of the axis
+    """
     if not is_index:
         if isinstance(_slice, (numbers.Number, Q_)):
-            if not is_index:
-                _slice = axis.find_index(_slice)
+            _slice = axis.find_index(_slice)
         elif _slice is Ellipsis:
             return _slice
         elif isinstance(_slice, slice) and not (_slice.start is None and
                 _slice.stop is None and _slice.step is None):
-            start = axis.find_index(
-                _slice.start if _slice.start is not None else axis.get_data()[0])
-            stop = axis.find_index(
-                _slice.stop if _slice.stop is not None else axis.get_data()[-1])
+            start = _value_to_index(
+                axis, _slice.start if _slice.start is not None else axis.get_data()[0])
+            stop = _value_to_index(
+                axis, _slice.stop if _slice.stop is not None else axis.get_data()[-1])
+            start, stop = sorted((start, stop))
+            if start == stop:
+                raise ValueError(f'The slice {_slice.start}:{_slice.stop} does not select any point of '
+                                 f'the axis {axis.label} (range: {np.min(axis.get_data())} - {np.max(axis.get_data())})')
             _slice = slice(start, stop)
     return _slice
 

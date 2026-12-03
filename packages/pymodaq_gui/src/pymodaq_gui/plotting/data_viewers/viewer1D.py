@@ -20,6 +20,7 @@ from pymodaq_utils import utils
 
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.plotting.data_viewers.viewer import ViewerBase
+from pymodaq_gui.plotting.utils import plot_utils
 from pymodaq_gui.plotting.utils.plot_utils import make_dashed_pens
 from pymodaq_gui.plotting.items.roi import RoiInfo
 from pymodaq_gui.plotting.items.roi import LinearROI, ROIDim
@@ -504,6 +505,12 @@ class View1D(ActionManager, QObject):
 
     def show_ROI_select(self):
         self.ROIselect.setVisible(self.is_action_checked('ROIselect'))
+        # center the selection on the current view and size it to a fraction of it
+        fraction = plot_utils.config('gui', 'viewer', 'roi_default_size_fraction')
+        xmin, xmax = self.plotitem.vb.viewRange()[0]
+        width = (xmax - xmin) * fraction
+        center = (xmin + xmax) / 2
+        self.ROIselect.setRegion((center - width / 2, center + width / 2))
 
     def setup_actions(self):
         # same ordering/grouping as View2D: ROI / crosshair, then data display, then view
