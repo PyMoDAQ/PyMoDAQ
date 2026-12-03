@@ -243,19 +243,18 @@ class TestExecution:
         assert state_manager.is_action_enabled('blocking_execution')
 
     def test_parallel_subentries_are_identified_by_their_index(self, delayed_state_manager):
-        """ All sub-entries are started before the first one ends: the loop counter is then past the last one """
+        """ All sub-entries are started before the first one ends: they are identified by the index they signal"""
         state_manager, qtbot = delayed_state_manager
         entries = [MagicMock(entry_type=StateSubEntryHandlerTypes.SETTINGS) for _ in range(2)]
         state_manager.config_subentries = entries
-        state_manager._ind_subentry = len(entries)
         state_manager.subentries_model = MagicMock()
-        state_manager._processed_subentries = 0
-        state_manager.set_action_checked('parallel_execution', True)
 
-        state_manager._on_executed(0)
         state_manager._on_executed(1)
+        state_manager._on_executed(0)
         state_manager.subentries_model.set_status.assert_any_call(1, True)
-        assert state_manager.entry_applied
+        state_manager.subentries_model.set_status.assert_any_call(0, True)
+        state_manager._on_execution_failed(1, Exception('failed'))
+        state_manager.subentries_model.set_status.assert_called_with(1, False)
 
     def test_entry_applied_reset_on_new_execution(self, delayed_state_manager):
         state_manager, qtbot = delayed_state_manager

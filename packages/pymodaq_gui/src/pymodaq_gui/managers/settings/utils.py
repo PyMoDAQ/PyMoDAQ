@@ -301,9 +301,20 @@ class SettingsManagerModel(TableModel):
         while self.rowCount() > 0:
             self.remove_row(0)
 
+    @staticmethod
+    def _is_special(entry: SubEntry) -> bool:
+        """ True for an entry made from a special configuration dialog (not from a setting picked in the tree)"""
+        try:
+            return special_entry_factory.get_subentry_handler(entry.entry_type).use_dialog
+        except KeyError:
+            return False
+
     def add_data(self, row, data: SubEntry):
         if data is not None:
-            if data in self._data:
+            # a setting is only once in the table, but a special entry is a step: it can be there several times (the
+            # same waiting time before and after a move...), and entries comparing equal because their parameters
+            # have the same structure are not duplicates (two States, two values for an actuator)
+            if data in self._data and not self._is_special(data):
                 return
             self.insert_data(row, data)
             self.update_delegate.emit()

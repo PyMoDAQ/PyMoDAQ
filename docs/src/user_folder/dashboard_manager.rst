@@ -117,6 +117,10 @@ These allow to define:
 * the value of an Actuator (an absolute move will be done)
 * a Waiting time before moving to the next subentry
 * stopping control modules or extensions
+* another State of the same Experiment (*State* entry): it is applied as it is saved, with its own options, when this
+  entry is reached, and the entry is over when the included State is. A State including others is a *composite* State, a State without such an entry is an
+  *elementary* one. A State cannot include itself, directly or through other States: such an entry is reported as
+  failed.
 
 Two toolbar actions, next to the execute one, control how a State is executed:
 

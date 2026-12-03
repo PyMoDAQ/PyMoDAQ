@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from pathlib import Path
 
 from pymodaq.control_modules.enums import MoveType
 from pymodaq.control_modules.move_utility_classes import HW_SETTINGS_KEY as ACTUATOR_SETTINGS_KEY
@@ -48,6 +49,7 @@ class StateSubEntryHandlerTypes(StrEnum):
     STOP = 'Stop Module'
     STOP_ALL = 'Stop All Control Modules'
     STOP_EXTENSION = 'Stop Extension'
+    STATE = 'State'
 
 
 class StateSubEntryHandler(SubEntryHandler):
@@ -61,6 +63,8 @@ class StateSubEntryHandler(SubEntryHandler):
                  extensions: list[str] = None,
                  dashboard: 'DashBoard' = None,
                  blocking: bool = True,
+                 entry_folder: Path = None,
+                 state_stack: tuple[str, ...] = (),
                  **kwargs,
                  ):
 
@@ -72,6 +76,10 @@ class StateSubEntryHandler(SubEntryHandler):
         self.detectors: list[str] = detectors if detectors is not None else []
         self.extensions: list[str] = extensions if extensions is not None else []
         self.dashboard = dashboard
+        # folder of the state files and names of the states being applied (from the outermost one), for the
+        # sub-entries referring to other states
+        self.entry_folder = entry_folder
+        self.state_stack = tuple(state_stack)
 
     @staticmethod
     def get_module(entry: SubEntry, dashboard: 'DashBoard') -> Union['DAQ_Move', 'DAQ_Viewer']:
@@ -409,6 +417,88 @@ class StopExtensionSubEntryHandler(StateSubEntryHandler):
         except Exception as e:
             self.execution_failed.emit(SubEntryError(str(e),
                               self._ind_subentry))
+
+
+@SubEntryHandlerFactory.register_handler()
+class StateEntryHandler(StateSubEntryHandler):
+    """ Apply another state of the same experiment: the state including it is a composite one
+
+    The included state is applied as it is saved (its own sequential/parallel and blocking options), by a
+    :class:`~pymodaq.utils.managers.state.state_runner.StateRunner`. The sub-entry is over when the included state
+    is (waiting for its modules or not, as it is saved), and failed if one of the sub-entries of the included state
+    did.
+    """
+
+    handler_name = StateSubEntryHandlerTypes.STATE
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._runner = None
+
+    def available_states(self) -> list[str]:
+        """ The states that can be included: all the ones of the experiment, but the ones being applied"""
+        if self.entry_folder is None:
+            return []
+        return [path.stem for path in sorted(Path(self.entry_folder).glob('*.state'))
+                if path.stem not in self.state_stack]
+
+    def setup_widgets(self):
+        label = QtWidgets.QLabel('Include the state:')
+        self.state_cb = QtWidgets.QComboBox()
+        self.state_cb.addItems(self.available_states())
+
+        self.widget.layout().addWidget(label)
+        self.widget.layout().addWidget(self.state_cb)
+
+    def get_subentry_from_dialog(self) -> SubEntry:
+        return SubEntry(
+            self.handler_name,
+            str(ModuleType.NONE),
+            setting=ParameterWithPath(
+                parameter=Parameter.create(title='State',
+                                           name=''.join(self.handler_name.split(' ')),
+                                           type='str',
+                                           value=self.state_cb.currentText())))
+
+    def execute_subentry(self, entry: SubEntry, dashboard: 'DashBoard'):
+        """ Execute the given subentry """
+        from pymodaq.utils.managers.state.state_runner import StateRunner, read_state_file
+
+        name = entry.setting.value()
+        if name in self.state_stack:
+            raise SubEntryError(f'The state {name} includes itself: '
+                                f'{" > ".join(self.state_stack + (name,))}')
+        if self.entry_folder is None:
+            raise SubEntryError(f'Cannot find the state {name}: the folder of the states is unknown')
+        folder = Path(self.entry_folder)
+        path = folder.joinpath(f'{name}.state')
+        if path.parent.resolve() != folder.resolve():  # a state of the experiment, not a file from elsewhere
+            raise SubEntryError(f'The included state {name} is not a state of the experiment')
+        if not path.is_file():
+            raise SubEntryError(f'The included state {name} does not exist')
+        try:
+            parallel, blocking, subentries = read_state_file(path)
+        except Exception as e:  # unreadable file: a failure of this sub-entry, not an exception of the caller
+            raise SubEntryError(f'Could not read the included state {name}: {e}')
+
+        # The sub-entry is over when the included state is, whatever the way the state including it waits for its
+        # modules: the included state has its own options, and its sub-entries are not started yet when this one is.
+        self._runner = StateRunner(
+            subentries, SubEntryHandlerFactory(), self.model, self.settings,
+            actuators=self.actuators, detectors=self.detectors, extensions=self.extensions,
+            dashboard=dashboard, blocking=blocking, parallel=parallel,
+            state_name=name, entry_folder=self.entry_folder, state_stack=self.state_stack)
+        self._runner.finished.connect(self._on_state_applied)
+        self._runner.start()
+
+    def _on_state_applied(self):
+        failures = self._runner.failures
+        if failures:
+            name = self._runner.state_name
+            self.execution_failed.emit(SubEntryError(
+                f'{len(failures)} sub-entries of the included state {name} failed', self._ind_subentry))
+        else:
+            self.executed_signal.emit(self._ind_subentry)
 
 
 if __name__ == '__main__':
