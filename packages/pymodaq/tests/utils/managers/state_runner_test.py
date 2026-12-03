@@ -65,6 +65,17 @@ class TestReadStateFile:
         assert parallel and blocking and len(subentries) == 1
 
 
+class TestStateTable:
+
+    def test_several_special_entries_in_a_state(self, qtbot):
+        """ A composite state includes several states, a state can wait twice: the table accepts them all"""
+        from pymodaq_gui.managers.settings.utils import SettingsManagerModel
+        model = SettingsManagerModel()
+        for entry in (state_entry('a'), state_entry('b'), wait_entry(1.), wait_entry(2.), state_entry('a')):
+            model.add_data(model.rowCount(), entry)
+        assert [entry.setting.value() for entry in model._data] == ['a', 'b', 1., 2., 'a']
+
+
 class TestStateEntry:
 
     def test_registered(self):
