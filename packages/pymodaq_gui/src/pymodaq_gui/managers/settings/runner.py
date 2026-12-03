@@ -70,6 +70,7 @@ class SubEntryRunner(QtCore.QObject):
 
         self.handlers: list[SubEntryHandler] = []
         self.failures: dict[int, Exception] = {}  # index of the failed sub-entries and why
+        self._over: set[int] = set()  # indexes of the sub-entries whose end has been counted
         self._ind_started = -1
         self._processed = 0
         self.running = False
@@ -83,6 +84,7 @@ class SubEntryRunner(QtCore.QObject):
         """ Start the execution, ``finished`` is emitted at the end"""
         self.handlers = []
         self.failures = {}
+        self._over = set()
         self._ind_started = -1
         self._processed = 0
         self.running = True
@@ -106,8 +108,7 @@ class SubEntryRunner(QtCore.QObject):
             handler.execute_subentry(entry, **self.execute_kwargs)
         except SubEntryError as e:  # could not even be started
             logger.exception(str(e))
-            self._record_failure(ind, SubEntryError(str(e), ind))
-            self._processed += 1
+            self._on_failed(SubEntryError(str(e), ind), advance=False)
             self._advance()  # in parallel execution too: the next ones do not wait for this one
             if self.parallel and self._processed == len(self.entries):
                 self._finish()
@@ -116,21 +117,32 @@ class SubEntryRunner(QtCore.QObject):
         if self.parallel:
             self._advance()
 
-    def _record_failure(self, ind: int, exception: Exception):
+    def _count(self, ind: int) -> bool:
+        """ Count the end of a sub-entry, once: a handler can signal both a failure and the end of its execution"""
+        if ind in self._over:
+            return False
+        self._over.add(ind)
+        self._processed += 1
+        return True
+
+    def _on_failed(self, exception: Exception, advance: bool = True):
+        ind = exception.args[1]
+        if not self._count(ind):
+            return
         logger.warning(exception.args[0])
         self.failures[ind] = exception
         self.entry_failed.emit(ind, exception)
-
-    def _on_failed(self, exception: Exception):
-        self._record_failure(exception.args[1], exception)
-        self._one_more_processed()
+        if advance:
+            self._next()
 
     def _on_executed(self, ind: int):
+        if not self._count(ind):
+            return
         self.entry_executed.emit(ind)
-        self._one_more_processed()
+        self._next()
 
-    def _one_more_processed(self):
-        self._processed += 1
+    def _next(self):
+        """ A sub-entry is over: start the next one (sequential), or end if it was the last one (parallel)"""
         if not self.parallel:
             self._advance()
         elif self._processed == len(self.entries):

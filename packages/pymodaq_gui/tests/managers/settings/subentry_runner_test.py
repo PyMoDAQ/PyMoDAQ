@@ -24,6 +24,9 @@ class FakeHandler(QtCore.QObject):
             raise SubEntryError('cannot start', self._ind)
         if entry.entry_type == 'fail':
             self.execution_failed.emit(SubEntryError('failed', self._ind))
+        elif entry.entry_type == 'fail_and_end':  # signals both, as some handlers do
+            self.execution_failed.emit(SubEntryError('failed', self._ind))
+            self.executed_signal.emit(self._ind)
         elif entry.delay is None:
             self.executed_signal.emit(self._ind)
         else:
@@ -82,3 +85,10 @@ class TestSubEntryRunner:
         with qtbot.waitSignal(runner.finished, timeout=2000):
             runner.start()
         assert runner.succeeded
+
+    def test_an_entry_is_counted_once(self, qtbot, parallel):
+        """ A handler signalling both its failure and its end must not end the run before the other entries"""
+        entries = [FakeEntry('fail_and_end'), FakeEntry('ok', 50)]
+        runner, executed, failed = run(qtbot, entries, parallel)
+        assert failed == [0]
+        assert executed == [1]  # the end of the failed one is ignored

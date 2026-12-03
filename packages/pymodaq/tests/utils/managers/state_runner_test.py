@@ -1,3 +1,4 @@
+import time
 import pytest
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -105,6 +106,47 @@ class TestStateEntry:
         write_state(tmp_path, 'a', [state_entry('nowhere'), wait_entry()])
         runner = run_state(qtbot, tmp_path, 'a')
         assert list(runner.failures) == [0]  # the other sub-entry is applied anyway
+
+    def test_unreadable_state_is_a_failure(self, qtbot, tmp_path):
+        (tmp_path / 'broken.state').write_bytes(b'not a state')
+        write_state(tmp_path, 'a', [wait_entry(), state_entry('broken'), wait_entry()])
+        runner = run_state(qtbot, tmp_path, 'a')
+        assert list(runner.failures) == [1]
+        assert 'Could not read' in runner.failures[1].args[0]
+
+    def test_state_of_another_experiment_is_refused(self, qtbot, tmp_path):
+        folder = tmp_path / 'experiment'
+        folder.mkdir()
+        write_state(tmp_path, 'elsewhere', [wait_entry()])
+        write_state(folder, 'a', [state_entry('../elsewhere')])
+        runner = run_state(qtbot, folder, 'a')
+        assert list(runner.failures) == [0]
+        assert 'not a state of the experiment' in runner.failures[0].args[0]
+
+    @pytest.mark.parametrize('blocking_outer', [True, False])
+    def test_included_state_is_always_waited_for(self, qtbot, tmp_path, blocking_outer):
+        """ Whatever the way the outer state waits for its modules, the entry ends with the included state"""
+        write_state(tmp_path, 'inner', [wait_entry(0.15), wait_entry(0.15)])
+        write_state(tmp_path, 'outer', [state_entry('inner')])
+        parallel, _, subentries = read_state_file(tmp_path / 'outer.state')
+        runner = StateRunner(subentries, factory, MagicMock(), MagicMock(), dashboard=MagicMock(),
+                             blocking=blocking_outer, parallel=True, state_name='outer', entry_folder=tmp_path)
+        t0 = time.perf_counter()
+        with qtbot.waitSignal(runner.finished, timeout=3000):
+            runner.start()
+        assert time.perf_counter() - t0 > 0.25
+        assert runner.succeeded
+
+    def test_included_state_ending_when_started(self, qtbot, tmp_path):
+        """ An included state with nothing to wait for ends the entry right away"""
+        write_state(tmp_path, 'empty', [])
+        write_state(tmp_path, 'outer', [state_entry('empty'), wait_entry()])
+        parallel, _, subentries = read_state_file(tmp_path / 'outer.state')
+        runner = StateRunner(subentries, factory, MagicMock(), MagicMock(), dashboard=MagicMock(),
+                             blocking=False, parallel=False, state_name='outer', entry_folder=tmp_path)
+        with qtbot.waitSignal(runner.finished, timeout=3000):
+            runner.start()
+        assert runner.succeeded
 
     def test_failure_of_an_included_state_is_a_failure(self, qtbot, tmp_path):
         write_state(tmp_path, 'inner', [state_entry('nowhere')])

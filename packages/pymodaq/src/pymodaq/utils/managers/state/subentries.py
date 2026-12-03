@@ -425,7 +425,8 @@ class StateEntryHandler(StateSubEntryHandler):
 
     The included state is applied as it is saved (its own sequential/parallel and blocking options), by a
     :class:`~pymodaq.utils.managers.state.state_runner.StateRunner`. The sub-entry is over when the included state
-    is, and failed if one of the sub-entries of the included state did.
+    is (waiting for its modules or not, as it is saved), and failed if one of the sub-entries of the included state
+    did.
     """
 
     handler_name = StateSubEntryHandlerTypes.STATE
@@ -469,11 +470,19 @@ class StateEntryHandler(StateSubEntryHandler):
                                 f'{" > ".join(self.state_stack + (name,))}')
         if self.entry_folder is None:
             raise SubEntryError(f'Cannot find the state {name}: the folder of the states is unknown')
-        path = Path(self.entry_folder).joinpath(f'{name}.state')
+        folder = Path(self.entry_folder)
+        path = folder.joinpath(f'{name}.state')
+        if path.parent.resolve() != folder.resolve():  # a state of the experiment, not a file from elsewhere
+            raise SubEntryError(f'The included state {name} is not a state of the experiment')
         if not path.is_file():
             raise SubEntryError(f'The included state {name} does not exist')
-        parallel, blocking, subentries = read_state_file(path)
+        try:
+            parallel, blocking, subentries = read_state_file(path)
+        except Exception as e:  # unreadable file: a failure of this sub-entry, not an exception of the caller
+            raise SubEntryError(f'Could not read the included state {name}: {e}')
 
+        # The sub-entry is over when the included state is, whatever the way the state including it waits for its
+        # modules: the included state has its own options, and its sub-entries are not started yet when this one is.
         self._runner = StateRunner(
             subentries, SubEntryHandlerFactory(), self.model, self.settings,
             actuators=self.actuators, detectors=self.detectors, extensions=self.extensions,
@@ -481,12 +490,8 @@ class StateEntryHandler(StateSubEntryHandler):
             state_name=name, entry_folder=self.entry_folder, state_stack=self.state_stack)
         self._runner.finished.connect(self._on_state_applied)
         self._runner.start()
-        if not self.blocking and self._runner.running:
-            self.executed_signal.emit(self._ind_subentry)  # only started, as the modules of a non-blocking state
 
     def _on_state_applied(self):
-        if not self.blocking:
-            return  # already signalled
         failures = self._runner.failures
         if failures:
             name = self._runner.state_name
