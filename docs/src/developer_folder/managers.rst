@@ -1349,3 +1349,29 @@ Rules:
   saving.
 * ROIs are saved by viewer title, so renaming a detector or a viewer makes its saved ROIs unusable.
 
+
+
+The concept of a State
+~~~~~~~~~~~~~~~~~~~~~~
+
+The :class:`~pymodaq.utils.managers.state.state_manager.StateManager` lets a State state what it is about, through a
+:class:`~pymodaq.utils.managers.state.concepts.StateConcept`: a *concept* (a ``value``, generally an IRI, and a
+``label`` to display) or a free *text*. It is stored in the header of the ``.state`` file, after the *parallel* and
+*blocking* flags and before the sub-entries, and only when set: files without a concept are unchanged. It is read with
+:func:`~pymodaq.utils.managers.state.state_runner.read_state_content`.
+
+Plugins propose concepts by registering a provider, a callable returning a list of ``StateConcept``:
+
+.. code-block:: python
+
+    from pymodaq.utils.managers.state.concepts import StateConcept, concept_providers
+
+    def my_concepts():
+        return [StateConcept.term('http://example.org/spectro#ReferenceMeasurement', 'Reference measurement')]
+
+    concept_providers.register('my_plugin', my_concepts)
+
+A provider that raises is logged and ignored. The manager emits ``concept_changed`` when the concept changes (picked by
+the user, loaded with a State or set with ``set_concept``), ``updated_entry`` after a State is loaded, and
+``show_message(message, warning=False)`` displays a line under its toolbar (a warning is also logged and shown in a
+popup). The ontology manager is reachable from a plugin with ``dashboard.extra_managers['ontology']``.
