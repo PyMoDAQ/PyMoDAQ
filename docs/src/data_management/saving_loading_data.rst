@@ -346,7 +346,7 @@ where ``data`` is a ``DataToExport`` object (containing possibly multiple ``Data
 can be displayed using the ``H5Browser`` as shown on :numref:`detector_saver_content`
 
 
-   .. _detector_saver_content:
+.. _detector_saver_content:
 
 .. figure:: /image/Utils/detector_saver_file_content.png
    :alt: detector_saver_content
@@ -361,7 +361,7 @@ If multiple ``DataWithAxes`` where contained in the ``DataToExport`` they would 
 group nodes as shown in :numref:`detector_saver_content_bis` together with their axes and even here
 with their background
 
-   .. _detector_saver_content_bis:
+.. _detector_saver_content_bis:
 
 .. figure:: /image/Utils/detector_saver_file_content_bis.png
    :alt: detector_saver_content

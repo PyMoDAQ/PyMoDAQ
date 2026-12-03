@@ -1,4 +1,4 @@
-  .. _shared_ui:
+.. _shared_ui:
 
 Shared UI
 =========

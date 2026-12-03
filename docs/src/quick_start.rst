@@ -224,16 +224,14 @@ that consists in scanning automatically one or several parameters and save the d
 Organization of the documentation
 ----------------------------------
 
-The basic use of PyMoDAQ, that do not need any coding, is documentated in the :ref:`User’s Guide <user_guide>`.
+The documentation is organised in five sections:
 
-Tutorials address specific questions about PyMoDAQ, but also about the Python ecosystem and useful tools for
-open-source development. As PyMoDAQ is not a library for developers but for experimental physicists and
-teachers, we find relevant to introduce those tools from scratch. The tutorials are of various difficulties
-that are indicated at the beginning of the page, and are grouped alongside the usage, plugin-authoring, or
-contribution pages they each relate to, in the :ref:`User’s Guide <user_guide>` and the :doc:`Developer’s
-Guide </developer>`.
-
-The :ref:`Lab stories <lab_story>` section is dedicated to concrete examples of use in the lab or for educational
-purposes.
+* the :ref:`user_guide`: how to install, use and configure PyMoDAQ, with no coding needed;
+* the :doc:`/developer`: how PyMoDAQ is built, and how to extend it with your own plugins, extensions and applications;
+* the :ref:`tutorials`: worked examples, from your first plugin to your first contribution, and :ref:`Lab stories
+  <lab_story>` from real setups. As PyMoDAQ is not a library for developers but for experimental physicists and
+  teachers, they introduce the tools they need from scratch, and their difficulty is indicated at the beginning;
+* the :ref:`API Reference <library_reference>`: the classes and functions, generated from the source code;
+* :ref:`about_community`: the project, its changelogs and its ecosystem.
 
 We wish you a good experience :)

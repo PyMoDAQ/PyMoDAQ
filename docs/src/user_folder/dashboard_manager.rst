@@ -1,6 +1,6 @@
 .. _dashboard_manager:
 
-Dashboard Managers
+Dashboard managers
 ==================
 
 .. note::
@@ -14,7 +14,7 @@ allows a unified framework to deal with entry creation, deletion, copy, reloadin
 (see :numref:`manager_toolbar`).
 
 
-   .. _manager_toolbar:
+.. _manager_toolbar:
 
 .. figure:: /image/dashboard/manager_toolbar.png
    :alt: toolbar
@@ -24,7 +24,7 @@ allows a unified framework to deal with entry creation, deletion, copy, reloadin
 Browsing and executing the entries is also possible from the Dashboard toolbar (see :numref:`dashboard`
  and :numref:`dashboard_manager_toolbar` below)
 
-   .. _dashboard_manager_toolbar:
+.. _dashboard_manager_toolbar:
 
 .. figure:: /image/dashboard/dashboard_manager_toolbar.png
    :alt: toolbar
@@ -55,7 +55,7 @@ An Experiment entry is a set of actuators and detectors represented in a tree li
   actuators value...). Both Experiment and State can be loaded at any time
 
 
-   .. _experiment_fig:
+.. _experiment_fig:
 
 .. figure:: /image/dashboard/preset_fig.png
    :alt: preset_fig
@@ -79,7 +79,7 @@ StateManager
   New in version 5.2.0
 
 
-   .. _state_fig:
+.. _state_fig:
 
 .. figure:: /image/dashboard/state_manager_fig.png
    :alt: state_manager_fig
@@ -104,7 +104,7 @@ All but only the ones that are valid as State allowed settings.
 Three special *state* subentries are available from the context menu (right click while
 the mouse is hovering the State table), see :numref:`state_context_menu`.
 
-   .. _state_context_menu:
+.. _state_context_menu:
 
 .. figure:: /image/dashboard/state_context_menu.png
    :alt: state_fig
@@ -192,7 +192,7 @@ each with their given State. However, only one at a time is activated.
 
 
 
-  .. _overshoot_manager_fig:
+.. _overshoot_manager_fig:
 
 .. figure:: /image/dashboard/overshooter_fig.png
    :alt: overshoot_fig
@@ -220,7 +220,7 @@ Its window shows two lists, see :numref:`roi_manager_fig`:
 * *ROIs*: the ROIs defined in these viewers, named ``detector/viewer/ROI_xx/type``. The checked ones are the ones
   saved in the entry when saving it.
 
-   .. _roi_manager_fig:
+.. _roi_manager_fig:
 
 .. figure:: /image/managers/roi_manager_window.png
    :alt: roi_manager_fig

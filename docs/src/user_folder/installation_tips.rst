@@ -1,7 +1,7 @@
 .. _installation_tips:
 
-Tips/Issues for installation
-============================
+Installation tips and known issues
+==================================
 
 
 .. _linux_installation_section:
@@ -103,7 +103,7 @@ installed pymodaq) and necessarily starts the main function. This can be useful 
 (see :ref:`Extension Plugins <extension_plugins>`) for example.
 
 
-  .. _shortcut_section:
+.. _shortcut_section:
 
 Creating shortcuts on **Windows**
 ---------------------------------

@@ -1,7 +1,7 @@
 .. _write_documentation:
 
-How to contribute to PyMoDAQ’s documentation?
-=============================================
+Contribute to PyMoDAQ's documentation
+=====================================
 
 In this tutorial we will learn how to contribute to PyMoDAQ’s documentation. This is quite an advanced topic so we consider that you know quite well Python and PyMoDAQ ecosystem.
 
@@ -22,7 +22,7 @@ The documentation of the source code is done using comments in the source files 
 
 __ https://github.com/PyMoDAQ/pymodaq_plugins_template/blob/HEAD/src/pymodaq_plugins_template/daq_move_plugins/daq_move_Template.py
 
-This kind of documentation is standardized. PyMoDAQ follows the `Numpy docstrings style`__. Following those conventions makes it possible to automatically generate the :ref:`Library Reference <library_reference>`.
+This kind of documentation is standardized. PyMoDAQ follows the `Numpy docstrings style`__. Following those conventions makes it possible to automatically generate the :ref:`API Reference <library_reference>`.
 
 __ https://numpydoc.readthedocs.io/en/latest/format.html
 

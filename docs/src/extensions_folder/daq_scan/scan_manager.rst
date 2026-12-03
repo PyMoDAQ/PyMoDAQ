@@ -28,7 +28,7 @@ Using a scan
 The Scan Manager toolbar (see :numref:`scan_manager_toolbar_fig`) is part of the DAQ_Scan window. Its first button opens
 the Scan Manager window, the list gives access to the saved scans and the last button executes the selected scan.
 
-   .. _scan_manager_toolbar_fig:
+.. _scan_manager_toolbar_fig:
 
 .. figure:: /image/DAQ_Scan/scan_manager_toolbar.png
    :alt: Scan Manager toolbar
@@ -44,7 +44,7 @@ the scan can be started manually.
 Defining a scan
 +++++++++++++++
 
-   .. _scan_manager_main_fig:
+.. _scan_manager_main_fig:
 
 .. figure:: /image/DAQ_Scan/scan_manager.png
    :alt: Scan Manager Main UI

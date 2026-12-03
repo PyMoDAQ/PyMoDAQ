@@ -1,4 +1,4 @@
-  .. _section_backup_environments:
+.. _section_backup_environments:
 
 Environment backups
 ===================

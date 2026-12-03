@@ -15,7 +15,7 @@ Main Control Window
 The main control window consists of various toolbars, a *Scan Command* panel to set all parameters and
 a *Live Plots* panel displaying live data taken during a scan.
 
-   .. _daq_scan_main:
+.. _daq_scan_main:
 
 .. figure:: /image/DAQ_Scan/scan_main_ui.png
    :alt: daq_scan_main
@@ -49,7 +49,7 @@ user to select the ones for the next scan by ticking them (see :numref:`list_mod
 detectors: the results are listed in the *Probed actuator positions* and *Probed detector data* sections below. The LED
 turns green when the probe is done. This interface is also used for the ``DAQ_Logger`` extension.
 
-   .. _list_modules:
+.. _list_modules:
 
 .. figure:: /image/DAQ_Scan/scan_instruments.png
    :alt: list_modules
@@ -66,7 +66,7 @@ All specifics of the upcoming scan are configured in the *Scan Parameters* panel
 module interface, as seen on :numref:`scan2D_fig2` in the case of a Scan2D scan configuration. Once the actuators are selected, choose the scan
 type (1D, 2D, ...), its subtype (linear, random, spiral, ...) and set the start, stop and step values of each actuator.
 
-  .. _scan2D_fig2:
+.. _scan2D_fig2:
 
 .. figure:: /image/DAQ_Scan/scan_scanner2D.png
    :alt: scanner_fig
@@ -96,7 +96,7 @@ that you should use ROI to generate lower dimensionality data from your raw data
 For instance, if the chosen detector is a 1D one, see :numref:`det1D`. Such a detector can generate various
 type of live data.
 
-   .. _det1D:
+.. _det1D:
 
 .. figure:: /image/viewers/viewer1D_rois.png
    :alt: 1Ddetector
@@ -109,7 +109,7 @@ It will export the raw 1D data and the 1D lineouts and integrated 0D data from t
 on :numref:`det1D_data_probe`
 
 
-   .. _det1D_data_probe:
+.. _det1D_data_probe:
 
 .. figure:: /image/DAQ_Scan/scan_plot_options.png
    :alt: 1Ddetector_data
@@ -135,7 +135,7 @@ of selected actuators.
   * exported 1D data will be displayed on a ``Viewer2D`` panel as color levels as a function of the
     actuator *position*, see :numref:`scan1D_1D`.
 
-   .. _scan1D_1D:
+.. _scan1D_1D:
 
 .. figure:: /image/DAQ_Scan/scan_live1D_1D.png
    :alt: scan1D_1D
@@ -152,7 +152,7 @@ of selected actuators.
     represents a scan coordinate. The color and intensity of the pixels refer to channels and data
     values, see :numref:`scan2D_0D` for a *linear* 2D scan.
 
-   .. _scan2D_0D:
+.. _scan2D_0D:
 
 .. figure:: /image/DAQ_Scan/scan_live2D_0D.png
    :alt: scan2D_0D
@@ -177,7 +177,7 @@ Toolbar
 The scan toolbar (see :numref:`daq_scan_toolbar_fig`) consists of buttons to start, pause and stop a scan, to show
 or hide panels and to move the actuators:
 
-   .. _daq_scan_toolbar_fig:
+.. _daq_scan_toolbar_fig:
 
 .. figure:: /image/DAQ_Scan/scan_toolbar.png
    :alt: scan toolbar
@@ -228,7 +228,7 @@ workflow actions common to the extensions (*Start Workflow*, *Stop Workflow* and
 *Show General Settings*, *Show Live Plots*, *Init Positions* and *Move at doubleClicked*, see :ref:`daq_scan_toolbar`.
 Most of the extensions put their own actions in this menu.
 
-   .. _daq_scan_actions_menu:
+.. _daq_scan_actions_menu:
 
 .. figure:: /image/DAQ_Scan/scan_actions_menu.png
    :alt: Actions menu
@@ -272,7 +272,7 @@ The *General Settings* panel (see :numref:`general_settings_fig`) is hidden by d
 it into its own window. To have it shown when the DAQ_Scan starts, set ``show_general_settings = true`` in the ``[scan]``
 section of the *pymodaq* configuration file (see :ref:`configfile`).
 
-   .. _general_settings_fig:
+.. _general_settings_fig:
 
 .. figure:: /image/DAQ_Scan/scan_general_settings.png
    :alt: General settings
@@ -319,7 +319,7 @@ logger data, module parameters (settings, ROI...) even *png* screenshots of the 
 :numref:`figure_h5browser_data` displays the content of a typical **dataset** file containing various scans and how each data
 and metadata is used by the :ref:`H5Browser_module` to display the info to the user.
 
-   .. _figure_h5browser_data:
+.. _figure_h5browser_data:
 
 .. figure:: /image/Utils/h5browser_datas.PNG
    :alt: h5 browser
@@ -331,7 +331,7 @@ The *Save* settings, in the lower part of the *General Settings* panel (see :num
 interface of the :ref:`h5saver_module`, a general interface to parametrize data saving in the hdf5 file. As the *General
 Settings* are hidden by default, use the **Show General Settings** button of the toolbar to display them:
 
-   .. _save_settings_fig:
+.. _save_settings_fig:
 
 .. figure:: /image/DAQ_Scan/scan_general_settings_save.png
    :alt: Save settings
