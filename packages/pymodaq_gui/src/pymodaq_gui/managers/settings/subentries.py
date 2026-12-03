@@ -157,7 +157,10 @@ class SubEntryHandler(QtCore.QObject):
         raise NotImplementedError
 
     def execute_subentry(self, entry: SubEntry, **kwargs):
-        """ Execute the given subentry and emit the signal sub_entry_done when done
+        """ Execute the given subentry and emit ``executed_signal`` (with the index of the sub-entry) when done
+
+        ``execution_failed`` is emitted, or a :class:`SubEntryError` raised, if it cannot be executed. The signal can
+        be emitted before this method returns, or later when what the sub-entry asks takes time.
         """
         raise NotImplementedError
 

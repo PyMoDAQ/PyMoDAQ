@@ -76,6 +76,7 @@ class ScanSettingsEntryHandler(ScanSubEntryHandler):
 
         module: Union['DAQScan', 'H5Saver'] = getattr(self.manager, entry.module_name)
         module.settings.child(*entry.setting.path[2:]).setValue(entry.setting.value())
+        self.executed_signal.emit(self._ind_subentry)
 
 
 @SubEntryHandlerFactory.register_handler()
@@ -135,6 +136,7 @@ class ControlModulesEntryHandler(ScanSubEntryHandler):
         self.manager.daq_scan.plot_from()
         # trigger the listing of the available data to be plotted.
         # The right ones will be selected next subentry
+        self.executed_signal.emit(self._ind_subentry)
 
 
 @SubEntryHandlerFactory.register_handler()
@@ -192,6 +194,7 @@ class ScannnerEntryHandler(ScanSubEntryHandler):
             entry.setting.parameter.child('scanner_settings').saveState())
         scanner_from_daq_scan.scanner.settings.restoreState(
             entry.setting.parameter.child('scanner_settings').saveState())
+        self.executed_signal.emit(self._ind_subentry)
 
 
 @SubEntryHandlerFactory.register_handler()
@@ -231,4 +234,5 @@ class StartScanEntryHandler(ScanSubEntryHandler):
             self.manager.daq_scan.override_popups(False)
             self.manager.daq_scan.start_scan()
             self.manager.daq_scan.cancel_override_popups()
+        self.executed_signal.emit(self._ind_subentry)
 
