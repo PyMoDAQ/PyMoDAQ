@@ -137,6 +137,13 @@ Two toolbar actions, next to the execute one, control how a State is executed:
 Both options are saved in the State file, so a State is always executed as it was saved (also when executed by name
 from the sequencer). States saved before the *Wait for completion* option existed wait for completion.
 
+A State can also say what it is about, with the *Concept* combo box of the State toolbar: either a concept of a
+vocabulary (for instance an ontology) offered by the installed plugins, or a free text typed with the plus button next to
+the list. The free texts already used by the other States of the Experiment are proposed too. The choice is saved in
+the header of the State file (States saved without it simply have no concept). The list is rebuilt each time the State
+manager is shown, a concept is only a description of the State: it does not change what is executed. A line of messages,
+under the toolbar, reports what the manager has to tell about the State being edited.
+
 The *Execute* action of a manager (also from the toolbar of the Dashboard) runs what is currently set in the manager,
 also if it has not been saved: options or subentries changed in the table are used, and the State file is not modified
 (use the save action to keep them). Setting ``ask_before_executing_unsaved = true`` in the ``[manager]`` section of

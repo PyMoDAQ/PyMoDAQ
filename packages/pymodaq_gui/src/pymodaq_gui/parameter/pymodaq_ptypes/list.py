@@ -2,6 +2,8 @@ from qtpy import QtWidgets, QtGui, QtCore
 from pyqtgraph.parametertree.parameterTypes.list import ListParameter, ListParameterItem
 from pyqtgraph.parametertree.Parameter import ParameterItem
 
+from pymodaq_gui.utils.styling import create_icon
+
 
 class Combo_pb(QtWidgets.QWidget):
 
@@ -22,9 +24,7 @@ class Combo_pb(QtWidgets.QWidget):
         self.combo.addItems(self.items)
         self.add_pb = QtWidgets.QPushButton()
         self.add_pb.setText("")
-        icon3 = QtGui.QIcon()
-        icon3.addPixmap(QtGui.QPixmap("icons:Add2.png"), QtGui.QIcon.Normal, QtGui.QIcon.Off)
-        self.add_pb.setIcon(icon3)
+        self.add_pb.setIcon(create_icon('add'))
         self.hor_layout.addWidget(self.combo)
         self.hor_layout.addWidget(self.add_pb)
         self.hor_layout.setSpacing(0)
