@@ -1,4 +1,4 @@
-Extension Plugin
+Extension plugin
 ================
 
 In a first step we have to modify the file :file:`pyproject.toml` in the module's root directory to tell PyMoDAQ that this module also contains an extension.

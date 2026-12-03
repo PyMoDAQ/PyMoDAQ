@@ -1,8 +1,8 @@
 .. _plugin_external_to_pymodaq:
 
 
-Communication With Devices Outside of PyMoDAQ
-=============================================
+Connect a program written outside PyMoDAQ
+=========================================
 The preferred way of using a detector or an actuator with PyMoDAQ is of course to implement its instrument plugin,
 as explained :ref:`in the plugin development page<plugin_development>`.
 However, in some cases, one already has working devices included in a program written in another language. In this 

@@ -1,4 +1,4 @@
 :orphan:
 
-TODO A data mixer for intensity correction
-==========================================
+A data mixer for intensity correction :bdg-warning:`In development`
+===================================================================

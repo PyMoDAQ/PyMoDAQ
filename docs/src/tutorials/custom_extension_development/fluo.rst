@@ -1,7 +1,7 @@
 :orphan:
 
-Work in Progress Fluorescence measurements
-==========================================
+Fluorescence measurements :bdg-warning:`In development`
+=======================================================
 
 We add now a continuous wave laser which excites the sample. It passes through the cuvette at a right angle with respect to the path of the whitelight of the lamp to minimise scattering. However, during this experiment, the latter will remain switched off. Such arrangement can be used to measure a fluorescence spectrum. The laser shall be controlled by another binary DAQ_move like the shutter for the dark signal. Technically we implement it in fact as just another shutter.
 

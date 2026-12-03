@@ -1,7 +1,7 @@
 :orphan:
 
-Work in Progress Watching a photochemical reaction
-==================================================
+Watching a photochemical reaction :bdg-warning:`In development`
+===============================================================
 
 Outline
 -------
