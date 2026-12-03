@@ -25,6 +25,7 @@ from pymodaq.utils.managers.state.subentries import (
     StateSubEntryHandlerTypes,
     StateSettingsEntryHandler,
     SubEntry)
+from pymodaq.utils.managers.state.state_runner import StateRunner, subentries_from_state_data
 from pymodaq.utils.managers.state.utils import (
     get_module_from_param
     )
@@ -79,7 +80,7 @@ class StateManager(DashboardMixin, SettingsManager):
                  dashboard: 'DashBoard' = None):
 
         self.subentry_handler: StateSubEntryHandler = None
-        self.subentry_handlers: list[StateSubEntryHandler] = []
+        self.runner: StateRunner | None = None  # applying the sub-entries of the state being executed
         self.config_model = SettingsManagerModel()
 
         self._own_experiment_manager = dashboard is None
@@ -90,7 +91,6 @@ class StateManager(DashboardMixin, SettingsManager):
         super().__init__(dashboard=dashboard,
                          handler_id=StateSettingsEntryHandler.handler_name)
 
-        self._processed_subentries = 0
         self._execution_pending = False
 
         self.history_file_path: str = HISTORY_FILE_PATH
@@ -165,7 +165,9 @@ class StateManager(DashboardMixin, SettingsManager):
             actuators=self.actuators,
             detectors=self.detectors,
             extensions=self.extensions,
-            dashboard=self.dashboard)
+            dashboard=self.dashboard,
+            entry_folder=self.get_entry_folder(),
+            state_stack=(self.entry,))
         self.subentry_handler.show_dialog()
 
     @staticmethod
@@ -290,8 +292,6 @@ class StateManager(DashboardMixin, SettingsManager):
         self._resolve_blocking()
         self.config_subentries = self._subentries_from_data(read_binary_and_deserialize(entry_path))
 
-        self.subentry_handlers: list[StateSubEntryHandler] = []
-
         if self.experiment_manager.applied_entry_name != self.experiment_filename:
             logger.warning(f'The current state is referring to the experiment: {self.experiment_filename} '
                            f'while the current applied experiment is: {self.experiment_manager.applied_entry_name}')
@@ -300,80 +300,38 @@ class StateManager(DashboardMixin, SettingsManager):
         if len(self.config_subentries) > 0:
             self.show_subentries(self.config_subentries, f'Loading State: {self.entry}')
 
-        self._ind_subentry = -1
-        self._processed_subentries = 0
         self._execution_pending = True
-
-        self._advance()
+        self.runner = self.create_runner(self.config_subentries)
+        self.runner.entry_executed.connect(self._on_executed)
+        self.runner.entry_failed.connect(self._on_execution_failed)
+        self.runner.finished.connect(self.finalize)
+        self.runner.start()
         return None
+
+    def create_runner(self, subentries: list[SubEntry]) -> StateRunner:
+        """ The runner applying the sub-entries of the current state, with the options of the manager"""
+        return StateRunner(subentries, handler_factory, self.config_model, self.settings,
+                           actuators=self.actuators, detectors=self.detectors, extensions=self.extensions,
+                           dashboard=self.dashboard, blocking=self._blocking_subentries,
+                           parallel=self.is_action_checked('parallel_execution'),
+                           state_name=self.entry, entry_folder=self.get_entry_folder())
 
     @staticmethod
     def _subentries_from_data(data: list) -> list:
         """ Drop the header of an entry file: parallel flag, then the blocking flag (absent in older files)"""
-        data = data[1:]
-        if data and isinstance(data[0], bool):
-            data = data[1:]
-        return data
+        return subentries_from_state_data(data)
 
-    def _advance(self):
-        self._ind_subentry += 1
-        if self._ind_subentry == len(self.config_subentries):
-            if not self.is_action_checked('parallel_execution') or len(self.config_subentries) == 0:
-                self.finalize()
-            return
+    def _on_execution_failed(self, ind_subentry: int, exception: Exception):
+        self.subentries_model.set_status(ind_subentry, False)
 
-        entry = self.config_subentries[self._ind_subentry]
-        self.subentry_handlers.append(handler_factory.get_subentry_handler(entry.entry_type)(
-            self.config_model,
-            self.settings,
-            actuators=self.actuators,
-            detectors=self.detectors,
-            ind_subentry=self._ind_subentry, blocking=self._blocking_subentries))
-        try:
-            self.subentry_handlers[-1].executed_signal.connect(self._on_executed)
-            self.subentry_handlers[-1].execution_failed.connect(self._on_execution_failed)
-            self.subentry_handlers[-1].execute_subentry(entry, dashboard=self.dashboard)
-
-            if self.is_action_checked('parallel_execution'):
-                self._advance()
-
-        except SubEntryError as e:
-            self._processed_subentries += 1
-            logger.exception(str(e))
-            self.subentries_model.set_status(self._ind_subentry, False)
-            self._advance()
-
-    def _on_execution_failed(self, exception: SubEntryError):
-        msg = exception.args[0]
-        ind_error = exception.args[1]
-
-        logger.warning(msg)
-        self.subentries_model.set_status(ind_error, False)
-        self._processed_subentries += 1
-
-        if not self.is_action_checked('parallel_execution'):
-            logger.debug(f'Index in loop {self._ind_subentry}\n'
-                         f'index from Signal: {ind_error}')
-            self._advance()
-        elif self._processed_subentries == len(self.config_subentries):
-            self.finalize()
-
-    def _on_executed(self, ind_subentry):
-        entry: SubEntry = self.config_subentries[ind_subentry]  # not the loop counter: all started in parallel mode
+    def _on_executed(self, ind_subentry: int):
+        entry: SubEntry = self.config_subentries[ind_subentry]
         if entry.entry_type == StateSubEntryHandlerTypes.ACTUATOR_VALUE:
             module = self.modules_manager.get_mod_from_name(entry.module_name,
                                                             mod=ModuleType.Actuator)
             self.actuator_moved.emit(module.target_value)
 
-        self._processed_subentries += 1
         self.subentries_model.set_status(ind_subentry, True)
-        if not self.is_action_checked('parallel_execution'):
-            logger.debug(f'Index in loop {self._ind_subentry}\n'
-                         f'index from Signal: {ind_subentry}\n'
-                         f'Total calls {self._processed_subentries}')
-            self._advance()
-        elif self._processed_subentries == len(self.config_subentries):
-            self.finalize()
 
     def finalize(self):
         self._execution_pending = False
