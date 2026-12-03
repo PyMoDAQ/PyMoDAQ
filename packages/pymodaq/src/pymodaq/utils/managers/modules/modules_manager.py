@@ -958,7 +958,7 @@ class ModulesManager(QObject, ParameterManager):
                     break
                 QThread.msleep(10)
 
-        self.move_done_signal.emit(self.move_done_positions)
+        # move_done_signal is emitted by the move_done slot, once all the actuators have answered
         return self.move_done_positions
 
     def raise_actuator_timeout(self, module_name: str) -> None:
