@@ -272,15 +272,19 @@ class ExtensionWorker(QObject):
             pass
 
         # 3 terminate the saver worker once its queue is empty
-        if self.settings[SaverWorker.worker_setting_name, 'worker_tasks'] == 0:
-            self.terminate_workers()
-        else:
+        saving_pending = self.settings[SaverWorker.worker_setting_name, 'worker_tasks'] != 0
+        if saving_pending:
             self._workers_done.connect(self.terminate_workers)
+        else:
+            self.terminate_workers()
 
-        # 4 update the GUI
+        # 4 update the GUI: Start stays disabled while the data are still being saved (see terminate_workers)
         self._app.enable_workflow_actions(True,
+                                         excepted=(WorkFlowActions.START,) if saving_pending else (),
                                          opposite=WorkFlowActions.PAUSE)
         self._update_status(msg)
+        if saving_pending:
+            self._update_status("The run is over, the data are still being saved...")
 
     def _init_saver_worker_and_start_it(self):
         try:
@@ -348,8 +352,8 @@ class ExtensionWorker(QObject):
         self._end_saving(snapshot_path, saving_id)
 
         # 5 updating GUI info
-        if hasattr(self._app, 'enable_start_stop'):
-            self._app.enable_start_stop(True)
+        if self._app.has_action(WorkFlowActions.START):
+            self._app.set_action_enabled(WorkFlowActions.START, True)
         self.settings[SaverWorker.worker_setting_name, 'worker_running'] = False
         if self.has_data_processor:
             self.settings[self._processor_worker_class.worker_setting_name, 'worker_running'] = False

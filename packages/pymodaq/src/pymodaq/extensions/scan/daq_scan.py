@@ -1522,7 +1522,9 @@ class DAQScanAcquisition(ExtensionWorker):
         #4 update the GUI (the end of the scan is told once the data are saved, see _on_workers_terminated)
         if msg is not None:
             self._app.status_manager.set_permanent_status(msg)
+        # Start is enabled again by "Scan_done", once the data are saved
         self.app.enable_workflow_actions(True,
+                                         excepted=(WorkFlowActions.START,),
                                          other_actions='ini_positions',
                                          opposite=WorkFlowActions.PAUSE)
 
