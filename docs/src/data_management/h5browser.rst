@@ -70,7 +70,7 @@ In Windows, the path to your conda executable will be something like:
 Now that you have written down this path, open your favorite text editing tool (e.g. notepad) and create a file
 called *H5Opener.bat* (for instance) with the following contents:
 
-  .. code-block:: python
+  .. code-block:: bat
 
     @ECHO OFF
     call C:\Miniconda3\condabin\conda.bat activate my_env

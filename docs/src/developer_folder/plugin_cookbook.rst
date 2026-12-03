@@ -25,7 +25,7 @@ How to use a recipe:
 
 The files of the recipes are in ``src/pymodaq_plugins_mockexamples/`` of the repository. The README of the package has a
 table of them (`cookbook of device patterns
-<https://github.com/PyMoDAQ/pymodaq_plugins_mockexamples#cookbook-of-device-patterns>`__).
+<https://github.com/PyMoDAQ/pymodaq_plugins_mockexamples>`__).
 
 The recipes
 -----------

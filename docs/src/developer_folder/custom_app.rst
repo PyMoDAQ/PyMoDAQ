@@ -91,16 +91,29 @@ have to override with your App/Extension specifics:
 
 .. code-block:: python
 
-    class CustomAppExample(gutils.CustomApp):
+    from qtpy import QtWidgets
+    from qtpy.QtCore import QDate
+
+    from pymodaq_utils.config import GlobalConfig
+    from pymodaq_utils.logger import set_logger, get_module_name
+    from pymodaq_gui.utils.custom_app import CustomApp
+    from pymodaq_gui.utils.dock import Dock
+
+    config = GlobalConfig()
+    logger = set_logger(get_module_name(__file__))
+
+
+    class CustomAppExample(CustomApp):
 
         # list of dicts enabling a settings tree on the user interface
         params = [
             {'title': 'Main settings:', 'name': 'main_settings', 'type': 'group', 'children': [
                 {'title': 'Save base path:', 'name': 'base_path', 'type': 'browsepath',
-                 'value': config['data_saving']['h5file']['save_path']},
+                 'value': config['data', 'data_saving', 'h5file', 'save_path']},
                 {'title': 'File name:', 'name': 'target_filename', 'type': 'str', 'value': "", 'readonly': True},
                 {'title': 'Date:', 'name': 'date', 'type': 'date', 'value': QDate.currentDate()},
                 {'title': 'Do something, such as showing data:', 'name': 'do_something', 'type': 'bool', 'value': False},
+                {'title': 'Something done:', 'name': 'something_done', 'type': 'led', 'value': False, 'readonly': True},
             ]},
         ]
 
@@ -115,7 +128,7 @@ have to override with your App/Extension specifics:
             subclass method from CustomApp
             '''
             logger.debug('setting docks')
-            self.dock_settings = gutils.Dock('Settings', size=(350, 350))
+            self.dock_settings = Dock('Settings', size=(350, 350))
             self.dockarea.addDock(self.dock_settings, 'left')
             self.dock_settings.addWidget(self.settings_tree, 10)
             logger.debug('docks are set')

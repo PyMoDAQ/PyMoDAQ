@@ -32,7 +32,7 @@ To use the ActionManager, create a class that inherits from it and implement the
 
 .. code-block:: python
 
-    from pymodaq.utils.managers.action_manager import ActionManager
+    from pymodaq_gui.managers.action_manager import ActionManager
     from qtpy import QtWidgets
     
     class MyWidget(QtWidgets.QWidget, ActionManager):
@@ -400,7 +400,7 @@ Here's a complete example showing a simple image viewer application:
 
 .. code-block:: python
 
-    from pymodaq.utils.managers.action_manager import ActionManager
+    from pymodaq_gui.managers.action_manager import ActionManager
     from qtpy import QtWidgets, QtCore
     
     class ImageViewer(QtWidgets.QMainWindow, ActionManager):
@@ -673,13 +673,13 @@ Use pyqtgraph's standard Parameter methods to access and modify values:
 
 .. code-block:: python
 
-    # Access nested parameters using child()
-    value = settings.settings.child('settings', 'value').value()
-    value = manager.settings['settings', 'value']
+    # Access nested parameters using child(), or with a tuple of names
+    value = settings.settings.child('general', 'value').value()
+    value = settings.settings['general', 'value']
 
     # Set value
-    manager.settings.child('settings', 'timeout').setValue(2000)
-    manager.settings['settings', 'timeout'] = 2000
+    settings.settings.child('general', 'value').setValue(2000)
+    settings.settings['general', 'value'] = 2000
 
     # Access parameter objects
     param = settings.settings.child('general', 'name')

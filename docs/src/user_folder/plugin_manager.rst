@@ -52,4 +52,3 @@ If you write a plugin, the instruments listed in the section *Instruments* of it
 
 
 __ https://github.com/PyMoDAQ/pymodaq_plugin_manager
-__ https://github.com/PyMoDAQ/pymodaq_plugin_manager/blob/main/doc/PluginList.md

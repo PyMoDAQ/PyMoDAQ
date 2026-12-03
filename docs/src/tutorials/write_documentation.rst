@@ -20,7 +20,7 @@ The documentation of the source code is done using comments in the source files 
 
     Docstring of the *move_abs* method in the `daq_move_Template.py`__ file.
 
-__ https://github.com/PyMoDAQ/pymodaq_plugins_template/blob/main/src/pymodaq_plugins_template/daq_move_plugins/daq_move_Template.py
+__ https://github.com/PyMoDAQ/pymodaq_plugins_template/blob/HEAD/src/pymodaq_plugins_template/daq_move_plugins/daq_move_Template.py
 
 This kind of documentation is standardized. PyMoDAQ follows the `Numpy docstrings style`__. Following those conventions permits to generate automatically the :ref:`Library Reference <library_reference>`.
 
@@ -59,9 +59,10 @@ Tests
 
 At each modification of the source code of PyMoDAQ, a series of tests is launched automatically. This is done to ensure that the modification proposed does not have an unexpected effect and does not break the rest of the code. This development practice is indispensable to ensure its stability. A big effort has been devoted to testing in the version 4 of PyMoDAQ.
 
-The files defining the tests are located in the `/tests`__ directory at the root of the repository.
+The files defining the tests are located in the ``tests`` folder of each package, in the `packages`__ directory of
+the repository.
 
-__ https://github.com/PyMoDAQ/PyMoDAQ/tree/main/tests
+__ https://github.com/PyMoDAQ/PyMoDAQ/tree/dev/packages
 
 Most of those tests simulate a user interacting with PyMoDAQ UI, pressing buttons and so on, and verify that everything is working as expected.
 
@@ -89,7 +90,7 @@ Using Sphinx saves a lot of time because you just have to care about the *conten
 
 The folder within which there is a conf.py file is the *source directory* of a Sphinx project. In our case this directory is `PyMoDAQ/docs/src`__.
 
-__ https://github.com/PyMoDAQ/PyMoDAQ/tree/main/docs/src
+__ https://github.com/PyMoDAQ/PyMoDAQ/tree/dev/docs/src
 
 Notice that this directory is included in PyMoDAQ repository. Therefore, contributing to the documentation, from the point of view of Git, is exactly the same thing as contributing to the source code: we will modify files in the repository.
 
@@ -123,7 +124,7 @@ Let’s :ref:`create and activate a new Python environment <section_installation
 
 Let’s now clone this specific branch on our local machine. We will call our local repository *pmd4_write_documentation_tutorial*.
 
-``git clone --branch pymodaq-dev https://github.com/PyMoDAQ/PyMoDAQ.git pmd4_write_doc_tutorial``
+``git clone --branch dev https://github.com/PyMoDAQ/PyMoDAQ.git pmd4_write_doc_tutorial``
 
 and cd into it
 

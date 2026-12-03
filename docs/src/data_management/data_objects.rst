@@ -227,7 +227,7 @@ the mean. `DataWithAxes` introduces therefore this concept as another object att
   data = DataWithAxes('mydata', source=DataSource['raw'], dim=DataDim['Data1D'],
                       data=[np.array([1,2,3])],
                       axes=[Axis('axis', index=0, data=np.array([-1, 0, 1]))],
-                      errors=[np.array([0.01, 0.03, 0,1])])
+                      errors=[np.array([0.01, 0.03, 0.1])])
 
 
 The `errors` parameter should be either None (default) or a list of numpy arrays (list as long as there are

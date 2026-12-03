@@ -95,7 +95,7 @@ Serialization
 
 PyMoDAQ data objects have to be transferred between modules.
 The payload of LECO messages are JSON encoded messages, which cannot hold objects such as
-:class:`~pymodaq_data.data.DataToExport` or :class:`~pymodaq_data.data.DataActuator`.
+:class:`~pymodaq_data.data.DataToExport` or :class:`~pymodaq.utils.data.DataActuator`.
 Such objects are therefore encoded to bytes using the ``SerializableFactory`` of the
 `serializall <https://github.com/PyMoDAQ/serializall>`_ package: its ``get_apply_serializer`` method converts a
 registered object to bytes, and ``get_apply_deserializer`` converts the bytes back to the original object

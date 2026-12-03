@@ -42,7 +42,7 @@ internet connexion. Pick your operating system below.
          currently activated. (base) indicates that we are in the default environment of *mamba*.
 
       In order to have a clean installation of PyMoDAQ on our machine, we isolate it in a dedicated Python environment.
-      Let’s execute the following command to create an environment called *pymodaq* with a 3.12 version of Python.
+      Let’s execute the following command to create an environment called *pymodaq_env* with a 3.12 version of Python.
 
       ``mamba create -n pymodaq_env python=3.12.*``
 
@@ -57,7 +57,7 @@ internet connexion. Pick your operating system below.
 
       ``mamba activate pymodaq_env``
 
-      After this command, we should notice that the name in brackets in the terminal is now *pymodaq*.
+      After this command, we should notice that the name in brackets in the terminal is now *pymodaq_env*.
 
    .. tab-item:: Ubuntu
 
@@ -114,12 +114,12 @@ internet connexion. Pick your operating system below.
       .. rubric:: Create and activate an environment
 
       In order to have a clean installation of PyMoDAQ on our machine, we isolate it in a dedicated Python environment.
-      Let’s execute the following command to create an environment called *pmd_env* with a 3.12 version of Python.
+      Let’s execute the following command to create an environment called *pymodaq_env* with a 3.12 version of Python.
 
-      ``mamba create -n pmd_env python=3.12.*``
+      ``mamba create -n pymodaq_env python=3.12.*``
 
       .. note::
-         * We can call the environment as we wish, here *pmd_env* (the environment is not to be mixed up with the pymodaq
+         * We can call the environment as we wish, here *pymodaq_env* (the environment is not to be mixed up with the pymodaq
            software that will be installed below)
          * As a rule of thumb, choose the second last minor version of Python to be sure that PyMoDAQ is compatible. Here 3.12
            as python 3.14 is on the market!
@@ -127,9 +127,9 @@ internet connexion. Pick your operating system below.
 
       And let’s activate it.
 
-      ``mamba activate pmd_env``
+      ``mamba activate pymodaq_env``
 
-      After this command, we should notice that the name in brackets in the terminal is now *pmd_env*.
+      After this command, we should notice that the name in brackets in the terminal is now *pymodaq_env*.
 
 Once the environment is created and activated, head to the :ref:`Quick Start <quick_start>` to install PyMoDAQ
 itself into it.

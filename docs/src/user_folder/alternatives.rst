@@ -161,7 +161,7 @@ Other open-source projects in this field, each with its own focus:
 * `yaq <https://yaq.fyi>`_: a modular and extensible instrument control framework.
 * `labscript suite <https://labscriptsuite.org>`_: composing, running and analyzing precisely hardware-timed
   experiments, mostly in quantum science.
-* `ARTIQ <https://m-labs.hk/experiment-control/artiq/>`_: a control system for quantum information research,
+* `ARTIQ <https://m-labs.hk/artiq/artiq/>`_: a control system for quantum information research,
   mostly used in atomic physics, for real-time sequencing.
 
 Where PyMoDAQ is a good choice

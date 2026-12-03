@@ -77,7 +77,7 @@ As a last step before diving into coding we have to set up a virtual environment
 
   $ python3 -m venv /path/to/your/environments/tut
   $ source /path/to/your/environments/tut/bin/activate
-  $ pip install pymodaq pyqt6
+  $ pip install "pymodaq[pyqt6]"
 
 As path you should choose a sensible name for your project. Where you create this environment folder depends on your personal preferences or on the preferences of the people you are cooperating with. Some prefer to have the environment folder in the folder of the corresponding module. However, a module may be used (and installed in editable mode) in various different environments on your computer. Two "best practices" could probably be named: i) have all environments under a comon root folder (that'sthe approach shown above), ii) place the folder of the environment which you use for developing your module inside the module's folder and keep other environments using that module (and potentially others) elsewhere.
 

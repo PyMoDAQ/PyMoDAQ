@@ -596,7 +596,7 @@ Finally, found examples of codes that are the closest possible to your problem. 
 * `SmarAct MCS2 wrapper`__
 * `Thorlabs TLPM wrapper`__
 
-__ https://github.com/PyMoDAQ/pymodaq_plugins_smaract/blob/main/src/pymodaq_plugins_smaract/hardware/smaract/smaract_MCS2_wrapper.py
+__ https://github.com/PyMoDAQ/pymodaq_plugins_smaract/blob/main/src/pymodaq_plugins_smaract/hardware/mcs2/MCS2_wrapper.py
 
 __ https://github.com/PyMoDAQ/pymodaq_plugins_thorlabs/blob/main/src/pymodaq_plugins_thorlabs/hardware/powermeter.py
 

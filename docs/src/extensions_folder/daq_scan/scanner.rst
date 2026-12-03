@@ -206,6 +206,6 @@ probed positions and their feedback to guess the next point to probe. See the `A
 to understand all the possibilities.
 
 __ https://adaptive.readthedocs.io/en/latest/
-__ https://adaptive.readthedocs.io/en/latest/tutorial/tutorial.Learner1D.html
-__ https://adaptive.readthedocs.io/en/latest/tutorial/tutorial.Learner2D.html
-__ https://adaptive.readthedocs.io/en/latest/tutorial/tutorial.custom_loss.html
+__ https://adaptive.readthedocs.io/en/latest/tutorial/tutorial.Learner1D/
+__ https://adaptive.readthedocs.io/en/latest/tutorial/tutorial.Learner2D/
+__ https://adaptive.readthedocs.io/en/latest/tutorial/tutorial.custom_loss/

@@ -41,7 +41,7 @@ The PyMoDAQ's plugin template repository
             :width: 200
 
 Among all the PyMoDAQ related GitHub repositories, there is one that is a bit different. This is the
-`pymodaq_plugins_template <https://github.com/PyMoDAQ/pymodaq_plugins_template/tree/5.0.x>`_ (see :numref:`template_repo`).
+`pymodaq_plugins_template <https://github.com/PyMoDAQ/pymodaq_plugins_template>`_ (see :numref:`template_repo`).
 for the template corresponding to `PyMoDAQ v5.0.x` (You should switch branch according to the pymodaq version).
 
 
@@ -364,7 +364,7 @@ What are the consequences of a release on PyPI?
 
 There are several consequences if we release a plugin on the actual PyPI (and not TestPyPI).
 
-First, our newly released plugin will automatically be proposed by the :ref:`Plugin Manager <section_installation>`.
+First, our newly released plugin will automatically be proposed by the :ref:`Plugin Manager <plugin_manager>`.
 How is that miracle possible?! Because we respected the naming convention of our plugin, the Plugin Manager just has to
 search for the Python packages stored on PyPI that start with *pymodaq_plugins_...*. It is as simple as that!
 
@@ -377,7 +377,7 @@ Resources
 If you want to understand better the tools that are used in this tutorials, here are a few external links.
 
 In this GitHub documentation
-`Building and testing Python <https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python#publishing-to-package-registries>`_
+`Building and testing Python <https://docs.github.com/en/actions/tutorials/build-and-test-code/python>`_
 is explained in details how to write your own GitHub Actions to test and release a Python package.
 
 Here is the
