@@ -20,6 +20,9 @@ from pymodaq_utils.config import GlobalConfig as Config, create_toml_from_dict
 from pymodaq_utils.utils import format_dir_path
 
 
+EMPTY_PLACEHOLDER_NAME = '_no_entry_'
+
+
 class TreeFromToml(ParameterManager, QObject):
     """ Create a ParameterTree from a configuration file"""
     settings_name = 'configuration'
@@ -39,10 +42,24 @@ class TreeFromToml(ParameterManager, QObject):
         with QSignalBlocker(self.settings):
             self.settings.child('config_path').setValue(format_dir_path(self._config.config_path))
         self.settings.addChildren(self.dict_to_param(config(*start_path), capitalize=capitalize))
+        self._add_placeholder_to_empty_groups(self.settings)
 
         self._cached_config_changes = {}
         self.dialog = None
         self._post_process_params()
+
+    @staticmethod
+    def _add_placeholder_to_empty_groups(param: Parameter):
+        """ Make sections of the configuration without any entry (for instance a plugin whose template file is
+        empty) understandable: otherwise only their title is shown, without any hint. The placeholder is read only
+        so it never ends up in the modified configuration."""
+        for child in param.children():
+            if child.opts.get('type') == 'group' and child.name() != 'config_path':
+                if child.hasChildren():
+                    TreeFromToml._add_placeholder_to_empty_groups(child)
+                else:
+                    child.addChild({'title': '', 'name': EMPTY_PLACEHOLDER_NAME, 'type': 'str',
+                                    'value': 'No configurable entry in this configuration', 'readonly': True})
 
     def _post_process_params(self):
         """For every list param named 'backend': expand limits from the template (so the full
