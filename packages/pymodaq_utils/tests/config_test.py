@@ -150,6 +150,13 @@ def test_check_config():
     assert dict3 == {'status': None, 'name': 'test'}
 
 
+def test_check_config_nested_keys_added_after_a_top_level_one():
+    base = {'new_top': 1, 'section': {'new': 1, 'old': 2}, 'other': {'deep': {'n': 5}}}
+    local = {'section': {'old': 2}, 'other': {'deep': {}}}
+    assert check_config(base, local)
+    assert local == {'section': {'old': 2, 'new': 1}, 'other': {'deep': {'n': 5}}, 'new_top': 1}
+
+
 class TestConfig:
 
     def test_init(self):

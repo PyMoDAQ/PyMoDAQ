@@ -201,8 +201,10 @@ def check_config(config_base: dict, config_local: dict):
         status = False
         for key in config_base:
             if key in config_local:
-                if isinstance(config_base[key], dict):
-                    status = status or check_config(config_base[key], config_local[key])
+                if isinstance(config_base[key], dict) and isinstance(config_local[key], dict):
+                    # not `status or check_config(...)`: it would skip the recursion, hence the missing nested keys,
+                    # as soon as a key has been added before
+                    status = check_config(config_base[key], config_local[key]) or status
             else:
                 config_local[key] = config_base[key]
                 status = True
