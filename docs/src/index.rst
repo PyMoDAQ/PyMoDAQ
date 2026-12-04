@@ -34,7 +34,7 @@ French version `here`_
 
 
 .. figure:: /image/JT_Pymodaq_2025.png
-   :alt: Pymodaq days
+   :alt: PyMoDAQ days
 
    The 43 people attending the last PyMoDAQ days in Montpellier. This three days workshop allowed multiple discussions
    on realisations, instrumentations, new and future features! See you in october 2026 for the nex PyMoDAQ Days in Orsay
@@ -80,10 +80,10 @@ As soon as the Dashboard has been configured, all the :ref:`Dashboard Extensions
 advanced and
 automated tasks on the detectors and actuators.
 
-* the :ref:`DAQ Scan <DAQ_Scan_module>` is the most common one. It allows to scan one or several actuators while
+* the :ref:`DAQ Scan <DAQ_Scan_module>` is the most common one. It lets you scan one or several actuators while
   acquiring and saving data from the detectors. A very large class or experiments can be performed with this extension.
-* the :ref:`DAQ Logger <DAQ_Logger_module>` allows to log all the parameters of an experiment.
-* the :ref:`PID extension <PID_module>` allows to lock a parameter of the experiment with a feedback loop on the
+* the :ref:`DAQ Logger <DAQ_Logger_module>` lets you log all the parameters of an experiment.
+* the :ref:`PID extension <PID_module>` lets you lock a parameter of the experiment with a feedback loop on the
   actuators.
 
 ... to introduce a few of them!

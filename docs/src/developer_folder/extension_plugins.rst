@@ -7,7 +7,7 @@ Extension Plugins
    :maxdepth: 3
    :caption: Contents:
 
-PyMoDAQ's plugins allows to add functionnalities to PyMoDAQ from external packages. You should be well aware of the
+PyMoDAQ's plugins let you add functionalities to PyMoDAQ from external packages. You should be well aware of the
 instrument type plugins and somehow of the PID models plugins. Here we are highlighting how to built dashboard
 extensions such as the :ref:`DAQ_Scan_module`.
 

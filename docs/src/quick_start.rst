@@ -42,7 +42,7 @@ below for the PyMoDAQ installation itself.
 
       It is also necessary to give some reading and writing permission access to some specific folders. In particular,
       PyMoDAQ creates two folders that are used to store configurations files, one assigned to the system in /etc/.pymodaq/
-      and one assigned to the user ~/.pymodaq/. We need to give reading/writing permission acess to the system folder.
+      and one assigned to the user ~/.pymodaq/. We need to give reading/writing permission access to the system folder.
       One should then run before/after installing pymodaq:
 
       * ``sudo mkdir /etc/.pymodaq/``
@@ -188,7 +188,7 @@ Install the software of the supplier
 What if our instrument is not already supported?
 ++++++++++++++++++++++++++++++++++++++++++++++++
 
-If the instrument we want to interface is not in the list, we should firstly ask for advices from the PyMoDAQ
+If the instrument we want to interface is not in the list, we should first ask for advice from the PyMoDAQ
 community. The most efficient way to do so is to :ref:`raise an issue on GitHub <create_github_account>`. Let’s
 describe our project, the instrument we want to interface... We will probably get some help there!
 

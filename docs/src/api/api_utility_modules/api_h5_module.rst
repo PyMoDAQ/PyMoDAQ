@@ -107,7 +107,7 @@ Base data class saver/loader
 Specific data class saver/loader
 ********************************
 
-Some more dedicated objects are derived from the objects above. They allow to add background data, Extended arrays
+Some more dedicated objects are derived from the objects above. They let you add background data, Extended arrays
 (arrays that will be populated after creation, for instance for a scan) and Enlargeable arrays (whose final length
 is not known at the moment of creation, for instance when logging or continuously saving)
 

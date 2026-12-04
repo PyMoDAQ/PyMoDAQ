@@ -1,4 +1,4 @@
-DashBoard and Control Modules
+Dashboard and Control Modules
 =============================
 
 .. toctree::

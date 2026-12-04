@@ -25,7 +25,7 @@ mode of the DAQ_Viewer.
 On the possible saving options, you'll find (see :numref:`save_settings_fig2`):
 
 * *Save type*:
-* *Save 2D and above*: True by default, allow to save data with high dimensionality (taking a lot of memory space)
+* *Save 2D and above*: True by default, saves data with high dimensionality (taking a lot of memory space)
 * *Save raw data only*: True by default, will only save data not processed from the Viewer's ROIs.
 * *Backend*: select the hdf5 backend to use (pytables or h5py). Switching backend also controls the
   visibility of the SWMR options (see below).
@@ -68,8 +68,8 @@ Scan Selector
 
 Scans can be specified manually using the *Scanner Settings* (explained above). However, in the case of a scan using 2
 *DAQ_Move* modules, it could be more convenient to select an area using a rectangular ROI within a 2D viewer. Various
-such viewers can be used. For instance, the viewer of a camera (if one think of a camera in a microscope to select an
-area to cartography) or even the *DAQ_Scan* 2D viewer. Sometimes it could also be interesting to do linear sections within
+such viewers can be used. For instance, the viewer of a camera (if you think of a camera in a microscope to select an
+area to map) or even the *DAQ_Scan* 2D viewer. Sometimes it could also be interesting to do linear sections within
 a 2D phase space (let's say defined by the ranges of 2 *DAQ_Moves*). This defines complex tabular type scan within a 2D area,
 difficult to set manually. :numref:`scan_selector` displays such sections within the DAQ_Scan viewer where a previous
 2D scan has been recorded. The user just have to choose the correct *selection* mode in the
@@ -82,7 +82,7 @@ difficult to set manually. :numref:`scan_selector` displays such sections within
 .. figure:: /image/DAQ_Scan/scan_selector_settings.png
    :alt: scan_selector
 
-   In the scanner settings, the selection entry gives the choice between *Manual* selection of from *PolyLines*
+   In the scanner settings, the selection entry gives the choice between *Manual* selection or from *PolyLines*
    (in the case of 1D scans) or *From ROI* in the case of 2D scans.
 
 
