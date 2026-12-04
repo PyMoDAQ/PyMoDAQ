@@ -50,8 +50,11 @@ jobs:
           python -m pip install --upgrade pip
           python install-packages.py -d --all -qt pyqt6
 
+      # update the package index first: the one of the runner image may point to versions no longer on the mirrors
       - name: Install the libraries Qt needs
-        run: sudo apt-get install -y libgl1 libegl1 libxkbcommon-x11-0
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1 libegl1 libxkbcommon-x11-0
 
       - name: Create global pymodaq folder
         run: |
