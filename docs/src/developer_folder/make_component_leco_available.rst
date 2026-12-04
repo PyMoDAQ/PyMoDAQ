@@ -64,6 +64,7 @@ be before the ``LECOComponentMixin`` one, and the constructor call after.
    ``listener_class`` argument, leading to initialization errors.
 
 .. code-block:: python
+   :class: no-check
 
    from pymodaq.utils.leco.pymodaq_listener import LECOComponentMixin, ActorListener
    from pymodaq_utils.utils import ThreadCommand
@@ -208,6 +209,7 @@ them into ``ask_rpc`` calls sent to the Director.  Add ``elif`` branches for
 your new commands:
 
 .. code-block:: python
+   :class: no-check
 
    # in your MyActorListener (or patched into ActorListener)
    def queue_command(self, command: ThreadCommand) -> None:
@@ -238,6 +240,7 @@ your new commands:
 :meth:`~pymodaq.utils.leco.pymodaq_listener.ActorListener.queue_command`:
 
 .. code-block:: python
+   :class: no-check
 
    elif command.command == LECODashboardCommands.SEND_DEVICES:
        self.send_rpc_message_to_remote(
