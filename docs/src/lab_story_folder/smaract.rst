@@ -12,8 +12,8 @@
 | Cost                               | 4.000€                                |
 +------------------------------------+---------------------------------------+
 
-Move a SmarAct translation
-==========================
+Move a SmarAct translation stage
+================================
 
 In this example of use, we will see how to interface a
 `SmarAct SLC <https://www.smaract.com/en/linear-stages/type/slc-series>`_ linear positioner with PyMoDAQ.
@@ -93,13 +93,13 @@ The script installs the libraries in /usr/lib:
 
    The libraries are now installed on our machine in /usr/lib.
 
-The arrows at the right of the filename indicate that there is a link that point to the lastest version of the
+The arrows at the right of the filename indicate that there is a link that point to the latest version of the
 library.
 
 .. figure:: /image/lab_story/smaract/library_links.png
    :width: 450
 
-   The .so file points towards the lastest version.
+   The .so file points towards the latest version.
 
 System configuration
 --------------------

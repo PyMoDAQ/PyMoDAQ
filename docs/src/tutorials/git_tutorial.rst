@@ -14,11 +14,11 @@
 Basics of Git and GitHub
 ========================
 
-We introduce Git and GitHub in Pymodaq documentation because we believe that every experimental physicist should know
+We introduce Git and GitHub in PyMoDAQ documentation because we believe that every experimental physicist should know
 about those wonderful tools that have been made by developers. They will help us code and share our code efficiently,
-not only within the framework of Pymodaq or even Python. Moreover, since Pymodaq is an open source project, its
+not only within the framework of PyMoDAQ or even Python. Moreover, since PyMoDAQ is an open source project, its
 development is based on those tools. They have to be mastered if we want to contribute to the project or develop our
-own extension. Even as a simple user, we will learn where to ask for help when we are in difficulty, because Pymodaq’s
+own extension. Even as a simple user, we will learn where to ask for help when we are in difficulty, because PyMoDAQ’s
 community is organized around those tools.
 
 Why Git?
@@ -41,7 +41,7 @@ How do I work with my colleagues on the same code? (remote use)
   , some members of a parliament working on a law, some developers working on a program...
 * It is a powerful tool that allows multiple developers to work on the same project without conflicting each other.
 * It allows everyone that download an open-source project to have the complete history of its development.
-* Coupled with a cloud-based version control service like GitHub, it allows to easily share your project with everyone,
+* Coupled with a cloud-based version control service like GitHub, it lets you easily share your project with everyone,
   and have contributors, like PyMoDAQ!
 
 How does it do that?
@@ -225,7 +225,7 @@ It should look like this:
 .. figure:: /image/tutorial_git/git_add.png
     :width: 600
 
-Now the filename turned green, which means that the file is tracked by Git and ready to be *commited*.
+Now the filename turned green, which means that the file is tracked by Git and ready to be *committed*.
 
 The *commit* command
 ++++++++++++++++++++
@@ -234,7 +234,7 @@ A *commit* is a fundamental notion of Git.
 
 **A commit is a snapshot of the folder status at a point in time.**
 
-It is our responsability to decide when to do a commit.
+It is our responsibility to decide when to do a commit.
 
 **A commit should be done at every little change we do on our program, after we tested that the result is as we
 expected.** For example, we should do a commit each time we add a new functionality to our program that is working
@@ -628,7 +628,7 @@ Finally, the development workflow is as follow:
 
 **Now, our remote repository should always be our reference, and not our local version anymore!**
 
-The lastest version of our code must be stored on the server, not locally. Once our push is done, we can safely
+The latest version of our code must be stored on the server, not locally. Once our push is done, we can safely
 delete our local folder. We will be able to get our code back at the latest version at any time from any computer,
 thanks to the *clone* command.
 
@@ -645,7 +645,7 @@ it back.
 Since our work is now stored on a GitHub server, it is not a problem even if our computer goes up in smoke. We can
 get it back with the *clone* command.
 
-First, copy the Git adress of the repository
+First, copy the Git address of the repository
 
 .. figure:: /image/tutorial_git/git-clone.png
     :width: 600
@@ -685,7 +685,7 @@ if we are working with Windows.
 
 __ https://docs.github.com/en/desktop/installing-and-authenticating-to-github-desktop/installing-github-desktop
 
-However, we will rather recommand to use the direct integration within your favorite Python IDE, because it does not
+However, we will rather recommend to use the direct integration within your favorite Python IDE, because it does not
 require to download another software, and because it is cross platform. We will present the practical use of Git with
 `PyCharm`__. The *Community Edition* is free of charge and has all the functionalities that we need.
 
@@ -694,7 +694,7 @@ __ https://www.jetbrains.com/pycharm/
 Link our GitHub account to PyCharm
 ++++++++++++++++++++++++++++++++++
 
-As a first step, we should autorize PyCharm to connect to our GitHub account. We recommand to use a token.
+As a first step, we should autorize PyCharm to connect to our GitHub account. We recommend to use a token.
 This way we
 will not have to enter a password each time PyCharm needs to connect to GitHub. The procedure is described in the
 following documentations:
@@ -788,7 +788,7 @@ tutorial
 
 :ref:`How to contribute to PyMoDAQ’s code? <contribute_to_pymodaq_code>`
 
-Finally, here are a few external ressources:
+Finally, here are a few external resources:
 
 `The YouTube channel of Grafikart (in French)`__
 

@@ -1,15 +1,15 @@
 .. _plugin_external_to_pymodaq:
 
 
-Communication With Devices Outside of PyMoDAQ
-=============================================
+Connect a program written outside PyMoDAQ
+=========================================
 The preferred way of using a detector or an actuator with PyMoDAQ is of course to implement its instrument plugin,
 as explained :ref:`in the plugin development page<plugin_development>`.
-However, in some cases, one already has working devices included in a program written in another langage. In this 
-tutorial we present how it is possible to incoporate such a program in the PyMODAQ ecosystem. Working things will
+However, in some cases, one already has working devices included in a program written in another language. In this 
+tutorial we present how it is possible to incorporate such a program in the PyMoDAQ ecosystem. Working things will
 then be still used while benefiting all of PyMoDAQ's advantages: extensions, saving, etc.
 
-There are  two different use cases: eiter your code is in python or it is not.
+There are  two different use cases: either your code is in python or it is not.
 
 Python Devices Drivers Without PyMoDAQ Plugin
 ---------------------------------------------
@@ -56,7 +56,7 @@ with components outsides of PyMoDAQ. More detailed information can be found on t
 `project page <https://leco-laboratory-experiment-control-protocol.readthedocs.io/en/latest/>`_. This page will provide
 a basic explanation of LECO.
 
-There are three essential and usefully LECO component interacting together in PyMoDAQ:
+There are three essential LECO components interacting together in PyMoDAQ:
 - Coordinator: an external program in charge of handling routing messages between nodes, using registered names. It can
 be thought of as a switchboard operator when telephone companies employed them to let people speak to each other.
 - Director: a LECO entity that consume data and control actors. It is integrated in PyMoDAQ as the
@@ -221,7 +221,7 @@ All communication uses **LECO multipart frames** over ZMQ using a ``DEALER`` typ
   - ``LECO header``: 20 bytes = ``conversation_id`` (16B) + ``message_id`` (3B) + ``message_type`` (1B)
     - ``conversation_id`` can be randomly generated and should be the same for a conversation (a sequence of
     requests/responses) but can be changed between each next request if wanted.
-    - ``message_id`` generaly starts at 0, but must stay the same between a request and its answer.
+    - ``message_id`` generally starts at 0, but must stay the same between a request and its answer.
     - ``message_type`` is always JSON (value of ``1``)
 
     .. note::
@@ -234,9 +234,9 @@ All communication uses **LECO multipart frames** over ZMQ using a ``DEALER`` typ
      In the following message examples, given ``id`` values are not specific to the ``method``, the must remain
      the same between a method and its result, but could be any valid integer value.
 
-Unless specified otherwise, a reponse is always sent to the ``sender`` of the request. Also, with asynchronous requests,
+Unless specified otherwise, a response is always sent to the ``sender`` of the request. Also, with asynchronous requests,
 the receiver (probably a LECODirector) will always respond the asynchronous requests, either with empty responses or
-with error messages. It is up to the developper to take them into consideration.
+with error messages. It is up to the developer to take them into consideration.
 
 
 Here is a recap of JSON-RPC payload structure:
@@ -597,7 +597,7 @@ a possible action of a :ref:`DAQ_Move <DAQ_Move_module>` GUI.
 .. py:attribute:: move_home
    Communication flow: Director → Actor
 
-A request to ``move_home``, i.e. to move to a setpoint value. A first request is sent, followed by the reponse. In the
+A request to ``move_home``, i.e. to move to a setpoint value. A first request is sent, followed by the response. In the
 background, a request to move is sent to the actuator. Until the target value is reached (or a :py:attr:`stop_motion` is
 received), the actuator is probed and its value is periodically sent to the remote name stored after
 :py:attr:`set_remote_name` using the :py:attr:`send_position` request. Once done moving, the final value is sent with
@@ -823,7 +823,7 @@ The position is of the same shape as in py:attr:`send_position`.
       "params": {"data": {"position": <number|1D array|2D array>}}
     }
 
-- Expected Reponse:
+- Expected Response:
 
 .. code-block:: json
 

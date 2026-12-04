@@ -23,12 +23,12 @@ The possible settings are visible on :numref:`scan1D_fig` and described below:
   previously sampled positions (see :ref:`adaptive_scans`)
 * **Start**: Initial position of the selected actuator (in selected actuator controller unit)
 * **Stop**: Last position of the scan (in selected actuator controller unit)
-* **Step**: Step size of the step (in selected actuator controller unit)
+* **Step**: Step size (in selected actuator controller unit)
 
-For the special case of the Adaptive mode, one more feature is available: the *Loss type**. It modifies the algorithm
+For the special case of the Adaptive mode, one more feature is available: the *Loss type*. It modifies the algorithm
 behaviour (see :ref:`adaptive_scans`)
 
-  .. _scan1D_fig:
+.. _scan1D_fig:
 
 .. figure:: /image/managers/scanner_widget_1D.PNG
    :alt: scanner_fig
@@ -42,7 +42,7 @@ Scan2D
 
 The possible settings are visible on :numref:`scan2D_fig` and described below:
 
-  .. _scan2D_fig:
+.. _scan2D_fig:
 
 .. figure:: /image/managers/scanner_widget.PNG
    :alt: scanner_fig
@@ -60,7 +60,7 @@ The possible settings are visible on :numref:`scan2D_fig` and described below:
 * **Selection**: see :ref:`scan_selector_paragraph`
 
 
-  .. _scan2D_subtypes:
+.. _scan2D_subtypes:
 
 .. figure:: /image/DAQ_Scan/scan2D_subtypes.png
    :alt: scannersubtypes_fig
@@ -75,7 +75,7 @@ Sequential
 
 The possible settings are visible on :numref:`scan_seq_fig` and described below:
 
-* **Scan subtype**: only *linear* this means the scan have a sequence of Scan1D of the last specified actuator
+* **Scan subtype**: only *linear* this means the scan is a sequence of Scan1D of the last specified actuator
   (on :numref:`scan_seq_fig`, it is *Xaxis*) for all positions of the last but end actuator (here *Yaxis*) and so on. So on
   :numref:`scan_seq_fig` there will be 11 steps for *Xaxis* times 11 steps for *Yaxis* times 10 steps for *Theta axis*
   so in total 11x11x10=1210 total steps for this 3 dimensions scan.
@@ -109,7 +109,7 @@ The tabular scan type consists of a list of positions (for each selected actuato
 Tabular Linear/Manual case
 ##########################
 In the Linear/Manual case, the module will
-move actuators on each positions and grab datas. On :numref:`scan_tabular_fig`, a list of 79 positions has been set.
+move actuators to each position and grab data. On :numref:`scan_tabular_fig`, a list of 79 positions has been set.
 By right clicking on the table, a context manager pops up and gives the possibility to:
 
 * add one more position in the list
@@ -120,7 +120,7 @@ By right clicking on the table, a context manager pops up and gives the possibil
 
 One can also drag and drop elements of the list at a different index in the list.
 
-  .. _scan_tabular_fig:
+.. _scan_tabular_fig:
 
 .. figure:: /image/managers/scanner_widget_tabular.PNG
    :alt: scanner_fig
@@ -137,7 +137,7 @@ these segments (it will be a kind of 1D cuts within a 2D phase space). A new set
 positions will be points starting from the start of the first segment and then step along them by the value of this setting.
 That gives, for :numref:`scan_selector`, 40 points defined along the segments.
 
-   .. _scan_selector:
+.. _scan_selector:
 
 .. figure:: /image/DAQ_Scan/scan_selector.PNG
    :alt: scan_selector
@@ -148,12 +148,12 @@ Tabular Adaptive case
 #####################
 
 **Valid for 1 or 2 selected actuators**. The tabular adaptive case will be similar to scan1D adaptive mode, except that one
-adaptive Scan1D will be done for each segments defined by the list of positions in the table. For instance,
+adaptive Scan1D will be done for each segment defined by the list of positions in the table. For instance,
 :numref:`scan_tabular_adaptive_fig` shows a list of 4 positions defining 4 segments in a 2D space. The adaptive scan will
 be done on/along these 4 segments. Positions can be set manually or from a *Polylines* selection as seen on :numref:`scan_selector`.
 
 
-  .. _scan_tabular_adaptive_fig:
+.. _scan_tabular_adaptive_fig:
 
 .. figure:: /image/managers/scanner_widget_tabular_adaptive.PNG
    :alt: scanner_fig
@@ -182,14 +182,14 @@ is the: *Start Ax 1*, *Stop Ax 1* and *Start Ax 2*, *Stop Ax 2* that are definin
 Feedback
 ########
 
-The adaptive algorithm will need for each probed positions a feedback value telling it the fitness of the probed points.
+The adaptive algorithm will need for each probed position a feedback value telling it the fitness of the probed points.
 From these on all previous points, it will determine the best next points to probe. In order to provide such a feedback,
-on has to choose a signal among all available from the DashBoard detectors. It has to be a Scalar so originate from a 0D
+one has to choose a signal among all available from the Dashboard detectors. It has to be a Scalar so originate from a 0D
 detector or integrated ROI from 1D or 2D detectors. The module manager user interface (right most setting tree in the
-DAQ_Scan module ,see :numref:`module_manager_fig`) will let you probe available datas exported from currently selected
+DAQ_Scan module, see :numref:`module_manager_fig`) will let you probe available data exported from currently selected
 detectors. You can then pick the Data0D one you want to use as the Adaptive feedback. For instance, on :numref:`module_manager_fig`,
 three Data0D are available, one from a 0D detector (CH000) and 2 from the Measurements ROIs of a 1D detector. In that case the
-CH000 data has been selected and will therefore be use as feedback for the Adaptive algorithm.
+CH000 data has been selected and will therefore be used as feedback for the Adaptive algorithm.
 
 .. _module_manager_fig:
 

@@ -9,11 +9,10 @@ The code shown in this tutorial has been developed and tested under Linux. The c
 
 At the time of this writing (October 26) the tutorial is based on the templates in version 5.0.x, but should be compatible with future version of the 5 main branch. There is a paragraph explaining how to handle the situation with newer versions at top 
 
-The author gratefully acknowledges the help by Sébastien Weber to set up the code demonstrated in this tutorial, as well as by Johannes Wega and Joseph Kölbel (Physical Chemistry Departement of the University of Geneva) for extensive testing.
+The author gratefully acknowledges the help by Sébastien Weber to set up the code demonstrated in this tutorial, as well as by Johannes Wega and Joseph Kölbel (Physical Chemistry Department of the University of Geneva) for extensive testing.
 
 .. toctree::
    :maxdepth: 1
-   :caption: Contents:
 
    intro.rst
    preparation.rst

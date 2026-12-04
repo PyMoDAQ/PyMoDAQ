@@ -11,7 +11,7 @@ How do I control a camera and a motorized stage with a graphical interface in Py
 
 With PyMoDAQ, in four steps and no GUI code:
 
-#. **Install PyMoDAQ and the plugins of your instruments.** In a Python environment (3.10 to 3.13):
+#. **Install PyMoDAQ and the plugins of your instruments.** In a Python environment (3.11 to 3.14):
 
    .. code-block:: bash
 
@@ -95,7 +95,7 @@ See :doc:`/user_folder/alternatives`.
 Which operating systems and Python versions are supported?
 ----------------------------------------------------------
 
-Windows and Linux, Python 3.10 to 3.13, with PyQt6 or PySide6 (:doc:`/quick_start`). Whether a given instrument works
+Windows and Linux, Python 3.11 to 3.14, with PyQt6 or PySide6 (:doc:`/quick_start`). Whether a given instrument works
 depends on its plugin (some vendor libraries exist on Windows only).
 
 Is PyMoDAQ free, and who maintains it?

@@ -152,7 +152,7 @@ download and install it. This server is the PyPI `Python Package Index <https://
 Developers who wish to share their package with others can therefore upload their package there as it is so easy to
 install it using `pip`. In our case, we will upload there our plugin as a Python package.
 
-In the following, we will release our plugin on `TestPyPI`. It is exactly the same as PyPI, except that the
+In the following, we will release our plugin on ``TestPyPI``. It is exactly the same as PyPI, except that the
 Python packages that are stored there are not accessible with *pip*. It has been created so that we can safely test the
 release procedure without interacting with the actual PyPI. When we will be ready to actually release a plugin, we will
 just have to follow the procedure bellow, replacing TestPyPI by PyPI.
@@ -251,9 +251,9 @@ Scroll down the left menu in `Security > Secrets and variables > Actions`
 
 There we create two organization secrets.
 
-The name of the first one is `PYPI_USERNAME` and its value is `__token__`.
+The name of the first one is ``PYPI_USERNAME`` and its value is ``__token__``.
 
-The second one is `PYPI_PASSWORD`, within which we will paste the token from TestPyPI that we created in the previous
+The second one is ``PYPI_PASSWORD``, within which we will paste the token from TestPyPI that we created in the previous
 section.
 
 .. figure:: /image/tutorial_template/fk_organization_new_secret.png
@@ -274,21 +274,21 @@ Then clone it on our local machine.
 .. note::
     Let's not forget to change the names of the folders and the files as described in the beginning of the tutorial!
 
-We will now have a look at the `.github/workflows` folder that is at the root of our repository. There are several
+We will now have a look at the ``.github/workflows`` folder that is at the root of our repository. There are several
 files that correspond to `GitHub Actions <https://docs.github.com/en/actions>`_.
 Those are automated tasks that can be triggered by an action of the user on
 GitHub. For example, it can trigger some automated tests when someone is pushing some code in his repository. Here we
-will be particularly interested in the `python-publish.yml` file.
+will be particularly interested in the ``python-publish.yml`` file.
 
 .. figure:: /image/tutorial_template/plugin_template_configure_github_action.png
 
-   The `python-publish.yml` file.
+   The ``python-publish.yml`` file.
 
 This file is part of the template, and we do not need to enter into the details of its writing. It basically defines
 that when we will trigger a release from our GitHub repository, it will upload the current version of the repository
 to TestPyPI.
 
-We can notice that it makes use of the secrets `PYPI_USERNAME` and `PYPI_PASSWORD` that we configured earlier to
+We can notice that it makes use of the secrets ``PYPI_USERNAME`` and ``PYPI_PASSWORD`` that we configured earlier to
 authenticate to TestPyPI at the moment of the release.
 
 Since here we want to discover the release process by releasing to TestPyPI rather than PyPI, we need to change the
@@ -303,7 +303,7 @@ if you're using hatch
     In the case of a release to the actual PyPI, we should skip this last step!
 
 There is no version number to edit in the repository: the version of the package is computed from the git tag of
-the release (there used to be a `resources/VERSION` file for this, it is not needed anymore).
+the release (there used to be a ``resources/VERSION`` file for this, it is not needed anymore).
 
 Commit and push those changes towards the remote repository. We are now ready to try our first release!
 
@@ -314,14 +314,14 @@ On the page of our repository, let's create a new release.
    Create a new release.
 
 We are prompted to a form to describe the release. In particular, we have to define a tag for the release,
-which will be the version of the package, we use `1.0.0` as the first tag.
+which will be the version of the package, we use ``1.0.0`` as the first tag.
 
 .. figure:: /image/tutorial_template/github_configure_release.png
 
    The release form.
 
 By clicking the `Publish release` button, we automatically trigger the execution of the GitHub Action that is defined
-in the `python-publish.yml` file. It will automatically take care of the upload of the package.
+in the ``python-publish.yml`` file. It will automatically take care of the upload of the package.
 
 To follow what is going on, we have to go to the `Actions` tab of our GitHub repository.
 
@@ -346,7 +346,7 @@ Let’s click on it, it will open the log of the release workflow.
 .. note::
     This last step has been done (quite ;) ) on purpose to show how to debug a workflow.
 
-After correcting the name of the package from `pymodaq_plugins_fk` to `pymodaq_plugins_fkk` the release process went
+After correcting the name of the package from ``pymodaq_plugins_fk`` to ``pymodaq_plugins_fkk`` the release process went
 well!
 
 .. figure:: /image/tutorial_template/github_release_green.png

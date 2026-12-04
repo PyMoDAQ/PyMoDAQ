@@ -1,4 +1,4 @@
-  .. _contributors:
+.. _contributors:
 
 Contributing
 ============
@@ -32,7 +32,7 @@ Finally it is advised to create a dedicated virtual environment for this and ins
 - install the package as a developer with test tools using the command either by using the provided script ``python install-packages.py -d``.
     - it calls `pip install -e` on each pymodaq package (pymodaq_utils, pymodaq_data, pymodaq_gui and pymodaq) in the package folder.
     - the `-e` option tells pip to install the package in editable mode, meaning that any change done to the source will be reported to the installed package.
-    - the `-d` option activates `[dev]` in the package names transmitted to `pip install` (e.g. `pymodaq_utils[dev]`). It indicate to install the package alongside its optional dependancies, declared as `dev` in the `pyproject.toml` file.
+    - the `-d` option activates ``[dev]`` in the package names transmitted to `pip install` (e.g. ``pymodaq_utils[dev]``). It indicate to install the package alongside its optional dependencies, declared as `dev` in the ``pyproject.toml`` file.
 
 .. note::
   The ``install-packages.py`` script also provides a ``-u/--up-to {pymodaq_utils,pymodaq_data,pymodaq_gui,pymodaq}`` optional argument. 

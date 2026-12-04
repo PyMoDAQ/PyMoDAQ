@@ -1,7 +1,7 @@
 .. _h5manager:
 
-The H5 file manager
-===================
+H5 file manager
+===============
 
 Many applications and extensions of PyMoDAQ save data in a h5 file: the :ref:`DAQ_Scan_module`, the
 :ref:`DAQ_Logger <DAQ_Logger_module>`, the :ref:`Sequencer <sequencer_extension>`, the Ramping extension... They all

@@ -1,7 +1,7 @@
 :orphan:
 
-Interlude I: Custom Application
-===============================
+Interlude II: Custom application :bdg-warning:`In development`
+==============================================================
 
 As an interlude we'll have a look into writing a custom application instead of a custom extension. The principal difference between the corresponding Python classes is that :code:`CustomApp` does not have access to the functionality of the dashboard. Using a custom application makes sense when controlling a dedicated instrument or a fixed arrangement which is used by people not being familiar with the wealth of PyMoDAQ's functionality. It can be seen as kind of a standalone extension.
 

@@ -12,10 +12,10 @@ Metadata are saved for each dataset and then for each scan and can be later retr
 
 Main Control Window
 -------------------
-The main control window is comprised of various toolbars, a *Scan Command* panel to set all parameters and
+The main control window consists of various toolbars, a *Scan Command* panel to set all parameters and
 a *Live Plots* panel displaying live data taken during a scan.
 
-   .. _daq_scan_main:
+.. _daq_scan_main:
 
 .. figure:: /image/DAQ_Scan/scan_main_ui.png
    :alt: daq_scan_main
@@ -24,12 +24,12 @@ a *Live Plots* panel displaying live data taken during a scan.
    selection (top), the *Scan Parameters* and the *Plotting Parameters* (bottom). Right: the *Live Plots* panel.
 
 
-*  The toolbars (top) allow to start, stop and pause a scan and to show or hide some panels, see
+*  The toolbars (top) let you start, stop and pause a scan and show or hide some panels, see
    :ref:`daq_scan_toolbar`
-*  The *Actuators* and *Detectors* panels allow to quickly select the actuators and the detectors to use for the next
+*  The *Actuators* and *Detectors* panels let you quickly select the actuators and the detectors to use for the next
    scan, and to probe them
-*  The *Scan Parameters* panel allows to select the type of scan and to set its values
-*  The *Plotting Parameters* panel allows to select which data produced from the selected detectors should be rendered
+*  The *Scan Parameters* panel lets you select the type of scan and set its values
+*  The *Plotting Parameters* panel lets you select which data produced from the selected detectors should be rendered
    live
 *  The *Live Plots* panel renders the data as a function of the varying parameters, as selected in the *Plotting
    Parameters*. It is shown automatically when a scan starts (see *Auto-show on scan start* below) and can be
@@ -49,7 +49,7 @@ user to select the ones for the next scan by ticking them (see :numref:`list_mod
 detectors: the results are listed in the *Probed actuator positions* and *Probed detector data* sections below. The LED
 turns green when the probe is done. This interface is also used for the ``DAQ_Logger`` extension.
 
-   .. _list_modules:
+.. _list_modules:
 
 .. figure:: /image/DAQ_Scan/scan_instruments.png
    :alt: list_modules
@@ -66,7 +66,7 @@ All specifics of the upcoming scan are configured in the *Scan Parameters* panel
 module interface, as seen on :numref:`scan2D_fig2` in the case of a Scan2D scan configuration. Once the actuators are selected, choose the scan
 type (1D, 2D, ...), its subtype (linear, random, spiral, ...) and set the start, stop and step values of each actuator.
 
-  .. _scan2D_fig2:
+.. _scan2D_fig2:
 
 .. figure:: /image/DAQ_Scan/scan_scanner2D.png
    :alt: scanner_fig
@@ -83,7 +83,7 @@ Selecting the data to render live
 
 For a data acquisition system to be efficient, live data must be plotted in order to follow the
 experiment behaviour and check if something is going wrong or successfully without the need to perform a
-full data analysis. For this PyMoDAQ live data display will allows the user to select data to be plotted from
+full data analysis. For this PyMoDAQ live data display lets the user to select data to be plotted from
 the selected detectors.
 
 The list of all possible data to be plotted is obtained by clicking on the *Probe detectors* button: the selected
@@ -96,7 +96,7 @@ that you should use ROI to generate lower dimensionality data from your raw data
 For instance, if the chosen detector is a 1D one, see :numref:`det1D`. Such a detector can generate various
 type of live data.
 
-   .. _det1D:
+.. _det1D:
 
 .. figure:: /image/viewers/viewer1D_rois.png
    :alt: 1Ddetector
@@ -109,7 +109,7 @@ It will export the raw 1D data and the 1D lineouts and integrated 0D data from t
 on :numref:`det1D_data_probe`
 
 
-   .. _det1D_data_probe:
+.. _det1D_data_probe:
 
 .. figure:: /image/DAQ_Scan/scan_plot_options.png
    :alt: 1Ddetector_data
@@ -125,17 +125,17 @@ as shown on :numref:`daq_scan_main` (this can be changed using the *Group 0D dat
 live plots: **Plot every N steps** sets how often they are refreshed (1 for each scan point, 0 to disable live plotting
 during the scan) and **Auto-show on scan start** shows the *Live Plots* panel automatically when a scan starts.
 
-The viewer type will be chosen (Viewer1D or 2D) given the dimensionality of the data to be ploted and the number
+The viewer type will be chosen (Viewer1D or 2D) given the dimensionality of the data to be plotted and the number
 of selected actuators.
 
 * if the scan is 1D:
 
-  * exported 0D datas will be displayed on a ``Viewer1D`` panel as a line as a function of the actuator
+  * exported 0D data will be displayed on a ``Viewer1D`` panel as a line as a function of the actuator
     *position*, see :numref:`daq_scan_main`.
-  * exported 1D datas will be displayed on a ``Viewer2D`` panel as color levels as a function of the
+  * exported 1D data will be displayed on a ``Viewer2D`` panel as color levels as a function of the
     actuator *position*, see :numref:`scan1D_1D`.
 
-   .. _scan1D_1D:
+.. _scan1D_1D:
 
 .. figure:: /image/DAQ_Scan/scan_live1D_1D.png
    :alt: scan1D_1D
@@ -148,18 +148,18 @@ of selected actuators.
 
 * if the scan is 2D:
 
-  * exported 0D datas will be displayed on a ``Viewer2D`` panel as a pixel map where each pixel coordinates
+  * exported 0D data will be displayed on a ``Viewer2D`` panel as a pixel map where each pixel coordinates
     represents a scan coordinate. The color and intensity of the pixels refer to channels and data
     values, see :numref:`scan2D_0D` for a *linear* 2D scan.
 
-   .. _scan2D_0D:
+.. _scan2D_0D:
 
 .. figure:: /image/DAQ_Scan/scan_live2D_0D.png
    :alt: scan2D_0D
    :figwidth: 500 px
 
    An example of a detector exporting 0D live data (two channels, in red and green) plotted as a function of the 2
-   actuators's *position* (*Temperature* and *Power*), scan in progress. The white rectangle is the last acquired
+   actuators' *position* (*Temperature* and *Power*), scan in progress. The white rectangle is the last acquired
    point.
 
 So at maximum, 2D dimensionality can be represented. In order to see live data from 2D detectors, one
@@ -174,10 +174,10 @@ Various settings
 
 Toolbar
 +++++++
-The scan toolbar (see :numref:`daq_scan_toolbar_fig`) is comprised of buttons to start, pause and stop a scan, to show
+The scan toolbar (see :numref:`daq_scan_toolbar_fig`) consists of buttons to start, pause and stop a scan, to show
 or hide panels and to move the actuators:
 
-   .. _daq_scan_toolbar_fig:
+.. _daq_scan_toolbar_fig:
 
 .. figure:: /image/DAQ_Scan/scan_toolbar.png
    :alt: scan toolbar
@@ -194,7 +194,7 @@ or hide panels and to move the actuators:
 * **Move at double clicked**: when checked, allows currently selected actuators to be moved by double clicking on a
   position in the live plots
 
-The top toolbar, shared with the Dashboard, allows to quit the application (red cross: it will shut down all modules,
+The top toolbar, shared with the Dashboard, lets you quit the application (red cross: it will shut down all modules,
 redundant with the *File/Quit* menu), to show the Dashboard and to load an experiment or a state. The *Actions* menu
 duplicates the actions of the scan toolbar.
 
@@ -228,7 +228,7 @@ workflow actions common to the extensions (*Start Workflow*, *Stop Workflow* and
 *Show General Settings*, *Show Live Plots*, *Init Positions* and *Move at doubleClicked*, see :ref:`daq_scan_toolbar`.
 Most of the extensions put their own actions in this menu.
 
-   .. _daq_scan_actions_menu:
+.. _daq_scan_actions_menu:
 
 .. figure:: /image/DAQ_Scan/scan_actions_menu.png
    :alt: Actions menu
@@ -272,7 +272,7 @@ The *General Settings* panel (see :numref:`general_settings_fig`) is hidden by d
 it into its own window. To have it shown when the DAQ_Scan starts, set ``show_general_settings = true`` in the ``[scan]``
 section of the *pymodaq* configuration file (see :ref:`configfile`).
 
-   .. _general_settings_fig:
+.. _general_settings_fig:
 
 .. figure:: /image/DAQ_Scan/scan_general_settings.png
    :alt: General settings
@@ -280,13 +280,13 @@ section of the *pymodaq* configuration file (see :ref:`configfile`).
 
    The *General Settings* panel of the DAQ_Scan.
 
-It is comprised of:
+It consists of:
 
 * **Time Flow**
 
-  * **Wait time step**: extra time the application wait before moving on to the next scan step. Enable
+  * **Wait time step**: extra time the application waits before moving on to the next scan step. Enable
     rough timing if needed
-  * **Wait time between**: extra time the application wait before starting a detector's grab after the actuators
+  * **Wait time between**: extra time the application waits before starting a detector's grab after the actuators
     reached their final value.
 
 * **Scan options** :
@@ -319,7 +319,7 @@ logger data, module parameters (settings, ROI...) even *png* screenshots of the 
 :numref:`figure_h5browser_data` displays the content of a typical **dataset** file containing various scans and how each data
 and metadata is used by the :ref:`H5Browser_module` to display the info to the user.
 
-   .. _figure_h5browser_data:
+.. _figure_h5browser_data:
 
 .. figure:: /image/Utils/h5browser_datas.PNG
    :alt: h5 browser
@@ -331,7 +331,7 @@ The *Save* settings, in the lower part of the *General Settings* panel (see :num
 interface of the :ref:`h5saver_module`, a general interface to parametrize data saving in the hdf5 file. As the *General
 Settings* are hidden by default, use the **Show General Settings** button of the toolbar to display them:
 
-   .. _save_settings_fig:
+.. _save_settings_fig:
 
 .. figure:: /image/DAQ_Scan/scan_general_settings_save.png
    :alt: Save settings

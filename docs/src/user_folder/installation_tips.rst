@@ -1,7 +1,7 @@
 .. _installation_tips:
 
-Tips/Issues for installation
-============================
+Installation tips and known issues
+==================================
 
 
 .. _linux_installation_section:
@@ -16,7 +16,7 @@ that the QT environment can be used. Running the following command should be suf
 
 It is also necessary to give some reading and writing permission access to some specific folders. In particular,
 PyMoDAQ creates two folders that are used to store configurations files, one assigned to the system in /etc/.pymodaq/
-and one assigned to the user ~/.pymodaq/. We need to give reading/writing permission acess to the system folder.
+and one assigned to the user ~/.pymodaq/. We need to give reading/writing permission access to the system folder.
 One should then run before/after installing pymodaq:
 
 * ``sudo mkdir /etc/.pymodaq/``
@@ -87,7 +87,7 @@ In fact, ``[Project.scripts]`` can execute any function (replace ``main`` by the
 is the function that launches the module.
 
 Most PyMoDAQ's modules are Python files with an entry point so each of them can be launched directly with your console.
-For PyModDAQ's main modules, you can also run them by entering the following commands:
+For PyMoDAQ's main modules, you can also run them by entering the following commands:
 
 *  ``python -m pymodaq.launcher.launcher``
 *  ``python -m pymodaq.dashboard``
@@ -103,7 +103,7 @@ installed pymodaq) and necessarily starts the main function. This can be useful 
 (see :ref:`Extension Plugins <extension_plugins>`) for example.
 
 
-  .. _shortcut_section:
+.. _shortcut_section:
 
 Creating shortcuts on **Windows**
 ---------------------------------

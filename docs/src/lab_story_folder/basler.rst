@@ -27,8 +27,8 @@ in the following should work for any Basler camera, as Basler provides a common 
 
    Basler camera.
 
-This camera uses the very nice PoE (power over ethernet) technology that allows to
-transfer data AND power with a single standard ethernet cable. We highly recommend to use ethernet connexion rather
+This camera uses the very nice PoE (power over ethernet) technology that lets you
+transfer data AND power with a single standard ethernet cable. We highly recommend to use ethernet connection rather
 than USB,
 because the stability of the communication is much higher, and you can use a cable as long as you want! It is not the
 industrial standard for nothing.
@@ -54,7 +54,7 @@ Here is a scheme of the network.
 
    Local network to connect the camera to the computer. RJ45 = standard ethernet cable. The additional network interface
    controller (NIC) is necessary only if your computer has only one embedded NIC (only one ethernet plug) that should be
-   kept for internet connexion.
+   kept for internet connection.
 
 First we need to purchase a PoE switch, we recommend for example the
 `DLink DGS-1008P <https://www.dlink.com/en/products/dgs-1008p-8-port-gigabit-poe-unmanaged-switch>`_
@@ -67,7 +67,7 @@ requires less configuration. The device is about 70€.
 
    DLink DGS-1008P. The 4 left ports are PoE, the 4 right ports are standard.
 
-If our computer has only one ethernet plug (one embedded NIC) and we want to keep it for our internet connexion, we
+If our computer has only one ethernet plug (one embedded NIC) and we want to keep it for our internet connection, we
 recommend to use an external NIC that can be plugged on a USB port of our computer. This device is about 30€.
 
 .. figure:: /image/lab_story/basler/external_nic.png

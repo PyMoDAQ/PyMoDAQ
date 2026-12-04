@@ -3,10 +3,6 @@
 CustomApp and CustomExt
 =======================
 
-.. toctree::
-   :maxdepth: 3
-   :caption: Contents:
-
 .. _custom_app_context:
 
 The big picture
@@ -175,7 +171,7 @@ have to override with your App/Extension specifics:
             ...  # all other methods required by your Application class
 
 In a few lines of codes, you'll get an application running. For the available *Parameter* available
-for your `settings_tree`, see :ref:`Settings <parameter_tree>`.
+for your ``settings_tree``, see :ref:`Settings <parameter_tree>`.
 
 .. _custom_app_structure:
 

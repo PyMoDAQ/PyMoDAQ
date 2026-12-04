@@ -1,7 +1,7 @@
 .. _contribute_to_pymodaq_code:
 
-How to modify existing PyMoDAQ’s code?
-======================================
+Modify PyMoDAQ's code
+=====================
 
 +------------------------------------+---------------------------------------------+
 | Author email                       | david.bresteau@cea.fr romain.geneaux@cea.fr |

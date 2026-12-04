@@ -202,7 +202,7 @@ The class attributes and methods to define are:
 
 * ``elt_name``: the unique name of the element, also used as the ``elt_name`` field in the ``.seq`` files
 * ``children_allowed``: ``True`` for a container element
-* ``_create_widget``: adds the widgets allowing to edit the element on the base widget (a ``WidgetWithToolbar``
+* ``_create_widget``: adds the widgets to edit the element on the base widget (a ``WidgetWithToolbar``
   already containing the id, the name and the *Execute* button)
 * ``_execute``: performs the action. It **must** eventually emit ``done_signal`` (or ``children_signal`` to execute
   the children of a container, see the ``RepeatElt`` class). Long actions should be asynchronous (signals, callbacks,
