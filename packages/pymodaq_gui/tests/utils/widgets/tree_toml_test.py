@@ -165,3 +165,33 @@ class TestTreeFromToml:
 
 
 
+
+
+class TestEmptySection:
+    def test_empty_section_shows_placeholder(self, qtbot):
+        from pymodaq_utils.config import GlobalConfig
+
+        class EmptyConfig(BaseConfig):
+            config_name = 'empty_config_tested'
+            config_template_path = Path(__file__).parent.parent.parent.joinpath('data/empty_config_template.toml')
+
+        config = GlobalConfig()
+        empty = EmptyConfig()
+        _delete_config_files(empty)
+        empty.load()
+        config.add_config('empty_tested', empty)
+        try:
+            tree = TreeFromToml(config)
+            section = tree.settings.child('empty_tested')
+            assert len(section.children()) == 1
+            assert section.children()[0].opts['readonly']
+            assert tree._cached_config_changes == {}
+        finally:
+            config._configs.pop('empty_tested')
+
+
+def test_empty_list_entry_does_not_break_tree():
+    params = TreeFromToml.dict_to_param({'section': {'files': [], 'names': ['a', 'b']}})
+    children = {p['name']: p for p in params[0]['children']}
+    assert children['files']['limits'] == []
+    assert children['names']['value'] == 'a'
