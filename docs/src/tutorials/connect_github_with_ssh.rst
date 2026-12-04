@@ -32,7 +32,7 @@ the case, please start with the following tutorials:
 What is SSH?
 ------------
 
-*SSH*, for Secure SHell, is a protocol that permits to connect to distant servers safely. Underlying it uses *public-key
+*SSH*, for Secure SHell, is a protocol to connect to distant servers safely. Underlying it uses *public-key
 cryptography* to implement a secure connection between our local machine (the client) and GitHub (the server). Each of
 the two parts will have a *public* and a *private key*. Those *keys* are basically big numbers stored in files.
 

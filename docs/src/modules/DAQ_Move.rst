@@ -89,7 +89,7 @@ Dashboard)
 
 
 .. note::
-  In this interface, many general options are available in the menus such as acces to the log, preferences...
+  In this interface, many general options are available in the menus such as access to the log, preferences...
   These are shared with all PyMoDAQ user interfaces and are described in the :ref:`Shared UI<shared_ui>` section
 
 Hardware initialization
@@ -98,7 +98,7 @@ Hardware initialization
 * |select|: list of available instrument plugins of actuator type, see :numref:`daq_move_gui_base_actuators`.
   The plugins are grouped in submenus (for instance *Mock* for the simulated instruments, those whose name contains *mock*, *simulat* or the word *Sim*, *Remote* for the LECO ones
   and one submenu per plugin package) and the button shows the name of the chosen actuator.
-* |init|: Initialize/Desinitialize the hardware using the current :ref:`settings<daq_move_settings>`
+* |init|: Initialize/de-initialize the hardware using the current :ref:`settings<daq_move_settings>`
 * |quit|: De-initialize the hardware and quit the module
 
 
@@ -152,7 +152,7 @@ Setting the Actuator's value
 Once the hardware is initialized, the actuator's *value* is displayed on the *Current value* display
 (right of the |settings| button) while the absolute *value* can be set using one of the top spinbox
 (respectively green or red) and apply it using respectively the |green_arrow| or |red_arrow| button. This double
-positioning allows to quickly define two values and switch between them.
+positioning lets you quickly define two values and switch between them.
 
 
 Advanced functionalities
@@ -170,7 +170,7 @@ The user interface will then look like :numref:`daq_move_gui_rel`.
    DAQ_Move user interface with finer controls
 
 
-The two new displayed spinbox relate to *Absolute* positioning and *Relative* one.
+The two new spinboxes are for *Absolute* and *Relative* positioning.
 
 * |home|: the actuator will try to reach a home position (known position or physical switch limit)
 * |abs|: the actuator will try to reach the set *absolute* position
@@ -182,7 +182,7 @@ The two new displayed spinbox relate to *Absolute* positioning and *Relative* on
 Other actions
 #############
 
-Other actions present in the toolbar allow to:
+Other actions present in the toolbar let you:
 
 * |stop|: stop the current motion (if possible)
 * |display|: show or hide a graph of the actuator value over time
@@ -192,7 +192,7 @@ Binary User Interface
 +++++++++++++++++++++
 
 For actuators that need only to set two different values (like beam shutters, relays, ...), the `Binary` ui
-can be used and is displayed on figure :numref:`daq_move_gui_binary`
+can be used and is displayed on :numref:`daq_move_gui_binary`
 
    .. _daq_move_gui_binary:
 
@@ -203,7 +203,7 @@ can be used and is displayed on figure :numref:`daq_move_gui_binary`
 
 In this UI the absolute green and red spinboxes have been removed as only two values can be set (one
 is represented as the green value and the other as the red value). The exact binary values can be set in the
-actuator settings (see purple rectangle in figure :numref:`daq_move_gui_settings`)
+actuator settings (see purple rectangle in :numref:`daq_move_gui_settings`)
 
 
 Relative User Interface
@@ -222,8 +222,8 @@ move buttons have been replaced with the move up and down button allowing increm
 in the positive or negative direction.
 
 The current value is still displayed but this is the result of an internal encoding mechanism remembering the
-number and value of previously done increments. This is purely software based and may be incorrect in term of absolute
-values after a few increments. The |reset| button allows to reset this encoding to zero!
+number and value of previously done increments. This is purely software based and may be incorrect in terms of absolute
+values after a few increments. The |reset| button lets you reset this encoding to zero!
 
 
 .. _daq_move_settings:
@@ -243,9 +243,9 @@ The user interface will then look like :numref:`daq_move_gui_settings`.
 
    Full DAQ_Move user interface with controls and settings
 
-In the settings tree, there is two sections. The first relates to the *Main settings* of the actuator while
+In the settings tree, there are two sections. The first relates to the *Main settings* of the actuator while
 the second relates to the hardware settings (the ones the hardware will need in order
-to initialize...). There is also specific settings explained below.
+to initialize...). There are also specific settings explained below.
 
 
 Main Settings
@@ -280,7 +280,7 @@ use, see :numref:`daq_move_gui_multiaxes` (orange rectangle).
 
 Then the selected axis can be driven normally and you can switch at any time to another one.
 
-It is more complex when you want to drive two or more of these multi-axes in the DashBoard, for instance
+It is more complex when you want to drive two or more of these multi-axes in the Dashboard, for instance
 to perform a scan. Indeed, each one should be
 considered in the Dashboard as one actuator. But if no particular care is taken, the Dashboard will try to initialize
 the controller multiple times, but only one communication channel exists, for instance a COM port. The solution
@@ -301,7 +301,7 @@ at the same time as configured in the :ref:`experiment_manager` interface.
 Bounds
 ++++++
 if this section is activated (by clicking the *Set Bounds* entry) then the actuator *values* will
-be software limited between *min* and *max*. This can be used to prevent the actuator to reach dangerous
+be software limited between *min* and *max*. This can be used to prevent the actuator from reaching dangerous
 values for the experiment or anything else.
 
 Scaling
@@ -321,8 +321,8 @@ Other settings
 ++++++++++++++
 
 * ``epsilon``: -**very important feature**- the actuator will try to reach the target position with a precision
-  *epsilon*. So one could use it if one want to be sure the actuator really reached a given position before moving on.
-  However if the set precision is too small, the actuator may never reached it and will issue a timeout
+  *epsilon*. So one could use it if you want to be sure the actuator really reached a given position before moving on.
+  However if the set precision is too small, the actuator may never reach it and will issue a timeout
 * ``Timeout``: maximum amount of time the module will wait for the actuator to reach the desired position.
 
 
@@ -333,13 +333,13 @@ Other settings
 Configuration file
 ------------------
 
-A dedicated entry is present in the toml main :ref:`configuration file<section_configuration>` for the `DAQ_Move`
-to tailor the module's behaviour. The various field are written below together with their meaning
+A dedicated entry is present in the toml main :ref:`configuration file<section_configuration>` for the ``DAQ_Move``
+to tailor the module's behaviour. The various fields are written below together with their meaning
 
 .. code-block:: toml
 
     [actuator]
-    ui = ['Simple', 'Relative', 'Binary'] #other eventual options will be added programmaticaly at startup
+    ui = ['Simple', 'Relative', 'Binary'] # other possible options will be added programmatically at startup
     epsilon_default = 1
     polling_interval_ms = 100  # ms Careful when using a remote (LECO) connection as you can saturate the connection with too much polling
     polling_timeout_s = 20  # s

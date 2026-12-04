@@ -1,6 +1,6 @@
 .. _Dashboard_module:
 
-DashBoard
+Dashboard
 =========
 
 .. _dashboard_cli_arguments_note:
@@ -45,7 +45,7 @@ different actions.
 Menu Bar Description
 --------------------
 
-Figure :numref:`dashboard_menu` displays the menu of the *Dashboard* window with access to all the tools useful
+:numref:`dashboard_menu` displays the menu of the *Dashboard* window with access to all the tools useful
 within PyMoDAQ and described below:
 
   .. _dashboard_menu:
@@ -58,7 +58,7 @@ within PyMoDAQ and described below:
 The **File** menu will allow you to:
 
 * create a new Experiment file
-* Restart or Quit the DashBoard
+* Restart or Quit the Dashboard
 
 The **View** menu is allowing the user to save/load layouts of docked windows within the *Dashboard* and display or not
 the various toolbars
@@ -76,10 +76,10 @@ The **Tools** menu will allow you to:
 * Open the Experiment Manager (see :ref:`experiment_manager`)
 * Open the State Manager
 * the Overshoot Manager
-* Load Extensions of the DashBoard
+* Load Extensions of the Dashboard
 * Look at the current log file in the default editor. The older logs can be found in the *.pymodaq* folder,
   see :ref:`section_configuration`.
-* Open and modify the Preferences related to all pymodaq modules and plugins (see Fig. :numref:`dashboard_edit_config`)
+* Open and modify the Preferences related to all pymodaq modules and plugins (see :numref:`dashboard_edit_config`)
 * Run the leco Coordinator (see :ref:`leco_communication`)
 
 
@@ -91,17 +91,17 @@ The **Tools** menu will allow you to:
    Preferences popup window.
 
 
-The **Tools/Experiment** menu enables to create or modify (using the :ref:`experiment_manager`) *experiments* that are XML
+The **Tools/Experiment** menu lets you create or modify (using the :ref:`experiment_manager`) *experiments* that are XML
 files defining a set of actuators and detectors used for a given experiment. Each experiment has therefore a corresponding
-experiment file. At startup, the program checks for existing experiment files and create a menu entry for each of them.
+experiment file. At startup, the program checks for existing experiment files and creates a menu entry for each of them.
 
-The **State** menu, new from version 5.2.x, enables to create or modify (using the :ref:`state_manager`)
-*States* that are binary files defining a set of status for the settings of all actuators and detectors
-declared in the DashBoard (from the loaded experiment). One can therefore easily switch between different states, hence
+The **State** menu, new from version 5.2.x, lets you create or modify (using the :ref:`state_manager`)
+*States* that are binary files defining the values of the settings of all actuators and detectors
+declared in the Dashboard (from the loaded experiment). One can therefore easily switch between different states, hence
 different settings for the control modules. Special *actions* are also available such as the initialization of control
 modules (could be interesting if some settings have to be set before initialization) or defining a value for an actuator.
 
-The **Overshoot** menu is used to configure actions like stoping the acquisition or setting the value of a given
+The **Overshoot** menu is used to configure actions like stopping the acquisition or setting the value of a given
 actuator when a detected value (from a running detector module) gets
 out of range with respect to some predefined bounds. For details, see :ref:`overshoot_manager`.
 
@@ -110,18 +110,18 @@ within the 1D or 2D viewers declared in the *DAQ_Viewers* control modules in the
 recall a particular complex configuration for data acquisition.
 
 The **Remote/Shortcuts Control** menu, see :ref:`Remote_module`, is used to define key sequences on a keyboard or buttons/joysticks on a gamepad to
-trigger specific actions from the *Control modules*, for instance jogging of the actuator values using a joystick or grabing
+trigger specific actions from the *Control modules*, for instance jogging of the actuator values using a joystick or grabbing
 data from a detector using a button.
 
-The **Extensions** menu let the user load a specific installed extensions. Default ones are the *DAQ_Scan* or
-*DAQ_Logger* ones. More specific ones can be installed, for instance the package `Pymodaq Femto`__
+The **Extensions** menu lets the user load an installed extension. Default ones are the *DAQ_Scan* or
+*DAQ_Logger* ones. More specific ones can be installed, for instance the package `PyMoDAQ Femto`__
 
 __ https://pymodaq-femto.readthedocs.io/en/latest/
 
 
 .. _dashboard_external_toolbar:
 
-The DashBoard toolbar in extensions
+The Dashboard toolbar in extensions
 -----------------------------------
 
 Most extensions (DAQ_Scan, DAQ_Logger, PID, DataMixer, Sequencer, Ramping, optimizers...) display a *Dashboard
@@ -143,7 +143,7 @@ extension window:
    The Dashboard toolbar as displayed in an extension.
 
 When developing an extension deriving from ``CustomExt``, this toolbar is added by calling its
-``create_dashboard_toolbar`` method, whose arguments allow to display or not each of the three groups above. See :ref:`customext_experiment_state` for how an extension uses the Experiment and State managers.
+``create_dashboard_toolbar`` method, whose arguments let you show or hide each of the three groups above. See :ref:`customext_experiment_state` for how an extension uses the Experiment and State managers.
 
 
 

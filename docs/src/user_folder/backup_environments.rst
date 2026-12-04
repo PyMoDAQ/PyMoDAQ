@@ -3,7 +3,7 @@
 Environment backups
 ===================
 
-PyMoDAQ keeps track of your virtual environment packages and save pip-compatible backups that can be used to transfer or to revert
+PyMoDAQ keeps track of your virtual environment packages and saves pip-compatible backups that can be used to transfer or to revert
 to a working environment
 
 A new environment is kept only if different from the last backup. The oldest ones are deleted, according to the 
@@ -46,7 +46,7 @@ For example:
 The filename also gives information about when a backup was created by being named using the following pattern ``<year><month><day><hour><minute><second>_environment.txt``. 
 It is therefore not recommended to rename backup files, as it may mess up ranking them by creation date.
 
-A backup created on January 31rd 2025 at 11:24:05 would be ``20250131112405_environment.txt``
+A backup created on January 31st 2025 at 11:24:05 would be ``20250131112405_environment.txt``
 
 
 Restore or transfer a working environment
