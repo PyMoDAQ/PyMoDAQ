@@ -1,7 +1,8 @@
 name: Code of the docs
 
 # The Python code blocks of the documentation parse, and their PyMoDAQ imports exist and are not deprecated
-# (docs/tests/code_blocks_test.py). Runs when the docs or the code they import change.
+# (docs/tests/code_blocks_test.py), and the pages written as doctests run and give the outputs they show.
+# Runs when the docs or the code they import change.
 
 on:
   workflow_dispatch:
@@ -59,3 +60,12 @@ jobs:
 
       - name: Check the code blocks of the docs
         run: python -m pytest docs/tests -p no:cacheprovider -q
+
+      # run from a temporary folder: the pages create files (an h5 file...) in the current directory
+      - name: Run the doctests of the docs
+        working-directory: ${{ runner.temp }}
+        run: >-
+          python -m pytest -p no:cacheprovider -q --doctest-glob="*.rst"
+          -o doctest_optionflags="ELLIPSIS NORMALIZE_WHITESPACE"
+          ${{ github.workspace }}/docs/src/data_management/data_objects.rst
+          ${{ github.workspace }}/docs/src/data_management/saving_loading_data.rst
