@@ -78,7 +78,7 @@ Run an experiment
       :link-type: doc
       :class-card: sd-p-2
 
-      Create, copy, reload and run presets, scans, sequences and other saved entries.
+      Create, copy, reload and run experiments, states, scans, sequences and other saved entries.
 
 Work with your data
 -------------------

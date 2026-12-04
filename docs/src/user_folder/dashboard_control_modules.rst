@@ -12,7 +12,7 @@ DAQ_Move for an actuator, DAQ_Viewer for a detector.
       :link-type: doc
       :class-card: sd-p-2
 
-      Gather actuators and detectors in one window, save them as a preset, and start the extensions.
+      Gather actuators and detectors in one window, save them as an experiment, and start the extensions.
 
    .. grid-item-card:: :octicon:`arrow-switch;1.5em;sd-text-primary` DAQ Move
       :link: /modules/DAQ_Move
