@@ -1,3 +1,4 @@
+import io
 import sys
 import textwrap
 
@@ -112,7 +113,14 @@ def test_classifier_added_when_missing(tmp_path):
     assert 'Operating System :: POSIX :: Linux' in toml.load(tmp_path / 'pyproject.toml')['project']['classifiers']
 
 
-def test_cli_fix_classifiers(tmp_path, capsys):
+def test_cli_fix_classifiers(tmp_path, capsys, monkeypatch):
+    # The plugin imports pymodaq, whose first import takes an environment backup through a real `pip freeze`
+    # (~7-11 s). That subprocess is unrelated to the classifiers fix and is tested in environment_test.py
+    # (test_freeze): only it is replaced here, the backup manager and the freeze parsing still run.
+    # (no effect when an earlier test already imported pymodaq)
+    from pymodaq_utils.environment import PythonEnvironment
+    monkeypatch.setattr(PythonEnvironment, 'from_freeze',
+                        staticmethod(lambda: PythonEnvironment._from_stream(io.BytesIO(b'somepackage==1.0\n'))))
     make_package(tmp_path, "('win32',)")
     checks.main([str(tmp_path), '--fix-classifiers', '--color', 'never'])
     out = capsys.readouterr().out
