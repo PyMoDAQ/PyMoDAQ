@@ -214,6 +214,17 @@ class TestStateManagerConcept:
         assert layout.itemAt(1).layout().itemAt(1).widget() is state_manager.concept_widget
         assert layout.itemAt(2).widget() is state_manager.message_label
 
+    def test_long_free_text_is_shortened_in_the_list_but_complete_in_the_tooltip(self, ini_state_manager):
+        state_manager, qtbot = ini_state_manager
+        long_text = 'the beam is open and the cuvette holds the pure solvent, ready for the reference spectrum'
+        state_manager.set_concept(StateConcept.text(long_text))
+        combo = self.combo(state_manager)
+        item = combo.currentText()
+        assert len(item) <= 50 and item.endswith('\u2026')
+        assert combo.itemData(combo.currentIndex(), QtCore.Qt.ItemDataRole.ToolTipRole) == long_text
+        assert combo.itemData(combo.currentIndex()) == StateConcept.text(long_text)  # nothing is lost
+        assert long_text in state_manager.message_label.text()  # the message line says everything
+
     def test_cancelled_free_text(self, ini_state_manager, monkeypatch):
         state_manager, qtbot = ini_state_manager
         state_manager.enable_actions(True)  # as the dashboard does

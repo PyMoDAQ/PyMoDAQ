@@ -53,6 +53,8 @@ if TYPE_CHECKING:
     from pymodaq.dashboard import DashBoard
 
 logger = set_logger(get_module_name(__file__))
+
+MAX_CONCEPT_ITEM_LENGTH = 50  # characters of a concept shown in the combo box, the tooltip shows all of it
 handler_factory = SubEntryHandlerFactory()
 ser_factory = SerializableFactory()
 config = Config()
@@ -546,14 +548,21 @@ class StateManager(DashboardMixin, SettingsManager):
             combo.clear()
             combo.addItem('', None)  # no concept
             for concept in self.available_concepts():
-                combo.addItem(concept.display, concept)
-                if concept.kind == ConceptKind.CONCEPT:
-                    combo.setItemData(combo.count() - 1, concept.value, QtCore.Qt.ItemDataRole.ToolTipRole)
+                # a long text would make the list unreadable: the item is shortened, the tooltip tells everything
+                combo.addItem(self._shorten(concept.display), concept)
+                tip = concept.display if concept.kind == ConceptKind.TEXT else f'{concept.display}\n{concept.value}'
+                combo.setItemData(combo.count() - 1, tip, QtCore.Qt.ItemDataRole.ToolTipRole)
             index = 0
             for ind in range(combo.count()):
                 if combo.itemData(ind) == self._concept:
                     index = ind
             combo.setCurrentIndex(index)
+
+    @staticmethod
+    def _shorten(text: str, max_length: int = MAX_CONCEPT_ITEM_LENGTH) -> str:
+        """ Shorten a text with an ellipsis so that it fits in an item of the concept combo box"""
+        text = ' '.join(text.split())  # a text can hold line breaks
+        return text if len(text) <= max_length else text[:max_length - 1].rstrip() + '\u2026'
 
     def _on_concept_picked(self, index: int):
         concept = self.concept_widget.combo.itemData(index)
