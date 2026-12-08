@@ -27,7 +27,8 @@ from pymodaq.utils.managers.state.subentries import (
     StateSettingsEntryHandler,
     SubEntry)
 from pymodaq.utils.managers.state.state_runner import (
-    StateRunner, subentries_from_state_data, parse_state_data, serialize_state_header, read_state_content)
+    StateRunner, StateContent, subentries_from_state_data, parse_state_data, serialize_state_header,
+    read_state_content)
 from pymodaq.utils.managers.state.concepts import StateConcept, ConceptKind, concept_providers
 from pymodaq.utils.managers.state.utils import (
     get_module_from_param
@@ -403,12 +404,6 @@ class StateManager(DashboardMixin, SettingsManager):
                         icon_color=self.get_theme().red,
                         icon_checked_color=self.get_theme().green,
                         before=self.get_action(ManagerActions.EXECUTE),)
-        concept_widget = Combo_pb()
-        concept_widget.combo.setMinimumWidth(180)
-        concept_widget.combo.setPlaceholderText('Concept')
-        concept_widget.add_pb.setToolTip('Describe what the state is about with a free text')
-        self.add_widget('concept', concept_widget, tip='What the state is about: a concept, or a free text',
-                        toolbar='actions')
         self.create_dashboard_toolbar(add_dashboard=__name__ == '__main__',
                                       add_experiment=True, add_state=False, add_break=False)
         self.experiment_manager.enable_actions(True)
@@ -418,9 +413,8 @@ class StateManager(DashboardMixin, SettingsManager):
         super().connect_things()
 
         self.get_action('parallel_execution').toggled.connect(self._update_blocking_action)
-        concept_widget = self.get_action('concept').widget
-        concept_widget.combo.currentIndexChanged.connect(self._on_concept_picked)
-        concept_widget.add_pb.clicked.connect(self._add_free_text_concept)
+        self.concept_widget.combo.currentIndexChanged.connect(self._on_concept_picked)
+        self.concept_widget.add_pb.clicked.connect(self._add_free_text_concept)
         self._update_blocking_action(self.is_action_checked('parallel_execution'))
 
         if self.dashboard is None:
@@ -484,7 +478,7 @@ class StateManager(DashboardMixin, SettingsManager):
 
     def _update_entry(self, entry: Union[str, Path] = None, **kwargs):
         # read binary file content and return a list of Serializables
-        content = parse_state_data(read_binary_and_deserialize(Path(entry)))
+        content: StateContent = parse_state_data(read_binary_and_deserialize(Path(entry)))
 
         self.set_action_checked('parallel_execution', content.parallel)
         if content.parallel:  # the waiting option is only stored for (and relevant to) a parallel execution
@@ -524,6 +518,7 @@ class StateManager(DashboardMixin, SettingsManager):
             return
         self._concept = concept
         self.refresh_concepts()
+        self._announce_concept(concept)
         self.concept_changed.emit(concept)
 
     def available_concepts(self) -> list[StateConcept]:
@@ -546,10 +541,7 @@ class StateManager(DashboardMixin, SettingsManager):
 
     def refresh_concepts(self):
         """ Rebuild the list of the concepts of the widget (it is not saved anywhere) and show the current one"""
-        try:
-            combo = self.get_action('concept').widget.combo
-        except KeyError:  # no widget yet
-            return
+        combo = self.concept_widget.combo
         with QtCore.QSignalBlocker(combo):
             combo.clear()
             combo.addItem('', None)  # no concept
@@ -564,10 +556,19 @@ class StateManager(DashboardMixin, SettingsManager):
             combo.setCurrentIndex(index)
 
     def _on_concept_picked(self, index: int):
-        concept = self.get_action('concept').widget.combo.itemData(index)
+        concept = self.concept_widget.combo.itemData(index)
         if concept != self._concept:
             self._concept = concept
+            self._announce_concept(concept)
             self.concept_changed.emit(concept)
+
+    def _announce_concept(self, concept: StateConcept | None):
+        """ Tell in the message line what the concept of the state now is"""
+        if concept is None:
+            self.show_message('This state has no concept')
+        else:
+            what = 'concept' if concept.kind == ConceptKind.CONCEPT else 'free text'
+            self.show_message(f'Concept of this state ({what}): {concept.display}. Save the state to keep it.')
 
     def _add_free_text_concept(self):
         text, ok = QtWidgets.QInputDialog.getText(self.mainwindow, 'Concept of the state',
@@ -593,11 +594,21 @@ class StateManager(DashboardMixin, SettingsManager):
 
     def setup_menus_and_toolbars(self, menubar: QtWidgets.QMenuBar = None):
         super().setup_menus_and_toolbars(menubar)
-        # between the toolbar and the table of the sub-entries
+        # from top to bottom: the toolbar, the concept of the state, the message line, the table of the sub-entries
+        self.concept_widget = Combo_pb()
+        self.concept_widget.combo.setMinimumWidth(220)
+        self.concept_widget.combo.setPlaceholderText('No concept')
+        self.concept_widget.setToolTip('What the state is about: a concept, or a free text')
+        self.concept_widget.add_pb.setToolTip('Describe what the state is about with a free text')
+        concept_row = QtWidgets.QHBoxLayout()
+        concept_row.addWidget(QtWidgets.QLabel('Concept:'))
+        concept_row.addWidget(self.concept_widget, 1)
+        self.vlayout_right.insertLayout(1, concept_row)
+
         self.message_label = QtWidgets.QLabel()
         self.message_label.setWordWrap(True)
         self.message_label.setVisible(False)
-        self.vlayout_right.insertWidget(1, self.message_label)
+        self.vlayout_right.insertWidget(2, self.message_label)
 
 
 if __name__ == "__main__":

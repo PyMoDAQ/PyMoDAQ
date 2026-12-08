@@ -63,6 +63,11 @@ Here are some definitions of the specific terms used in the PyMoDAQ documentatio
     or the system-wide libraries. Thus, we can create multiple virtual environments with different Python versions,
     plus different libraries or the same libraries in different versions.
 
+  IRI
+    Internationalized Resource Identifier: a global, unique name for a concept, generally written as a web address (for
+    instance ``http://example.org/spectro#ReferenceMeasurement``). Ontologies use IRIs to name their concepts, and a
+    State can point to one (see :ref:`state_concept`).
+
   mamba
     *mamba* is a command line tool part of the
     `Miniforge <https://github.com/conda-forge/miniforge/>`_ distribution, that is recommended as part of

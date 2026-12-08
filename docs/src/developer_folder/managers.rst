@@ -1351,16 +1351,20 @@ Rules:
 
 
 
+
+.. _state_concept:
+
 The concept of a State
 ~~~~~~~~~~~~~~~~~~~~~~
 
 The :class:`~pymodaq.utils.managers.state.state_manager.StateManager` lets a State state what it is about, through a
-:class:`~pymodaq.utils.managers.state.concepts.StateConcept`: a *concept* (a ``value``, generally an IRI, and a
+:class:`~pymodaq.utils.managers.state.concepts.StateConcept`: a *concept* (a ``value``, generally an :term:`IRI`, and a
 ``label`` to display) or a free *text*. It is stored in the header of the ``.state`` file, after the *parallel* and
 *blocking* flags and before the sub-entries, and only when set: files without a concept are unchanged. It is read with
 :func:`~pymodaq.utils.managers.state.state_runner.read_state_content`.
 
-Plugins propose concepts by registering a provider, a callable returning a list of ``StateConcept``:
+Plugins, in particular DashBoard extensions, propose concepts by registering a provider, a callable returning a list
+of ``StateConcept``:
 
 .. code-block:: python
 

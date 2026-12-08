@@ -144,7 +144,7 @@ class TestStateFileHeader:
 class TestStateManagerConcept:
 
     def combo(self, state_manager):
-        return state_manager.get_action('concept').widget.combo
+        return state_manager.concept_widget.combo
 
     def test_no_concept_by_default(self, ini_state_manager):
         state_manager, qtbot = ini_state_manager
@@ -193,15 +193,32 @@ class TestStateManagerConcept:
         state_manager.enable_actions(True)  # as the dashboard does
         monkeypatch.setattr(QtWidgets.QInputDialog, 'getText', staticmethod(lambda *args, **kwargs: (' beam open ', True)))
         with qtbot.waitSignal(state_manager.concept_changed):
-            state_manager.get_action('concept').widget.add_pb.click()
+            state_manager.concept_widget.add_pb.click()
         assert state_manager.concept == StateConcept.text('beam open')
         assert self.combo(state_manager).currentText() == 'beam open'
+
+    def test_message_tells_the_concept_when_it_changes(self, ini_state_manager, monkeypatch):
+        state_manager, qtbot = ini_state_manager
+        monkeypatch.setattr(concept_providers, '_providers', {'test': lambda: [REFERENCE]})
+        state_manager.refresh_concepts()
+        self.combo(state_manager).setCurrentIndex(1)
+        assert state_manager.message_label.isVisible()
+        assert 'Reference measurement' in state_manager.message_label.text()
+        self.combo(state_manager).setCurrentIndex(0)
+        assert 'no concept' in state_manager.message_label.text()
+
+    def test_layout_toolbar_then_concept_then_message_then_table(self, ini_state_manager):
+        state_manager, qtbot = ini_state_manager
+        layout = state_manager.vlayout_right
+        assert layout.itemAt(0).widget() is state_manager.toolbar
+        assert layout.itemAt(1).layout().itemAt(1).widget() is state_manager.concept_widget
+        assert layout.itemAt(2).widget() is state_manager.message_label
 
     def test_cancelled_free_text(self, ini_state_manager, monkeypatch):
         state_manager, qtbot = ini_state_manager
         state_manager.enable_actions(True)  # as the dashboard does
         monkeypatch.setattr(QtWidgets.QInputDialog, 'getText', staticmethod(lambda *args, **kwargs: ('text', False)))
-        state_manager.get_action('concept').widget.add_pb.click()
+        state_manager.concept_widget.add_pb.click()
         assert state_manager.concept is None
 
     def test_free_texts_of_the_states_of_the_experiment_are_proposed(self, ini_state_manager, monkeypatch, tmp_path):
