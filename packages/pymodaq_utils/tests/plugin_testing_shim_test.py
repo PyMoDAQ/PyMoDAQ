@@ -1,5 +1,3 @@
-import warnings
-
 import pytest
 
 from pymodaq_utils import plugin_testing
@@ -13,6 +11,5 @@ def test_unknown_attribute_raises():
 def test_plugin_package_checks_forwarded():
     pytest.importorskip('pymodaq.utils.plugin_testing')
     from pymodaq.utils.plugin_testing import PluginPackageChecks
-    with warnings.catch_warnings(record=True):
-        warnings.simplefilter('always')
+    with pytest.warns(DeprecationWarning, match='pymodaq.utils.plugin_testing'):
         assert plugin_testing.PluginPackageChecks is PluginPackageChecks
