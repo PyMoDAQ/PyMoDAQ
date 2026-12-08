@@ -30,6 +30,7 @@ from pymodaq.utils.managers.state.state_runner import (
     StateRunner, StateContent, subentries_from_state_data, parse_state_data, serialize_state_header,
     read_state_content)
 from pymodaq.utils.managers.state.concepts import StateConcept, ConceptKind, concept_providers
+from pymodaq.utils.managers.state.concept_dialog import FreeTextConceptDialog
 from pymodaq.utils.managers.state.utils import (
     get_module_from_param
     )
@@ -550,8 +551,7 @@ class StateManager(DashboardMixin, SettingsManager):
             for concept in self.available_concepts():
                 # a long text would make the list unreadable: the item is shortened, the tooltip tells everything
                 combo.addItem(self._shorten(concept.display), concept)
-                tip = concept.display if concept.kind == ConceptKind.TEXT else f'{concept.display}\n{concept.value}'
-                combo.setItemData(combo.count() - 1, tip, QtCore.Qt.ItemDataRole.ToolTipRole)
+                combo.setItemData(combo.count() - 1, concept.tooltip, QtCore.Qt.ItemDataRole.ToolTipRole)
             index = 0
             for ind in range(combo.count()):
                 if combo.itemData(ind) == self._concept:
@@ -577,14 +577,13 @@ class StateManager(DashboardMixin, SettingsManager):
             self.show_message('This state has no concept')
         else:
             what = 'concept' if concept.kind == ConceptKind.CONCEPT else 'free text'
-            self.show_message(f'Concept of this state ({what}): {concept.display}. Save the state to keep it.')
+            detail = f' ({concept.label})' if concept.kind == ConceptKind.TEXT and concept.label else ''
+            self.show_message(f'Concept of this state ({what}): {concept.display}{detail}. Save the state to keep it.')
 
     def _add_free_text_concept(self):
-        text, ok = QtWidgets.QInputDialog.getText(self.mainwindow, 'Concept of the state',
-                                                  'Describe what the state is about:')
-        text = text.strip()
-        if ok and text:
-            self.set_concept(StateConcept.text(text))
+        concept = FreeTextConceptDialog.ask(self.mainwindow)
+        if concept is not None:
+            self.set_concept(concept)
 
     def show_message(self, message: str, warning: bool = False):
         """ Show a message in the line under the toolbar. A warning is also logged and displayed in a popup
