@@ -15,6 +15,7 @@ from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils.config import GlobalConfig as Config, get_set_local_dir
 
 from pymodaq_gui.parameter import Parameter, ioxml
+from pymodaq_gui.parameter.pymodaq_ptypes.list import Combo_pb
 from pymodaq_gui.parameter.utils import ParameterWithPath
 
 
@@ -25,7 +26,10 @@ from pymodaq.utils.managers.state.subentries import (
     StateSubEntryHandlerTypes,
     StateSettingsEntryHandler,
     SubEntry)
-from pymodaq.utils.managers.state.state_runner import StateRunner, subentries_from_state_data
+from pymodaq.utils.managers.state.state_runner import (
+    StateRunner, StateContent, subentries_from_state_data, parse_state_data, serialize_state_header,
+    read_state_content)
+from pymodaq.utils.managers.state.concepts import StateConcept, ConceptKind, concept_providers
 from pymodaq.utils.managers.state.utils import (
     get_module_from_param
     )
@@ -69,12 +73,14 @@ class StateManager(DashboardMixin, SettingsManager):
     icon_name = 'discover_tune'
     settings_handler = StateSubEntryHandlerTypes.SETTINGS
     actuator_moved = QtCore.Signal(DataActuator)
+    concept_changed = QtCore.Signal(object)  # the StateConcept of the state, or None, once the user changed it
     own_modules_manager = False  # only looks modules up: the ones of the dashboard
     blocking_execution = True  # initial state of the 'blocking_execution' action
     _blocking_subentries = True  # whether the sub-entries wait for their modules, see execute_entry
     _requested_blocking: bool | None = None
     _shown_settings_signature: bytes | str | None = None  # settings of the modules the tree was built from
     _blocking_in_parallel = True  # value of the 'blocking_execution' action to restore in parallel mode
+    _concept: StateConcept | None = None  # what the state is about, saved in its header
 
     def __init__(self,
                  dashboard: 'DashBoard' = None):
@@ -121,6 +127,7 @@ class StateManager(DashboardMixin, SettingsManager):
         else:
             self.update_settings(self._experiment_manager_local.entry)
 
+        self.refresh_concepts()  # the vocabularies and the states of the experiment may have changed
         super().show()
 
     def get_entry_folder(self, **kwargs_to_entry_folder) -> Path:
@@ -406,6 +413,8 @@ class StateManager(DashboardMixin, SettingsManager):
         super().connect_things()
 
         self.get_action('parallel_execution').toggled.connect(self._update_blocking_action)
+        self.concept_widget.combo.currentIndexChanged.connect(self._on_concept_picked)
+        self.concept_widget.add_pb.clicked.connect(self._add_free_text_concept)
         self._update_blocking_action(self.is_action_checked('parallel_execution'))
 
         if self.dashboard is None:
@@ -469,23 +478,18 @@ class StateManager(DashboardMixin, SettingsManager):
 
     def _update_entry(self, entry: Union[str, Path] = None, **kwargs):
         # read binary file content and return a list of Serializables
-        data: list[SerializableBase] = read_binary_and_deserialize(Path(entry))
+        content: StateContent = parse_state_data(read_binary_and_deserialize(Path(entry)))
 
-        try:
-            checked = data.pop(0)
-        except IndexError:
-            checked = False
-        self.set_action_checked('parallel_execution', checked)
-        if checked:  # the waiting option is only stored for (and relevant to) a parallel execution
-            blocking = data.pop(0) if data and isinstance(data[0], bool) else True  # files written before had none
-            self._blocking_in_parallel = blocking
-            self.set_action_checked('blocking_execution', blocking)
-        elif data and isinstance(data[0], bool):
-            data.pop(0)
+        self.set_action_checked('parallel_execution', content.parallel)
+        if content.parallel:  # the waiting option is only stored for (and relevant to) a parallel execution
+            self._blocking_in_parallel = content.blocking
+            self.set_action_checked('blocking_execution', content.blocking)
+
+        self._concept = content.concept
+        self.refresh_concepts()
 
         #populate the Settings Table
-        self.config_model.load(data)
-
+        self.config_model.load(content.subentries)
 
     def save_entries(self, entry_path: Path = None):
         # first save the sequential or parallel execution
@@ -498,12 +502,113 @@ class StateManager(DashboardMixin, SettingsManager):
                     else self._blocking_in_parallel)
 
         with open(entry_path, mode='wb') as file:
-            file.write(ser_factory.get_apply_serializer(parallel_execution))
-            file.write(ser_factory.get_apply_serializer(blocking))
+            file.write(serialize_state_header(parallel_execution, blocking, self.concept))
 
         # then save the various settings about the states
         self.config_model.save(entry_path, mode='ab')
 
+    @property
+    def concept(self) -> StateConcept | None:
+        """ What the state is about: a concept of a vocabulary or a free text, None if not specified"""
+        return self._concept
+
+    def set_concept(self, concept: StateConcept | None):
+        """ Set the concept of the state (to be saved with it), as the user does with the concept widget"""
+        if concept == self._concept:
+            return
+        self._concept = concept
+        self.refresh_concepts()
+        self._announce_concept(concept)
+        self.concept_changed.emit(concept)
+
+    def available_concepts(self) -> list[StateConcept]:
+        """ The concepts that can be picked: the ones of the registered providers (see
+        :data:`~pymodaq.utils.managers.state.concepts.concept_providers`) and the free texts already used by the
+        states of the experiment, as well as the concept of the current state"""
+        concepts: dict[tuple[str, str], StateConcept] = {}
+        for concept in concept_providers.concepts():
+            concepts.setdefault((str(concept.kind), concept.value), concept)
+        for path in sorted(self.get_entry_folder().glob(f'*{self.entry_extension}')):
+            try:
+                concept = read_state_content(path).concept
+            except Exception:  # a file that cannot be read has nothing to propose
+                continue
+            if concept is not None and concept.kind == ConceptKind.TEXT:
+                concepts.setdefault((str(concept.kind), concept.value), concept)
+        if self._concept is not None:
+            concepts.setdefault((str(self._concept.kind), self._concept.value), self._concept)
+        return list(concepts.values())
+
+    def refresh_concepts(self):
+        """ Rebuild the list of the concepts of the widget (it is not saved anywhere) and show the current one"""
+        combo = self.concept_widget.combo
+        with QtCore.QSignalBlocker(combo):
+            combo.clear()
+            combo.addItem('', None)  # no concept
+            for concept in self.available_concepts():
+                combo.addItem(concept.display, concept)
+                if concept.kind == ConceptKind.CONCEPT:
+                    combo.setItemData(combo.count() - 1, concept.value, QtCore.Qt.ItemDataRole.ToolTipRole)
+            index = 0
+            for ind in range(combo.count()):
+                if combo.itemData(ind) == self._concept:
+                    index = ind
+            combo.setCurrentIndex(index)
+
+    def _on_concept_picked(self, index: int):
+        concept = self.concept_widget.combo.itemData(index)
+        if concept != self._concept:
+            self._concept = concept
+            self._announce_concept(concept)
+            self.concept_changed.emit(concept)
+
+    def _announce_concept(self, concept: StateConcept | None):
+        """ Tell in the message line what the concept of the state now is"""
+        if concept is None:
+            self.show_message('This state has no concept')
+        else:
+            what = 'concept' if concept.kind == ConceptKind.CONCEPT else 'free text'
+            self.show_message(f'Concept of this state ({what}): {concept.display}. Save the state to keep it.')
+
+    def _add_free_text_concept(self):
+        text, ok = QtWidgets.QInputDialog.getText(self.mainwindow, 'Concept of the state',
+                                                  'Describe what the state is about:')
+        text = text.strip()
+        if ok and text:
+            self.set_concept(StateConcept.text(text))
+
+    def show_message(self, message: str, warning: bool = False):
+        """ Show a message in the line under the toolbar. A warning is also logged and displayed in a popup
+
+        An empty message hides the line.
+        """
+        self.message_label.setText(message)
+        self.message_label.setVisible(bool(message))
+        self.message_label.setStyleSheet(f'color: {self.get_theme().red.name()};' if warning else '')
+        if message:
+            if warning:
+                logger.warning(message)
+                QtWidgets.QMessageBox.warning(self.mainwindow, 'State', message)
+            else:
+                logger.info(message)
+
+    def setup_menus_and_toolbars(self, menubar: QtWidgets.QMenuBar = None):
+        super().setup_menus_and_toolbars(menubar)
+        # from top to bottom: the toolbar, the concept of the state, the message line, the table of the sub-entries
+        self.concept_widget = Combo_pb()
+        self.concept_widget.combo.setMinimumWidth(220)
+        self.concept_widget.combo.setPlaceholderText('No concept')
+        self.concept_widget.setToolTip('What the state is about: a concept, or a free text')
+        self.concept_widget.add_pb.setToolTip('Describe what the state is about with a free text')
+        concept_row = QtWidgets.QHBoxLayout()
+        concept_row.addWidget(QtWidgets.QLabel('Concept:'))
+        concept_row.addWidget(self.concept_widget, 1)
+        self.vlayout_right.insertLayout(1, concept_row)
+
+        self.message_label = QtWidgets.QLabel()
+        self.message_label.setWordWrap(True)
+        self.message_label.setVisible(False)
+        self.vlayout_right.insertWidget(2, self.message_label)
 
 
 if __name__ == "__main__":
