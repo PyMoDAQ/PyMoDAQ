@@ -75,7 +75,7 @@ def test_argmax_argmin_return_signal_axis_values(processors, signals, name, func
 
 def test_argmean_argstd_on_1d_signal_without_navigation(processors):
     # with a navigation axis argmean/argstd raise AxisError (np.average on 1D values, 2D weights)
-    x = np.linspace(-10, 10, 201)
+    x = np.linspace(-30, 30, 601)
     dat = np.exp(-(x - 3.) ** 2 / (2 * 2.0 ** 2))
     data = DataRaw('d1', data=[dat], axes=[Axis('x', data=x, index=0)])
     mean = processors.get('argmean').operate(data)
