@@ -1,3 +1,4 @@
+import functools
 from typing import Any, TYPE_CHECKING
 
 from serializall import SerializableFactory
@@ -114,11 +115,12 @@ class ScannerElt(SeqEltBase):
             self.scanner.set_scan()
 
         if self._ind_execute < self.scanner.n_steps:
-            next_values = self.scanner.positions_at(self._ind_execute)
+            step = self._ind_execute
+            next_values = self.scanner.positions_at(step)
             self.dashboard.modules_manager.move_actuators_with_callback(
                 dte_act = next_values,
                 mode= MoveType.ABS,
-                callback = self._on_move_done,
+                callback = functools.partial(self._on_move_done, step=step),
                 do_connect_modules=True,
                 detach_after_callback=True)
 
@@ -132,7 +134,7 @@ class ScannerElt(SeqEltBase):
             self._ind_execute = 0
             self.done_signal.emit()
 
-    def _on_move_done(self, dte: DataToExport):
+    def _on_move_done(self, dte: DataToExport, step: int):
         """ Called once the current step is done
 
         Parameters
@@ -140,8 +142,11 @@ class ScannerElt(SeqEltBase):
         dte: DataToExport
             Contains the actuators dwa at the moment when the move has been set as done
             (may be slightly different from the actual target dwa due to epsilon)
+        step: int
+            Index of the scan step that has just been reached. It cannot be read from self._ind_execute that has
+            already been incremented to prepare the next step (and is n_steps after the last one)
         """
-        self.save_data(self.scanner.positions_at(self._ind_execute), done=False)
+        self.save_data(self.scanner.positions_at(step), done=False)
 
         self.children_signal.emit()  # triggers the execution of this elt's first child
 
