@@ -60,8 +60,9 @@ class TestScannerElt:
         edited_sub_type = editor.scan_sub_type
 
         container.show()
-        container.hide()  # emits popup_hiding
+        container.deleteLater()  # the delegate deletes the popup when it closes
+        container.hide()  # emits popup_hiding: must not make Qt delete the popup while in its hideEvent
 
         assert elt._editor_scanner is None
-        assert elt.scanner.scan_type == new_type
+        qtbot.waitUntil(lambda: elt.scanner.scan_type == new_type)  # the copy back is deferred
         assert elt.scanner.scan_sub_type == edited_sub_type
