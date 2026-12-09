@@ -53,3 +53,20 @@ class TestScanner:
     def test_instantiation(self, scanner):
         scanner = scanner
 
+
+
+def test_changing_scanner_does_not_process_events(scanner):
+    """Rebuilding the scanner widgets must not spin the event loop or flush the deferred deletions: it is done
+    from signal handlers and from popups (sequencer editor) that can be deleted by such a flush"""
+    from unittest import mock
+    from qtpy import QtCore, QtWidgets
+
+    with mock.patch.object(QtWidgets.QApplication, 'processEvents') as process_events, \
+            mock.patch.object(QtCore.QCoreApplication, 'sendPostedEvents') as send_posted:
+        scanner.actuators = actuators[:2]
+        scanner.settings.child('scan_type').setValue(scanner.settings.child('scan_type').opts['limits'][-1])
+        scanner.set_scanner()
+
+    process_events.assert_not_called()
+    send_posted.assert_not_called()
+    assert scanner._scanner_settings_widget.layout().count() == 1  # only the current scanner's settings
