@@ -88,19 +88,23 @@ class SequenceElt(SeqEltBase):
     def _connect_sequence_finished(self):
         """ Make this element done when the sequence it starts is finished
 
-        This transition is permanent: it is added with addTransition() and not with add_external_transition(), as
-        the latter registers a per-run transition that Sequence.recursive_disconnect_elts() removes at each start of the
-        parent sequence and that only Sequence.recursive_connect_elts() rebuilds (for the transitions it knows). It
-        would then be removed before the first run and the parent sequence would never go on after the sub sequence.
+        This transition is permanent: it is registered in `transitions_to_keep`, as
+        Sequence.recursive_disconnect_elts() removes all
+        the other transitions at each start of the parent sequence and Sequence.recursive_connect_elts() only rebuilds
+        the ones it knows. Otherwise it would be removed before the first run and the parent sequence would never go on
+        after the sub sequence.
         """
         if self._sequence_finished_transition is not None:
             self.mstate.removeTransition(self._sequence_finished_transition)
+            if self._sequence_finished_transition in self.mstate.transitions_to_keep:
+                self.mstate.transitions_to_keep.remove(self._sequence_finished_transition)
             self._sequence_finished_transition = None
         sequence = self.sequence_obj
         if sequence is not None:
             self._sequence_finished_transition = TrackedTransition(sequence.machine.finished, self.mstate,
                                                                    self.mstate.done_state)
             self.mstate.addTransition(self._sequence_finished_transition)
+            self.mstate.transitions_to_keep.append(self._sequence_finished_transition)  # survive clear_transitions()
 
     def update_combo_sequences(self):
         if self._combo is not None and self._combo() is not None:
