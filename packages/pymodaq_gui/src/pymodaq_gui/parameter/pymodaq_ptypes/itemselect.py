@@ -149,7 +149,9 @@ class ItemSelect(QtWidgets.QListWidget):
         for value in values['selected']:  # Loop through selected to retain selection order
             item = allitems[[item.text() for item in allitems].index(value)]
             self.select_item(item, doSelect=True)
-        QtWidgets.QApplication.processEvents()
+        # No QApplication.processEvents() here: this is called from the signal handlers of Parameters (possibly while
+        # a popup/editor is being built or closed) and processing events re-entrantly there can dispatch unrelated
+        # pending events, or delete the widget being used, in the middle of the call.
 
     def sizeHint(self):
         if self.count() > 0:
