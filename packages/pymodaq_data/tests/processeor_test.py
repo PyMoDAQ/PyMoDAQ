@@ -48,3 +48,37 @@ def test_sum_processor_on_cropped_2d_signal(processors, signals):
     assert new_data.shape == (Nnav,)
     assert new_data.nav_indexes == (0,)
     np.testing.assert_allclose(new_data.data[0], expected)
+
+
+@pytest.mark.parametrize('name, func', [('mean', np.mean), ('std', np.std),
+                                        ('max', np.max), ('min', np.min),
+                                        ('sum', np.sum)])
+def test_scalar_processors_match_numpy(processors, signals, name, func):
+    dat, data = signals
+    new_data = processors.get(name).operate(data)
+    assert new_data.shape == (Nnav,)
+    np.testing.assert_allclose(new_data.data[0], func(dat, axis=(1, 2)))
+
+
+@pytest.mark.parametrize('name, func', [('argmax', np.argmax), ('argmin', np.argmin)])
+def test_argmax_argmin_return_signal_axis_values(processors, signals, name, func):
+    dat, data = signals
+    x = data.get_axis_from_index(2)[0].get_data()
+    y = data.get_axis_from_index(1)[0].get_data()
+    new_data = processors.get(name).operate(data)
+    flat = func(dat.reshape(Nnav, -1), axis=1)
+    iy, ix = np.unravel_index(flat, (Nsigy, Nsigx))
+    assert len(new_data) == 2
+    np.testing.assert_allclose(new_data.data[0], y[iy])
+    np.testing.assert_allclose(new_data.data[1], x[ix])
+
+
+def test_argmean_argstd_on_1d_signal_without_navigation(processors):
+    # with a navigation axis argmean/argstd raise AxisError (np.average on 1D values, 2D weights)
+    x = np.linspace(-10, 10, 201)
+    dat = np.exp(-(x - 3.) ** 2 / (2 * 2.0 ** 2))
+    data = DataRaw('d1', data=[dat], axes=[Axis('x', data=x, index=0)])
+    mean = processors.get('argmean').operate(data)
+    std = processors.get('argstd').operate(data)
+    np.testing.assert_allclose(mean.data[0], [3.], atol=1e-6)
+    np.testing.assert_allclose(std.data[0], [2.0], atol=1e-3)
