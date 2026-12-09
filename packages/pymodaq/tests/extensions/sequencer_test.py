@@ -517,3 +517,40 @@ class TestScannerElt:
         assert elt._editor_scanner is None
         qtbot.waitUntil(lambda: elt.scanner.scan_type == new_type)  # the copy back is deferred
         assert elt.scanner.scan_sub_type == edited_sub_type
+
+    def test_move_done_saves_the_reached_step(self, qtbot):
+        """The callback of a step must save the positions of that step, not of the next one (and must not
+        fail on the last step)"""
+        from unittest import mock
+        import qt_themes
+        from pymodaq_utils.config import GlobalConfig
+        from pymodaq.extensions.sequencer.utilities.elements.scanner import ScannerElt
+
+        class MoveMock:
+            title = 'act_0'
+            units = 'nm'
+
+        config = GlobalConfig()
+        qt_themes.set_theme(theme=config('gui', 'style', 'theme')[0], style=config('gui', 'style', 'style')[0])
+
+        elt = ScannerElt(1)
+        actuator = MoveMock()
+        elt.scanner.actuators_all = [actuator]
+        elt.scanner.actuators = [actuator]
+        elt.scanner.set_scan()
+        n_steps = elt.scanner.n_steps
+        assert n_steps > 1
+
+        callbacks = []
+        modules_manager = mock.Mock()
+        modules_manager.move_actuators_with_callback.side_effect = (
+            lambda **kwargs: callbacks.append(kwargs['callback']))
+        elt._dashboard = mock.Mock(modules_manager=modules_manager)
+        elt._parent_sequence = mock.Mock()
+        saved = []
+        elt.save_data = lambda dte, done=True: saved.append(dte)
+
+        for step in range(n_steps):
+            elt._execute()
+            callbacks[-1](None)  # the move of this step is done
+            assert saved[-1].data[0].data[0] == elt.scanner.positions[step][0]
