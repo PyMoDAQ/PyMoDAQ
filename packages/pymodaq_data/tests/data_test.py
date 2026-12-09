@@ -711,6 +711,11 @@ class TestDataWithAxesUniform:
             with pytest.raises(IndexError):
                 init_data(DATA2D, 2, axes=[init_axis(np.zeros((DATA2D.shape[1],)), index)])
 
+    def test_axis_size_mismatch_is_resized(self):
+        with pytest.warns(data_mod.DataSizeWarning):
+            data = init_data(DATA2D, 2, axes=[init_axis(np.zeros((10,)), 0)])
+        assert len(data.get_axis_from_index(0)[0]) == DATA2D.shape[0]
+
     def test_axis_index_out_of_dimension(self):
         with pytest.raises(IndexError):
             init_data(DATA2D, 2, axes=[init_axis(np.zeros((DATA2D.shape[1],)), 2)])
