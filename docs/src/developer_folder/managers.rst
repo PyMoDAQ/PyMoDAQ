@@ -1359,7 +1359,8 @@ The concept of a State
 
 The :class:`~pymodaq.utils.managers.state.state_manager.StateManager` lets a State state what it is about, through a
 :class:`~pymodaq.utils.managers.state.concepts.StateConcept`: a *concept* (a ``value``, generally an :term:`IRI`, and a
-``label`` to display) or a free *text*. It is stored in the header of the ``.state`` file, after the *parallel* and
+``label`` to display) or a free *text* (a short label shown in the lists, and an optional description shown in a
+tooltip, in the same fields of the file). It is stored in the header of the ``.state`` file, after the *parallel* and
 *blocking* flags and before the sub-entries, and only when set: files without a concept are unchanged. It is read with
 :func:`~pymodaq.utils.managers.state.state_runner.read_state_content`.
 

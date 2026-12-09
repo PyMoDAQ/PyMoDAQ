@@ -11,6 +11,7 @@ from pymodaq.utils.managers.state.concepts import (
 from pymodaq.utils.managers.state.state_runner import (
     parse_state_data, serialize_state_header, read_state_content, read_state_file)
 from pymodaq.utils.managers.state.state_manager import StateManager
+from pymodaq.utils.managers.state.concept_dialog import FreeTextConceptDialog
 
 import qt_themes
 from qtpy import QtCore
@@ -65,6 +66,32 @@ ser_factory = SerializableFactory()
 REFERENCE = StateConcept.term('http://example.org/spectro#ReferenceMeasurement', 'Reference measurement')
 
 
+class TestFreeTextConceptDialog:
+
+    def test_label_is_required(self, qtbot):
+        dialog = FreeTextConceptDialog()
+        qtbot.addWidget(dialog)
+        ok = dialog.buttons.button(QtWidgets.QDialogButtonBox.StandardButton.Ok)
+        assert not ok.isEnabled() and dialog.concept() is None
+        dialog.label_edit.setText('   ')
+        assert not ok.isEnabled() and dialog.concept() is None
+        dialog.label_edit.setText('beam open')
+        assert ok.isEnabled()
+
+    def test_label_and_description(self, qtbot):
+        dialog = FreeTextConceptDialog()
+        qtbot.addWidget(dialog)
+        dialog.label_edit.setText('  beam   open ')
+        dialog.description_edit.setPlainText('\nThe shutter is open.\nThe beam goes through the cell.\n')
+        assert dialog.concept() == StateConcept.text('beam open', 'The shutter is open.\nThe beam goes through the cell.')
+
+    def test_description_is_optional(self, qtbot):
+        dialog = FreeTextConceptDialog()
+        qtbot.addWidget(dialog)
+        dialog.label_edit.setText('beam open')
+        assert dialog.concept() == StateConcept.text('beam open')
+
+
 class TestStateConcept:
 
     def test_display(self):
@@ -72,8 +99,14 @@ class TestStateConcept:
         assert StateConcept.term('http://x#a').display == 'http://x#a'  # no label
         assert StateConcept.text('beam open').display == 'beam open'
 
+    def test_free_text_description_is_the_tooltip(self):
+        assert StateConcept.text('beam open', 'The shutter is open').tooltip == 'The shutter is open'
+        assert StateConcept.text('beam open').tooltip == 'beam open'
+        assert REFERENCE.tooltip == 'Reference measurement\nhttp://example.org/spectro#ReferenceMeasurement'
+        assert StateConcept.term('http://x#a').tooltip == 'http://x#a'
+
     def test_list_roundtrip(self):
-        for concept in (REFERENCE, StateConcept.text('beam open')):
+        for concept in (REFERENCE, StateConcept.text('beam open'), StateConcept.text('beam open', 'shutter open')):
             assert StateConcept.from_list(concept.to_list()) == concept
 
     @pytest.mark.parametrize('data', [[], ['unknown', 'a', 'b'], 'text', None, [1]])
@@ -191,11 +224,15 @@ class TestStateManagerConcept:
     def test_free_text_added_with_the_plus_button(self, ini_state_manager, monkeypatch):
         state_manager, qtbot = ini_state_manager
         state_manager.enable_actions(True)  # as the dashboard does
-        monkeypatch.setattr(QtWidgets.QInputDialog, 'getText', staticmethod(lambda *args, **kwargs: (' beam open ', True)))
+        typed = StateConcept.text('beam open', 'The shutter is open, the beam goes through the cell')
+        monkeypatch.setattr(FreeTextConceptDialog, 'ask', classmethod(lambda cls, parent=None: typed))
         with qtbot.waitSignal(state_manager.concept_changed):
             state_manager.concept_widget.add_pb.click()
-        assert state_manager.concept == StateConcept.text('beam open')
-        assert self.combo(state_manager).currentText() == 'beam open'
+        assert state_manager.concept == typed
+        combo = self.combo(state_manager)
+        assert combo.currentText() == 'beam open'
+        assert combo.itemData(combo.currentIndex(), QtCore.Qt.ItemDataRole.ToolTipRole) == typed.label
+        assert typed.label in state_manager.message_label.text()
 
     def test_message_tells_the_concept_when_it_changes(self, ini_state_manager, monkeypatch):
         state_manager, qtbot = ini_state_manager
@@ -214,10 +251,21 @@ class TestStateManagerConcept:
         assert layout.itemAt(1).layout().itemAt(1).widget() is state_manager.concept_widget
         assert layout.itemAt(2).widget() is state_manager.message_label
 
+    def test_long_free_text_is_shortened_in_the_list_but_complete_in_the_tooltip(self, ini_state_manager):
+        state_manager, qtbot = ini_state_manager
+        long_text = 'the beam is open and the cuvette holds the pure solvent, ready for the reference spectrum'
+        state_manager.set_concept(StateConcept.text(long_text))
+        combo = self.combo(state_manager)
+        item = combo.currentText()
+        assert len(item) <= 50 and item.endswith('\u2026')
+        assert combo.itemData(combo.currentIndex(), QtCore.Qt.ItemDataRole.ToolTipRole) == long_text
+        assert combo.itemData(combo.currentIndex()) == StateConcept.text(long_text)  # nothing is lost
+        assert long_text in state_manager.message_label.text()  # the message line says everything
+
     def test_cancelled_free_text(self, ini_state_manager, monkeypatch):
         state_manager, qtbot = ini_state_manager
         state_manager.enable_actions(True)  # as the dashboard does
-        monkeypatch.setattr(QtWidgets.QInputDialog, 'getText', staticmethod(lambda *args, **kwargs: ('text', False)))
+        monkeypatch.setattr(FreeTextConceptDialog, 'ask', classmethod(lambda cls, parent=None: None))
         state_manager.concept_widget.add_pb.click()
         assert state_manager.concept is None
 

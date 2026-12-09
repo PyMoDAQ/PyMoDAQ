@@ -27,17 +27,18 @@ class StateConcept:
     kind: ConceptKind
         A term of a vocabulary or a free text
     value: str
-        The IRI of the term, or the text
+        The IRI of a term, or the short label of a free text (the one shown in the lists)
     label: str
-        The name of a term to display (not for a free text, for which the text is displayed)
+        The name of a term to display. For a free text it holds the longer description, shown in a tooltip
     """
     kind: ConceptKind
     value: str
     label: str = ''
 
     @classmethod
-    def text(cls, text: str) -> 'StateConcept':
-        return cls(ConceptKind.TEXT, text)
+    def text(cls, label: str, description: str = '') -> 'StateConcept':
+        """ A free text: a short label to show in the lists and, optionally, a longer description for a tooltip"""
+        return cls(ConceptKind.TEXT, label, description)
 
     @classmethod
     def term(cls, iri: str, label: str = '') -> 'StateConcept':
@@ -47,6 +48,13 @@ class StateConcept:
     def display(self) -> str:
         """ What the user reads"""
         return self.label if self.kind == ConceptKind.CONCEPT and self.label else self.value
+
+    @property
+    def tooltip(self) -> str:
+        """ What to tell about the concept when the mouse hovers it: the IRI of a term, the description of a text"""
+        if self.kind == ConceptKind.CONCEPT:
+            return f'{self.display}\n{self.value}' if self.label else self.value
+        return self.label or self.value
 
     def to_list(self) -> list[str]:
         """ How the concept is saved in the state file: kind, value and label"""
