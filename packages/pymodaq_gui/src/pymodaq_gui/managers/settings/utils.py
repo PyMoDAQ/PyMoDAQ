@@ -54,23 +54,42 @@ def _is_valid_limits(limits: Any) -> bool:
     return all(lim is None or (isinstance(lim, Number) and not isinstance(lim, bool)) for lim in limits)
 
 
+def _coerce_limits(limits: Any) -> Any:
+    """Try to get a (min, max) pair out of limits, for instance from the string of a numpy array
+
+    ``str(np.array([3, 65535]))`` gives ``'[3.0000e+00 6.5535e+05]'`` (no commas) which is not a python literal.
+    Returns the limits unchanged if they cannot be converted.
+    """
+    if hasattr(limits, 'tolist'):
+        limits = limits.tolist()
+    if isinstance(limits, str):
+        try:
+            limits = [float(v) for v in limits.strip().strip('[]()').replace(',', ' ').split()]
+        except ValueError:
+            return limits
+    return limits
+
+
 def make_editor_widget(parameter: Parameter) -> QtWidgets.QWidget:
     """Create the editor widget of a parameter, robust to limits not being a (min, max) pair
 
     Numeric parameter items unpack ``opts['limits']`` as ``min, max``. Parameters shown in a table may carry limits
     of another shape (list of choices, longer sequence...), which would raise a ValueError. In that case the widget
-    is built without limits (they are restored on the parameter right after).
+    is built without limits (they are restored on the parameter right after). Limits given as the string of a numpy
+    array are converted to a (min, max) pair.
     """
     item_class = parameter.itemClass
-    limits = parameter.opts.get('limits', None)
+    original = parameter.opts.get('limits', None)
     is_numeric = isinstance(item_class, type) and issubclass(item_class, NumericParameterItem)
-    if is_numeric and limits is not None and not _is_valid_limits(limits):
-        parameter.opts['limits'] = None
-        try:
-            return item_class(parameter, depth=0).makeWidget()
-        finally:
-            parameter.opts['limits'] = limits
-    return item_class(parameter, depth=0).makeWidget()
+    if not is_numeric or original is None:
+        return item_class(parameter, depth=0).makeWidget()
+
+    limits = _coerce_limits(original)
+    parameter.opts['limits'] = limits if _is_valid_limits(limits) else None
+    try:
+        return item_class(parameter, depth=0).makeWidget()
+    finally:
+        parameter.opts['limits'] = original
 
 
 class ParameterDelegate(QtWidgets.QStyledItemDelegate):

@@ -29,3 +29,20 @@ def test_numeric_editor_with_good_limits(qtbot):
     widget = make_editor_widget(param)
     qtbot.addWidget(widget)
     assert widget.opts['bounds'] == [0, 5]
+
+
+def test_coerce_limits_numpy_string():
+    import numpy as np
+    from pymodaq_gui.managers.settings.utils import _coerce_limits
+    assert _coerce_limits(str(np.array([3, 65535.]))) == [3., 65535.]
+    assert _coerce_limits(np.array([3, 5])) == [3, 5]
+    assert _coerce_limits('not limits') == 'not limits'
+
+
+def test_numeric_editor_with_numpy_string_limits(qtbot):
+    param = Parameter.create(name='p', type='float', value=5.)
+    param.opts['limits'] = '[3.0000e+00 6.5535e+05]'
+    widget = make_editor_widget(param)
+    qtbot.addWidget(widget)
+    assert [float(b) for b in widget.opts['bounds']] == [3., 655350.]
+    assert param.opts['limits'] == '[3.0000e+00 6.5535e+05]'
