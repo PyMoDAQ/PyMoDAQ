@@ -1,4 +1,3 @@
-import weakref
 from typing import Any, TYPE_CHECKING
 
 from serializall import SerializableFactory
@@ -40,7 +39,8 @@ class ScannerElt(SeqEltBase):
 
         self._ind_execute = 0
         self.scanner = Scanner()
-        self.scanner_ref: weakref.ref[Scanner] = None
+        # Scanner backing the editor popup: strongly held while the editor exists, as nothing else owns it
+        self._editor_scanner: Scanner | None = None
 
         self._actuators_all_to_restore: list[str] = None
         self._actuators_selected_to_restore: list[str] = None
@@ -73,24 +73,30 @@ class ScannerElt(SeqEltBase):
         self.scanner.actuators = act_selected_to_restore
 
     def _create_widget(self, base_widget: WidgetWithToolbar) -> WidgetWithToolbar:
-        self.scanner_ref = weakref.ref(Scanner(actuators=self.scanner.actuators_all,
-                                               selected_actuators=self.scanner.actuators,
-                                               orientation=Orientation.HORIZONTAL))
+        self._editor_scanner = Scanner(actuators=self.scanner.actuators_all,
+                                       selected_actuators=self.scanner.actuators,
+                                       orientation=Orientation.HORIZONTAL)
 
-        base_widget.insert_widget(self.scanner_ref().parent_widget)
-        self.scanner_ref().settings.child('actuators').show()
-        self.scanner_ref().from_dict(self.scanner.to_dict(use_real_actuators=True))
+        base_widget.insert_widget(self._editor_scanner.parent_widget)
+        self._editor_scanner.settings.child('actuators').show()
+        self._editor_scanner.from_dict(self.scanner.to_dict(use_real_actuators=True))
 
-        if base_widget.parent() is not None:
+        if (base_widget.parent() is not None and
+                hasattr(base_widget.parent(), 'popup_hiding')):
             base_widget.parent().popup_hiding.connect(self._on_editor_closing)
 
         return base_widget
 
     def _on_editor_closing(self):
-        if self.scanner_ref is not None and self.scanner_ref() is not None:
-            self.scanner.from_dict(self.scanner_ref().to_dict(use_real_actuators=True))
-            self.scanner.scanner.evaluate_steps()
-            self.scanner.save_scanner_settings()
+        """ Copy the settings of the editor's scanner back into this element's scanner"""
+        editor_scanner = self._editor_scanner
+        if editor_scanner is None:
+            return
+        self._editor_scanner = None
+        self.scanner.from_dict(editor_scanner.to_dict(use_real_actuators=True))
+        self.scanner.scanner.evaluate_steps()
+        self.scanner.save_scanner_settings()
+        if self.parent_sequence is not None:
             index_to_update = self.parent_sequence.model.index_from_element(self)
             self.parent_sequence.model.dataChanged.emit(index_to_update,
                                                         index_to_update,
