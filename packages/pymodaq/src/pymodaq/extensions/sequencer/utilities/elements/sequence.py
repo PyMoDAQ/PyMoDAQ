@@ -11,6 +11,7 @@ from pymodaq_data import DataToExport
 from pymodaq_gui.utils.widgets.combo import ComboBox
 from pymodaq.extensions.sequencer.utilities.element_factory import SeqEltBase, SeqEltFactory, ElementError, \
     SeqEltCategory
+from pymodaq.extensions.sequencer.utilities.states import TrackedTransition, QAbstractTransition
 from pymodaq.extensions.sequencer.utilities.widget_with_toolbar import WidgetWithToolbar
 from pymodaq_utils.utils import find_objects_in_list_from_attr_name_val
 
@@ -32,6 +33,7 @@ class SequenceElt(SeqEltBase):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._sequence: str = None
+        self._sequence_finished_transition: QAbstractTransition | None = None
         self.sequence: str = None if len(self.get_sequences_name()) == 0 else self.get_sequences_name()[0]
 
         self._combo: weakref.ref[ComboBox] | None = None  # weakref to the combobox holding the states
@@ -83,9 +85,24 @@ class SequenceElt(SeqEltBase):
     @sequence.setter
     def sequence(self, value: str):
         self._sequence = value
-        self.mstate.clear_transitions()
-        self.mstate.add_external_transition(self.sequence_obj.machine.finished,
-                                            self.mstate.done_state)
+        self._connect_sequence_finished()
+
+    def _connect_sequence_finished(self):
+        """ Make this element done when the sequence it starts is finished
+
+        This transition is permanent: it is added with addTransition() and not with add_external_transition(), as
+        the latter registers a per-run transition that Sequence.recursive_disconnect_elts() removes at each start of the
+        parent sequence and that only Sequence.recursive_connect_elts() rebuilds (for the transitions it knows). It
+        would then be removed before the first run and the parent sequence would never go on after the sub sequence.
+        """
+        if self._sequence_finished_transition is not None:
+            self.mstate.removeTransition(self._sequence_finished_transition)
+            self._sequence_finished_transition = None
+        sequence = self.sequence_obj
+        if sequence is not None:
+            self._sequence_finished_transition = TrackedTransition(sequence.machine.finished, self.mstate,
+                                                                   self.mstate.done_state)
+            self.mstate.addTransition(self._sequence_finished_transition)
 
     def update_combo_sequences(self):
         if self._combo is not None and self._combo() is not None:

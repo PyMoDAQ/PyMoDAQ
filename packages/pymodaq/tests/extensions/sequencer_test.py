@@ -554,3 +554,44 @@ class TestScannerElt:
             elt._execute()
             callbacks[-1](None)  # the move of this step is done
             assert saved[-1].data[0].data[0] == elt.scanner.positions[step][0]
+
+
+class TestSequenceElt:
+    def test_sub_sequence_gives_back_control_to_the_parent_sequence(self, qtbot):
+        """The element starting a sub sequence must be done when this sub sequence is finished, so that the parent
+        sequence goes on (the transition was removed when the parent sequence was started)"""
+        from unittest import mock
+        import qt_themes
+        from qtpy import QtWidgets
+        from pymodaq_utils.config import GlobalConfig
+        from pymodaq.extensions.sequencer.utilities.sequencer.sequence import Sequence
+        from pymodaq.extensions.sequencer.utilities.elements.sequence import SequenceElt
+        from pymodaq.extensions.sequencer.utilities.elements.wait import WaitElt
+
+        config = GlobalConfig()
+        qt_themes.set_theme(theme=config('gui', 'style', 'theme')[0], style=config('gui', 'style', 'style')[0])
+
+        parent = QtWidgets.QWidget()
+        qtbot.addWidget(parent)
+        sub = Sequence('sub', parent, mock.MagicMock())
+        main = Sequence('main', parent, mock.MagicMock())
+        SequenceElt.register_sequence(sub)
+        SequenceElt.register_sequence(main)
+        try:
+            wait_sub = WaitElt(1)
+            wait_sub.wait_time = 10
+            sub.root_elt.append_child(wait_sub)
+
+            seq_elt = SequenceElt(2)
+            main.root_elt.append_child(seq_elt)
+            seq_elt.sequence = 'sub'
+            wait_main = WaitElt(3)
+            wait_main.wait_time = 10
+            main.root_elt.append_child(wait_main)
+
+            with qtbot.waitSignal(sub.sequence_finished, timeout=5000):
+                with qtbot.waitSignal(main.sequence_finished, timeout=5000):
+                    main.start_sequence()
+        finally:
+            SequenceElt.unregister_sequence(sub)
+            SequenceElt.unregister_sequence(main)
