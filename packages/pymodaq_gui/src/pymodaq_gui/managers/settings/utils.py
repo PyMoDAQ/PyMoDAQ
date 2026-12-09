@@ -19,6 +19,7 @@ from pymodaq_gui.parameter.utils import ParameterWithPath
 from pymodaq_gui.parameter.ioxml import VALID_FOR_CONFIGURATION
 from pymodaq_gui.qvariant import QVariant
 from pymodaq_gui.parameter import ParameterTree, Parameter
+from pyqtgraph.parametertree.parameterTypes.numeric import NumericParameterItem
 
 from pymodaq_gui.utils.widgets.table import TableModel
 
@@ -46,6 +47,32 @@ class EntryActions(StrEnum):
     DOWN = 'move_entry_down'
 
 
+def _is_valid_limits(limits: Any) -> bool:
+    """True if limits is a (min, max) pair of numbers (None bounds allowed), as expected by numeric widgets"""
+    if isinstance(limits, (str, bytes, dict)) or not isinstance(limits, Sequence) or len(limits) != 2:
+        return False
+    return all(lim is None or (isinstance(lim, Number) and not isinstance(lim, bool)) for lim in limits)
+
+
+def make_editor_widget(parameter: Parameter) -> QtWidgets.QWidget:
+    """Create the editor widget of a parameter, robust to limits not being a (min, max) pair
+
+    Numeric parameter items unpack ``opts['limits']`` as ``min, max``. Parameters shown in a table may carry limits
+    of another shape (list of choices, longer sequence...), which would raise a ValueError. In that case the widget
+    is built without limits (they are restored on the parameter right after).
+    """
+    item_class = parameter.itemClass
+    limits = parameter.opts.get('limits', None)
+    is_numeric = isinstance(item_class, type) and issubclass(item_class, NumericParameterItem)
+    if is_numeric and limits is not None and not _is_valid_limits(limits):
+        parameter.opts['limits'] = None
+        try:
+            return item_class(parameter, depth=0).makeWidget()
+        finally:
+            parameter.opts['limits'] = limits
+    return item_class(parameter, depth=0).makeWidget()
+
+
 class ParameterDelegate(QtWidgets.QStyledItemDelegate):
 
     def __init__(self, *args, **kwargs):
@@ -53,7 +80,7 @@ class ParameterDelegate(QtWidgets.QStyledItemDelegate):
 
     def createEditor(self, parent, option, index: QModelIndex):
         parameter: Parameter = index.model().get_data(index.row()).setting.parameter
-        widget: QtWidgets.QWidget = parameter.itemClass(parameter, depth=0).makeWidget()
+        widget: QtWidgets.QWidget = make_editor_widget(parameter)
         widget.setParent(parent)
         widget.setAutoFillBackground(True)
 
