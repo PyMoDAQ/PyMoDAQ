@@ -75,7 +75,7 @@ jobs:
       # libraries to be imported by pytest-qt
       - name: Install the libraries Qt needs (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y libgl1 libegl1
+        run: sudo apt-get update && sudo apt-get install -y libgl1 libegl1
       
       # Create folder and set permissions on Linux
       - name: Create global pymodaq folder (Linux)
