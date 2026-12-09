@@ -86,11 +86,20 @@ class ScannerElt(SeqEltBase):
         return base_widget
 
     def _on_editor_closing(self):
-        """ Copy the settings of the editor's scanner back into this element's scanner"""
+        """ Called while the editor popup is being hidden: only schedules the copy of the editor's scanner
+
+        The work is deferred to the event loop because the popup is hidden from within its own ``hideEvent`` and
+        copying the settings back rebuilds the scanner widgets (``Scanner.set_scanner`` processes events), which
+        lets Qt delete the popup while it is still in its ``hideEvent`` (the "C++ object already deleted" error).
+        """
         editor_scanner = self._editor_scanner
         if editor_scanner is None:
             return
         self._editor_scanner = None
+        QtCore.QTimer.singleShot(0, lambda: self._commit_editor_scanner(editor_scanner))
+
+    def _commit_editor_scanner(self, editor_scanner: Scanner):
+        """ Copy the settings of the editor's scanner back into this element's scanner"""
         self.scanner.from_dict(editor_scanner.to_dict(use_real_actuators=True))
         self.scanner.scanner.evaluate_steps()
         self.scanner.save_scanner_settings()
