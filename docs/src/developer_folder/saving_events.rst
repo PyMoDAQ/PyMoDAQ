@@ -184,8 +184,9 @@ Who starts and ends the saving
      - a group is created
      - the file is closed, the algorithm restarts (a new group follows), or the saver is replaced
    * - Sequencer
-     - it has no saver of its own, so it sends no saving event
-     - none
+     - the sequencer creates its group (it saves with a ``LoggerSaver``, an enlargeable saver that stores each
+       result with its time stamp)
+     - the sequence has stopped (as the scan)
 
 A standalone DAQ_Viewer save is not an extension saving and sends no event.
 

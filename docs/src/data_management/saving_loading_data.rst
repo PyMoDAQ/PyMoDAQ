@@ -82,7 +82,7 @@ the files of an HSDS server, do not trigger them. The copy is one of these actio
 Events of a saving
 ------------------
 
-An extension that saves data (the scan, the logger, the ramping or the optimizers) makes one saving
+An extension that saves data (the scan, the logger, the sequencer, the ramping or the optimizers) makes one saving
 for each scan, logging, ramp... in its own group of the h5 file. Other code can be told when a saving starts and when it ends with the registry of saving events
 (:class:`~pymodaq_data.h5modules.saving_events.SavingEvents`), as the file events tell when a file is closed. The time at which the saving really started is also written in its group, as the
 ``saving_start`` attribute, and ``info.group_path`` is the path of that group: with ``info.h5_path`` it links the
