@@ -2,7 +2,7 @@ import pytest
 from typing import Dict
 from pathlib import Path
 
-from pyqtgraph.parametertree import Parameter
+from pymodaq_gui.parameter import Parameter, ParameterTree
 from qtpy import QtWidgets, QtCore
 from pymodaq_utils.config import BaseConfig, _delete_config_files
 from pymodaq_gui.utils.widgets.tree_toml import TreeFromToml
@@ -164,4 +164,11 @@ class TestTreeFromToml:
         assert (config.to_dict() != BASE_CONFIG_DICT) == exists
 
 
-
+def test_empty_list(qtbot):
+    """As ontology_files in the default gui configuration: the preferences could not be opened"""
+    settings = Parameter.create(name='settings', type='group', children=TreeFromToml.dict_to_param({'files': []}))
+    tree = ParameterTree()
+    qtbot.addWidget(tree)
+    with qtbot.assertNotEmitted(settings.sigTreeStateChanged):
+        tree.setParameters(settings)
+    assert TreeFromToml.param_to_dict(settings) == {'files': []}
