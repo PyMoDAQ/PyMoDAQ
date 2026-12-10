@@ -149,3 +149,50 @@ class TestH5SaverLowLevel:
         # "todo
         h5saver = h5saver_lowlevel
 
+
+
+class TestNotes:
+    """The notes of the experimenter are written in the Logger array, with their time as an axis"""
+
+    @pytest.mark.parametrize('backend', tested_backend)
+    def test_add_note(self, tmp_path, backend):
+        from pymodaq_data.h5modules.note_events import NoteInfo
+        h5saver = saving.H5SaverLowLevel(backend=backend)
+        h5saver.init_file(file_name=tmp_path.joinpath('h5file.h5'), new_file=True)
+
+        notes = [NoteInfo('first', tag='good', time='2026-12-10T14:00:00.000+01:00'),
+                 NoteInfo('second *text* --- #1', groups=['/RawData/Scan000'],
+                          time='2026-12-10T14:00:05.250+01:00')]
+        for note in notes:
+            h5saver.add_note(note)
+
+        logger_array = h5saver.get_set_logger()
+        time_array = h5saver.get_set_logger_time()
+        assert [NoteInfo.from_json(text) for text in logger_array.read()] == notes
+        assert np.allclose(np.squeeze(time_array.read()), [note.epoch for note in notes])
+        assert len(time_array) == len(logger_array) == 2
+        assert h5saver.get_node_path(time_array) == '/RawData/Logger_time'
+        assert h5saver.get_attr(time_array, 'units') == 's'
+        h5saver.close_file()
+
+        # the notes are still there when the file is opened again
+        h5saver.init_file(file_name=tmp_path.joinpath('h5file.h5'), new_file=False)
+        assert len(h5saver.get_set_logger()) == 2
+        h5saver.add_note(NoteInfo('third'))
+        assert len(h5saver.get_set_logger()) == len(h5saver.get_set_logger_time()) == 3
+        h5saver.close_file()
+
+    @pytest.mark.parametrize('backend', tested_backend)
+    def test_old_log_entries_get_nan_as_time(self, tmp_path, backend):
+        from pymodaq_data.h5modules.note_events import NoteInfo
+        h5saver = saving.H5SaverLowLevel(backend=backend)
+        h5saver.init_file(file_name=tmp_path.joinpath('h5file.h5'), new_file=True)
+        h5saver.add_log('an old entry')
+
+        h5saver.add_note(NoteInfo('a note', time='2026-12-10T14:00:00.000+01:00'))
+
+        times = np.squeeze(h5saver.get_set_logger_time().read())
+        assert len(times) == 2
+        assert np.isnan(times[0])
+        assert not np.isnan(times[1])
+        h5saver.close_file()
