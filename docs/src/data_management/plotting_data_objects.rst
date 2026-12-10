@@ -1,6 +1,6 @@
 .. _plotting_data:
 
-Plotting Data
+Plotting data
 =============
 
 Data in PyMoDAQ are featured with a lot of metadata, allowing their
@@ -25,11 +25,11 @@ themselves (toolbar buttons, crosshair, ROIs...) is explained in :ref:`data_view
 Plotting scalars: Viewer0D
 --------------------------
 
-Scalars or `Data0D` data are the simplest form of data. However, just
+Scalars or ``Data0D`` data are the simplest form of data. However, just
 displaying numbers is somewhat lacking (in particular when one want to
 compare data evolution over time, or parameter change…). This is why it
 is important to keep track of the history of the scalar values. The
-`Viewer0D`, see below, has such an history as well as tools to keep
+``Viewer0D``, see below, has such an history as well as tools to keep
 track of the maximal reached value.
 
 .. code:: ipython3
@@ -52,11 +52,11 @@ track of the maximal reached value.
 .. figure:: plotting_data/viewer0D_simple.png
    :alt: Showing scalars
 
-   Showing scalars in a `Viewer0D`
+   Showing scalars in a ``Viewer0D``
 
 Well not much can be seen except for the numbers printed on the right
 (shown by clicking on the dedicated button |image_123|). But what if I call
-several times the `show_data` method to display evolving signal?
+several times the ``show_data`` method to display evolving signal?
 
 .. note:: We recall that a `DataRaw` is a particular case of a more
   generic DataWithAxes (*dwa* in short) having its source set to *raw*
@@ -171,8 +171,8 @@ Plotting 2D data
 collection of scalars with XY coordinates. PyMoDAQ introduce therefore
 the notion of “uniform” data for the former and “spread” data for the
 later. They can however be transparently plotted on the same
-`Viewer2D` data viewer. One will first show both cases before
-discussing the `Viewer2D` toolbar.
+``Viewer2D`` data viewer. One will first show both cases before
+discussing the ``Viewer2D`` toolbar.
 
 Uniform data
 ~~~~~~~~~~~~
@@ -213,7 +213,7 @@ Spread Data
 Spread 2D data are typically what you get when doing a `Spread` or
 `Tabular` 2D scan, see :ref:`scanner_paragraph`. By the way,
 `Spread` or `Tabular` 1D scan would typically give the scrambled
-plot on figure :numref:`shuffled_fig_1D`. Let's generate and plot such 2D data
+plot on :numref:`shuffled_fig_1D`. Let's generate and plot such 2D data
 
 .. code:: ipython3
 
@@ -245,31 +245,31 @@ plot on figure :numref:`shuffled_fig_1D`. Let's generate and plot such 2D data
    color of the triangle is given by the mean of the three vertex.
 
 If we go back to the construction of the data object, you may have
-noticed the introduction of a `nav_indexes` parameter and a
+noticed the introduction of a ``nav_indexes`` parameter and a
 `distribution` parameter. The latter is usually and by default equal
 to `uniform` but here we have to specify that the data will be a
 collection of `spread` points.
 
 By construction, `spread` data have
 navigation axes, the coordinates of the points (note that the scalar
-*points* in our example could also be `Data1D` or `Data2D` *points*,
-we'll see that with the `ViewerND`) and specifying the distribution to
+*points* in our example could also be ``Data1D`` or ``Data2D`` *points*,
+we'll see that with the ``ViewerND``) and specifying the distribution to
 `spread` allows PyMoDAQ to handle this properly compared to the
 `uniform` case.
 
-But then, the parameter `nav_indexes` is used to
+But then, the parameter ``nav_indexes`` is used to
 specify which dimension of the data array will be considered navigation,
-the rest beeing signal. However in our collection, the shape of the data
-is only `(100,)` so `nav_indexes` is `(0, )`. But still, we do
+the rest being signal. However in our collection, the shape of the data
+is only ``(100,)`` so ``nav_indexes`` is `(0, )`. But still, we do
 have two axes: the X and Y coordinates of our points… To handle this,
-the Axis object has to include a new parameter, the `spread_order`
-specifying which axis corresponds to which coordinate but both refering
+the Axis object has to include a new parameter, the ``spread_order``
+specifying which axis corresponds to which coordinate but both referring
 to the same `navigation` dimension of the data.
 
 Toolbar
 ~~~~~~~
 
-The toolbar buttons of the `Viewer2D` are described in :ref:`data_viewers`.
+The toolbar buttons of the ``Viewer2D`` are described in :ref:`data_viewers`.
 
 .. _saturated_fig:
 
@@ -280,19 +280,19 @@ The toolbar buttons of the `Viewer2D` are described in :ref:`data_viewers`.
    Viewer2D with toolbar buttons activated and image saturation from the histogram.
 
 
-On figure :numref:`saturated_fig`, the histogram has been activated and we rescaled
+On :numref:`saturated_fig`, the histogram has been activated and we rescaled
 the red colorbar to saturate the red plot and make the tiny Gaussian that was hidden to
-appear. We also activated the crosshair that induced the plotting of `Data1D`
+appear. We also activated the crosshair that induced the plotting of ``Data1D``
 (taken for both channel along the crosshair lines) and
-`Data0D` (at the crosshair position and plotted on the bottom right).
+``Data0D`` (at the crosshair position and plotted on the bottom right).
 
 Plotting all other data
 -----------------------
 
 All data that doesn't fit the explanations above should be plotted using
-the `ViewerND`. This viewer is a combination of several `Viewer0D`,
-`Viewer1D` and `Viewer2D` allowing to plot almost any kind of data.
-The figure below shows the basic look of the `ViewerND`. It consists
+the ``ViewerND``. This viewer is a combination of several ``Viewer0D``,
+``Viewer1D`` and ``Viewer2D``, to plot almost any kind of data.
+The figure below shows the basic look of the ``ViewerND``. It consists
 in a Navigation panel and a Signal panel, dealing with the notion of
 signal/navigation, see :ref:`DataND <navigation_signal>`.
 
@@ -305,7 +305,7 @@ signal/navigation, see :ref:`DataND <navigation_signal>`.
 .. figure:: plotting_data/viewerND_simple.png
    :alt: Showing ViewerND
 
-   An empty `ViewerND`
+   An empty ``ViewerND``
 
 Not much yet to say about it, but let's load some complex data and plot
 it with this viewer. For the first example, we'll get tomographic data
@@ -362,13 +362,13 @@ shape and navigation/signal dimensions. From this, one can also change
 which axes are navigation (here this is axis 2 as specified when the
 data object has been constructed). In the notebook, you can change this,
 selecting one, two or even the three indexes and see how it's impacting
-on the `ViewerND`.
+on the ``ViewerND``.
 
-The toolbar buttons of the `ViewerND` (navigation axes selection, math operator, integration) are described in
+The toolbar buttons of the ``ViewerND`` (navigation axes selection, math operator, integration) are described in
 :ref:`data_viewers`.
 
 Signal data dimension cannot exeed 2, meaning you can only plot signal
-that are `Data0D`, `Data1D` or `Data2D` which make sense as only
+that are ``Data0D``, ``Data1D`` or ``Data2D`` which make sense as only
 this kind of data are produced by usual detectors. On the navigation
 side however, on can have as many navigation axes as needed. Below
 you'll see some possibilities.
@@ -376,7 +376,7 @@ you'll see some possibilities.
 Uniform Data
 ~~~~~~~~~~~~
 
-Le'ts first create a 4D Data object, we'll then see various
+Let's first create a 4D Data object, we'll then see various
 representations as a function of its navigation indexes
 
 
@@ -411,7 +411,7 @@ representations as a function of its navigation indexes
 
    Showing 4D uniform data on a ViewerND with two navigation axes
 
-We use here (but it's done automatically from the metadata) two `Viewer2D` to plot both navigation and signal data. If
+We use here (but it's done automatically from the metadata) two ``Viewer2D`` to plot both navigation and signal data. If
 we increase the number of navigation axes, it is no more possible to use
 the same approach.
 
@@ -428,7 +428,7 @@ the same approach.
 
 In that case where there are three (it could be any number >2) navigation axes. Each axis
 is plotted into a dedicated viewer together with a vertical yellow line
-allowing to index (and slice) data at this position, updating accordingly
+used to index (and slice) data at this position, updating accordingly
 the depicted signal data
 
 Spread Data
@@ -436,7 +436,7 @@ Spread Data
 
 For `Spread` data, things are different because all navigation axes
 have the same length (they are the ND-coordinates of the signal data),
-they can therefore be plotted into the same `Viewer1D`:
+they can therefore be plotted into the same ``Viewer1D``:
 
 .. code:: ipython3
 
@@ -466,17 +466,17 @@ they can therefore be plotted into the same `Viewer1D`:
 
    Showing 4D spread data on a ViewerND
 
-In that case, the navigation panel is showing on the same `Viewer1D`
+In that case, the navigation panel is showing on the same ``Viewer1D``
 all navigation *spread* axes (coordinates), while the signal panel shows
 the signal data at the index corresponding to the yellow line.
 
-Plotting multiple data object: `ViewerDispatcher`
+Plotting multiple data object: ``ViewerDispatcher``
 ---------------------------------------------------
 
 In PyMoDAQ, mixed data are often generated, for instance when using ROI
-on 2D data, lineouts (`Data1D`) will be generated as well as
-`Data0D`. A dedicated object exists to handle them: the
-`DataToExport` or *dte* in short. Well if such an object exists, a
+on 2D data, lineouts (``Data1D``) will be generated as well as
+``Data0D``. A dedicated object exists to handle them: the
+``DataToExport`` or *dte* in short. Well if such an object exists, a
 dedicated plotter should also exist, let's see:
 
 .. code:: ipython3
@@ -498,8 +498,8 @@ Such an object is a ViewerDispatcher:
 
     from pymodaq_gui.plotting.data_viewers.viewer import ViewerDispatcher
 
-It allows to generate on the fly `Docks` containing a data
+It lets you generate on the fly `Docks` containing a data
 viewers adapted to the particular dwa is contains. Such a dispatcher is
-used by the `DAQ_Viewer` and the `DAQ_Scan` to display your data!
+used by the ``DAQ_Viewer`` and the ``DAQ_Scan`` to display your data!
 
 

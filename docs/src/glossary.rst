@@ -2,8 +2,8 @@
 
 .. _glossary:
 
-Glossary Terms
-==============
+Glossary
+========
 
 Here are some definitions of the specific terms used in the PyMoDAQ documentation:
 
@@ -104,7 +104,7 @@ Here are some definitions of the specific terms used in the PyMoDAQ documentatio
     to be added to PyMoDAQ
 
 .. note::
-    A plugin may contains added functionalities such as:
+    A plugin may contain added functionalities such as:
 
     * **Classes to add a given instrument**: allows a given instrument to be added programmatically
       in a :ref:`control_modules` graphical interface
@@ -113,7 +113,7 @@ Here are some definitions of the specific terms used in the PyMoDAQ documentatio
     * **PID models** located in a `models` folder: scripts and classes defining the behaviour of a given PID loop
       including several actuators or detectors,
       see :ref:`pid_model`
-    * **Extensions** located in a `extensions` folder: scripts and classes allowing to build extensions on top of
+    * **Extensions** located in an `extensions` folder: scripts and classes to build extensions on top of
       the :ref:`Dashboard_module`
 
     Entry points python mechanism is used to let know PyMoDAQ of installed Instrument, PID models or extensions plugins.

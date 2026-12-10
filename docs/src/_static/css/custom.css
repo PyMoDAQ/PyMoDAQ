@@ -1,0 +1,36 @@
+/* Read the Docs injects its own version menu (the flyout, bottom right) in every hosted page. Pages built with this
+   theme already have the version switcher in the navbar, so hide the flyout here; versions built with the older theme
+   keep it, being their only version menu. */
+readthedocs-flyout {
+  display: none;
+}
+
+/* Top bar: the theme gives the logo and the version switcher a fixed quarter of the bar (col-lg-3), which leaves too
+   little room for the six section links and wraps the bar on two lines. Size that part to its content and give the
+   rest to the links, kept on one line. */
+@media (min-width: 992px) {
+  .bd-header .navbar-header-items__start {
+    flex: 0 0 auto;
+    width: auto;
+    margin-right: 1.5rem;
+  }
+  .bd-header .navbar-header-items {
+    flex: 1 1 auto;
+    width: auto;
+  }
+  .bd-header .bd-navbar-elements {
+    flex-wrap: nowrap;
+  }
+  .bd-header .bd-navbar-elements .nav-link {
+    white-space: nowrap;
+  }
+}
+
+/* Between the collapsed (mobile) bar and a wide screen, keep only the magnifying glass of the search field so the
+   links still fit on one line; Ctrl+K keeps working. */
+@media (min-width: 992px) and (max-width: 1399.98px) {
+  .bd-header .search-button__default-text,
+  .bd-header .search-button__kbd-shortcut {
+    display: none;
+  }
+}

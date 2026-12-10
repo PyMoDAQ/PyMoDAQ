@@ -1,7 +1,7 @@
 .. _write_documentation:
 
-How to contribute to PyMoDAQ’s documentation?
-=============================================
+Contribute to PyMoDAQ's documentation
+=====================================
 
 In this tutorial we will learn how to contribute to PyMoDAQ’s documentation. This is quite an advanced topic so we consider that you know quite well Python and PyMoDAQ ecosystem.
 
@@ -22,7 +22,7 @@ The documentation of the source code is done using comments in the source files 
 
 __ https://github.com/PyMoDAQ/pymodaq_plugins_template/blob/HEAD/src/pymodaq_plugins_template/daq_move_plugins/daq_move_Template.py
 
-This kind of documentation is standardized. PyMoDAQ follows the `Numpy docstrings style`__. Following those conventions permits to generate automatically the :ref:`Library Reference <library_reference>`.
+This kind of documentation is standardized. PyMoDAQ follows the `Numpy docstrings style`__. Following those conventions makes it possible to automatically generate the :ref:`API Reference <library_reference>`.
 
 __ https://numpydoc.readthedocs.io/en/latest/format.html
 
@@ -66,7 +66,7 @@ __ https://github.com/PyMoDAQ/PyMoDAQ/tree/dev/packages
 
 Most of those tests simulate a user interacting with PyMoDAQ UI, pressing buttons and so on, and verify that everything is working as expected.
 
-Reading those tests (which is not straightforward ;) ) allows to get a global picture of what the application is doing.
+Reading those tests (which is not straightforward ;) ) gives a global picture of what the application is doing.
 
 Website
 +++++++
@@ -78,7 +78,7 @@ This tutorial intends to present the workflow to contribute to the improvement o
 Sphinx
 ------
 
-You may have noticed that most of Python librairies, share a common presentation of their website, this is because they all use `Sphinx`__ as a documentation generator.
+You may have noticed that most of Python libraries, share a common presentation of their website, this is because they all use `Sphinx`__ as a documentation generator.
 
 __ https://pypi.org/project/Sphinx/
 
@@ -308,7 +308,7 @@ If we want to refer to another page of the documentation:
 
 .. code-block::
 
-	:ref:`text to display <label at the begining of the page>`
+	:ref:`text to display <label at the beginning of the page>`
 
 for example to refer to the installation page, we will use
 
@@ -319,7 +319,7 @@ for example to refer to the installation page, we will use
 Glossary terms
 ++++++++++++++
 
-You may have notice the :ref:`Glossary Terms <glossary>` page in the page of contents. This is a kind of dictionary dedicated to PyMoDAQ documentation. There are defined terms that are used frequently in the documentation. Refering to those term is then very simple
+You may have notice the :ref:`Glossary Terms <glossary>` page in the page of contents. This is a kind of dictionary dedicated to PyMoDAQ documentation. There are defined terms that are used frequently in the documentation. Referring to those term is then very simple
 
 .. code-block::
 
@@ -354,4 +354,4 @@ Those steps are explained with more details in the :ref:`plugin development tuto
 
     Pull request to the upstream repository. Be careful to select the **pymodaq-dev** branch!
 
-Let’s hope we will convince the owner that our tutorial is usefull! Thanks for contributing ;)
+Let’s hope we will convince the owner that our tutorial is useful! Thanks for contributing ;)

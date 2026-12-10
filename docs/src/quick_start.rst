@@ -42,7 +42,7 @@ below for the PyMoDAQ installation itself.
 
       It is also necessary to give some reading and writing permission access to some specific folders. In particular,
       PyMoDAQ creates two folders that are used to store configurations files, one assigned to the system in /etc/.pymodaq/
-      and one assigned to the user ~/.pymodaq/. We need to give reading/writing permission acess to the system folder.
+      and one assigned to the user ~/.pymodaq/. We need to give reading/writing permission access to the system folder.
       One should then run before/after installing pymodaq:
 
       * ``sudo mkdir /etc/.pymodaq/``
@@ -188,7 +188,7 @@ Install the software of the supplier
 What if our instrument is not already supported?
 ++++++++++++++++++++++++++++++++++++++++++++++++
 
-If the instrument we want to interface is not in the list, we should firstly ask for advices from the PyMoDAQ
+If the instrument we want to interface is not in the list, we should first ask for advice from the PyMoDAQ
 community. The most efficient way to do so is to :ref:`raise an issue on GitHub <create_github_account>`. Let’s
 describe our project, the instrument we want to interface... We will probably get some help there!
 
@@ -224,16 +224,14 @@ that consists in scanning automatically one or several parameters and save the d
 Organization of the documentation
 ----------------------------------
 
-The basic use of PyMoDAQ, that do not need any coding, is documentated in the :ref:`User’s Guide <user_guide>`.
+Besides this Quick Start, the documentation is organised in five sections:
 
-Tutorials address specific questions about PyMoDAQ, but also about the Python ecosystem and useful tools for
-open-source development. As PyMoDAQ is not a library for developers but for experimental physicists and
-teachers, we find relevant to introduce those tools from scratch. The tutorials are of various difficulties
-that are indicated at the beginning of the page, and are grouped alongside the usage, plugin-authoring, or
-contribution pages they each relate to, in the :ref:`User’s Guide <user_guide>` and the :doc:`Developer’s
-Guide </developer>`.
-
-The :ref:`Lab stories <lab_story>` section is dedicated to concrete examples of use in the lab or for educational
-purposes.
+* the :ref:`user_guide`: how to install, use and configure PyMoDAQ, with no coding needed;
+* the :doc:`/developer`: how PyMoDAQ is built, and how to extend it with your own plugins, extensions and applications;
+* the :ref:`tutorials`: worked examples, from your first plugin to your first contribution, and :ref:`Lab stories
+  <lab_story>` from real setups. As PyMoDAQ is not a library for developers but for experimental physicists and
+  teachers, they introduce the tools they need from scratch, and their difficulty is indicated at the beginning;
+* the :ref:`API Reference <library_reference>`: the classes and functions, generated from the source code;
+* :ref:`about_community`: the project, its changelogs and its ecosystem.
 
 We wish you a good experience :)

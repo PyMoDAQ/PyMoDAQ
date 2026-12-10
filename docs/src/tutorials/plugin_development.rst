@@ -5,7 +5,7 @@ Story of an instrument plugin development
 
 In this tutorial, we will explain step by step the way to develop an :ref:`instrument plugin <instrument_plugin_doc>`. It is a specific type of :term:`plugin`, that will allow you to control your device through PyMoDAQ.
 
-As PyMoDAQ is not a library for professional developers, we consider that you reader do not know anything about how the development of an open source project works. We will take the time to start from scratch, and allow us to expand the scope of this documentation out of PyMoDAQ itself, to introduce Python environment, Git, external python libraries...
+As PyMoDAQ is not a library for professional developers, we consider that you, the reader, do not know anything about how the development of an open source project works. We will take the time to start from scratch, and allow us to expand the scope of this documentation out of PyMoDAQ itself, to introduce Python environment, Git, external python libraries...
 
 Rather than looking for a general and exhaustive documentation, we will illustrate the development flow with a precise example. We will go step by step through the development of the **PI E-870 controller** instrument plugin: from the reception of the device up to controlling it with PyMoDAQ. This one is chosen to be quite simple and standard. This controller can be used for example to control PiezoMike actuators, as illustrated below.
 
@@ -18,7 +18,7 @@ Rather than looking for a general and exhaustive documentation, we will illustra
 
 The benefit of writing an instrument plugin is twofold:
 
-* Firstly, you will learn a lot about coding, and coding the good way! Using the most efficient tools that are used by professional developpers. We will introduce how to use Python editors, linters, code-versioning, testing, publication, bug reporting, how to integrate open-source external libraries in your code… so that in the end you have a good understanding of how to develop a code in a collaborative way.
+* Firstly, you will learn a lot about coding, and coding the good way! Using the most efficient tools that are used by professional developers. We will introduce how to use Python editors, linters, code-versioning, testing, publication, bug reporting, how to integrate open-source external libraries in your code… so that in the end you have a good understanding of how to develop a code in a collaborative way.
 * Secondly, writing an instrument plugin is a great opportunity to dig into the understanding of your hardware: what are the physical principles that make my instrument working? How to fully benefit of all its functionalities? What are the different communication layers between my device and my Python script?
 
 Writing an instrument plugin is very instructive, and perfectly matches a student project.
@@ -85,7 +85,7 @@ Once those are installed, plug the controller with a USB cable, and go to the *D
 
 In the following, we will follow different routes, as illustrated in the following figure to progressively achieve the complete control of our actuator with PyMoDAQ. In the following we will name them after the color on the figure.
 
-    .. _fig_communication_routes:
+.. _fig_communication_routes:
 
 .. figure:: /image/plugin_development/software_layers_V2.png
     :width: 800
@@ -95,13 +95,13 @@ In the following, we will follow different routes, as illustrated in the followi
 The blue route: use the manufacturer GUI
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-The simplest way to control your device is to use the GUI software that is provided by the manufacturer. It is usefull while you are under development, but will be useless once you have developped your plugin. PyMoDAQ will replace it, and even provide much broader functionalities. While a specific manufacturer GUI talks to only one specific device, PyMoDAQ provides to you a common framework to talk to many different instruments, synchronize them, save the acquisitions, and many more!
+The simplest way to control your device is to use the GUI software that is provided by the manufacturer. It is useful while you are under development, but will be useless once you have developed your plugin. PyMoDAQ will replace it, and even provide much broader functionalities. While a specific manufacturer GUI talks to only one specific device, PyMoDAQ provides to you a common framework to talk to many different instruments, synchronize them, save the acquisitions, and many more!
 
 In the main tab, we found the buttons to send relative move orders, change the number of steps, change the controlled axis (in this example we can control 4 axis). **Check all that works properly.**
 
 The second tab goes to a lower level. It allows us to directly send commands from the PI GCS library. We will see that below.
 
-    .. _fig_gui:
+.. _fig_gui:
 
 .. figure:: /image/plugin_development/E870_GUI.svg
     :width: 1000
@@ -119,7 +119,7 @@ We are now ready for the serious part!
 A shortcut through an existing green route? Readily available PyMoDAQ instrument plugins
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Before dedicating hours of work to develop your own solution, we should check what has already been done. If we are lucky, some good fellow would already have developped the instrument plugin for our controller!
+Before dedicating hours of work to develop your own solution, we should check what has already been done. If we are lucky, some good fellow would already have developed the instrument plugin for our controller!
 
 Here is the `list of readily available plugins`__.
 
@@ -127,7 +127,7 @@ __ https://github.com/PyMoDAQ/pymodaq_plugin_manager/blob/main/doc/PluginList.md
 
 Each plugin is a *Python package*, and also a *Git repository* (we will talk about that later).
 
-By convention, an instrument plugin can be used to control several devices, **but only if they are from the same manufacturer**. Those several hardwares can be actuators or detectors of different dimensionalities. The **naming convention for an instrument plugin** is
+By convention, an instrument plugin can be used to control several devices, **but only if they are from the same manufacturer**. Those several hardware can be actuators or detectors of different dimensionalities. The **naming convention for an instrument plugin** is
 
 *pymodaq-plugins-<manufacturer name>*
 
@@ -154,7 +154,7 @@ __ https://github.com/PyMoDAQ
 
 __ https://pypi.org/project/pymodaq-plugins-greateyes
 
-    .. _fig_greateyes_plugin:
+.. _fig_greateyes_plugin:
 
 .. figure:: /image/plugin_development/plugin_greateyes_V2.png
     :alt: plugin greateyes
@@ -166,7 +166,7 @@ Remember that the already developed plugins will give you a lot of working examp
 
 It sounds like we are very lucky... the PI plugin already exists!
 
-    .. _fig_pi_plugin_in_list:
+.. _fig_pi_plugin_in_list:
 
 .. figure:: /image/plugin_development/pi_existing_plugin_in_list.png
     :alt: plugin pi in list
@@ -184,7 +184,7 @@ Now that PyMoDAQ is installed and you have activated your environment (the lign 
 
 This will pop-up a window like this, select the plugin we are interested in and click *Install*
 
-    .. _fig_plugin_manager:
+.. _fig_plugin_manager:
 
 .. figure:: /image/plugin_development/plugin_manager.svg
     :alt: plugin manager
@@ -196,7 +196,7 @@ Now let's launch a DAQ_Move
 
 ``(pmd_dev) >daq_move``
 
-    .. _fig_daq_move:
+.. _fig_daq_move:
 
 .. figure:: /image/plugin_development/daq_move.svg
     :width: 800
@@ -225,7 +225,7 @@ or you can open it through the Dashboard menu :
 
 It looks like this
 
-    .. _fig_pi_existing_plugin_error:
+.. _fig_pi_existing_plugin_error:
 
 .. figure:: /image/plugin_development/pi_existing_plugin_error.svg
     :width: 800
@@ -238,17 +238,17 @@ In the above capture, we see that the first line indicates the moment we clicked
 
 In the following we see that an error appeared: **Unknown command (2)**. The least we can say is that it is not crystal clear to deduce the error from this!
 
-At this point, we will not escape from digging into the code. If you do not feel like it, there is a last but very important thing that you can do, which is to **report the bug**. Try to detail as much as possible every step of your problem, and copy paste the part of the log file that is important. Even if you do not provide any solution, this reporting will be a usefull step to make PyMoDAQ better.
+At this point, we will not escape from digging into the code. If you do not feel like it, there is a last but very important thing that you can do, which is to **report the bug**. Try to detail as much as possible every step of your problem, and copy paste the part of the log file that is important. Even if you do not provide any solution, this reporting will be a useful step to make PyMoDAQ better.
 
 You dispose of several ways to do so.
 
 (1) Leave a message in the PyMoDAQ mailing list pymodaq@services.cnrs.fr.
 
-(2) Leave a message to the developper of the plugin.
+(2) Leave a message to the developer of the plugin.
 
 (3) Raise an issue on the GitHub repository associated to the plugin (you need to create an account, which is free). This last option is the most efficient because it targets precisely the code that raises a problem. Plus it will stay archived and visible to anyone that would face the same problem in the future.
 
-    .. _fig_github_raise_issue:
+.. _fig_github_raise_issue:
 
 .. figure:: /image/plugin_development/github_raise_issue.svg
     :width: 800
@@ -280,7 +280,7 @@ __ https://learn.microsoft.com/en-us/troubleshoot/windows-client/deployment/dyna
 
 **The whole thing of the gold route is to find how to talk to the DLL through Python.**
 
-In our example, PI developped a DLL library that is common to a lot of its controllers, called the *GCS 2.0 library* (it is the 2.0 version that is adapted to our controller). The `associated documentation`__ is quite impressive at first sight: 100+ (harsh!) pages.
+In our example, PI developed a DLL library that is common to a lot of its controllers, called the *GCS 2.0 library* (it is the 2.0 version that is adapted to our controller). The `associated documentation`__ is quite impressive at first sight: 100+ (harsh!) pages.
 
 __ https://github.com/quantumm/pymodaq_plugins_physik_instrumente/blob/E-870/docs/E870/PI_GCS_2_0_DLL_SM151E220.pdf
 
@@ -301,7 +301,7 @@ PIPython wrapper
 
 Now that we introduced the concepts of DLL and Python wrapper, let's continue with the same philosophy. We want to be efficient. We want to go straight to the point and code as little as possible. We are probably not the first ones to want to control our PI actuator with a Python script! Asking a search engine about *"physik instrumente python"*, we directly end up to the PI Python wrapper called *PIPython*.
 
-    .. _fig_pipython_github_page:
+.. _fig_pipython_github_page:
 
 .. figure:: /image/plugin_development/pipython_github_page.png
     :width: 600
@@ -313,7 +313,7 @@ We can now understand a bit better the error given in the PyMoDAQ log earlier. I
 .. note::
     All the Python packages of your environment are stored in the *site-packages* folder. In our case the complete path is *C:\\Users\\<OS username>\\Anaconda3\\envs\\pmd_dev\\Lib\\site-packages*. Be careful to not end up in the *base* environment of Anaconda, which is located at *C:\\Users\\<OS username>\\Anaconda3\\Lib\\site-packages*.
 
-That's great news! The PI developpers did a great job, and this will save us a lot of time. Unfortunately, this is not always the case. There are still some less serious suppliers that do not provide an open-source Python wrapper. You should consider this as a serious argument *before* you buy your lab equipment, as it can save you a lot of time and struggle. Doing so, you will put some pressure on the suppliers to develop Python open-source code, so that we can free our lab instruments!
+That's great news! The PI developers did a great job, and this will save us a lot of time. Unfortunately, this is not always the case. There are still some less serious suppliers that do not provide an open-source Python wrapper. You should consider this as a serious argument *before* you buy your lab equipment, as it can save you a lot of time and struggle. Doing so, you will put some pressure on the suppliers to develop Python open-source code, so that we can free our lab instruments!
 
 External open-source libraries
 ------------------------------
@@ -344,7 +344,7 @@ __ https://github.com/AlexShkarin/pyLabLib
 
 PyLabLib is extremely well documented and the drivers it provides are of extremely good quality: a reference!
 
-    .. _fig_pylablib_page:
+.. _fig_pylablib_page:
 
 .. figure:: /image/plugin_development/pylablib_page.png
     :width: 500
@@ -393,13 +393,13 @@ __ https://pyvisa.readthedocs.io/en/latest/
 
     The PyMeasure website.
 
-**Installation of external librairies**
+**Installation of external libraries**
 
 The installation of those libraries in our environment cannot be simpler:
 
 ``(pmd_dev) >pip install <library name>``
 
-This list is of course not exhaustive. Those external ressources are precious, they will often provide a good solution to start with!
+This list is of course not exhaustive. Those external resources are precious, they will often provide a good solution to start with!
 
 Back to PIPython wrapper
 ------------------------
@@ -438,7 +438,7 @@ __ https://www.spyder-ide.org/
 
 Let's open it and create a new file that we call *script_pmd_pi_plugin.py* and copy-paste the script.
 
-It is important that you configure Spyder properly so that the *import* statement at the begining of the file will be done in our Python environment, where we installed the PIPython package. For this, click on the *settings* icon as indicated in the following capture.
+It is important that you configure Spyder properly so that the *import* statement at the beginning of the file will be done in our Python environment, where we installed the PIPython package. For this, click on the *settings* icon as indicated in the following capture.
 
 .. figure:: /image/plugin_development/spyder_pipython_script_popup_white.svg
     :width: 600
@@ -452,7 +452,7 @@ The following window will appear. Go to the *Python interpreter* tab and select 
 
     Configure the good Python interpreter in Spyder.
 
-Let's now launch the script clicking the *Run* button. A pop-up window appears. We have to select our controller, which is uniquely identify by its serial number (SN). In our exemple it is the one that is underlined in blue in the capture. It seems like nothing much happens...
+Let's now launch the script clicking the *Run* button. A pop-up window appears. We have to select our controller, which is uniquely identify by its serial number (SN). In our example it is the one that is underlined in blue in the capture. It seems like nothing much happens...
 
 .. figure:: /image/plugin_development/spyder_connect_gcs_object.svg
     :width: 800
@@ -556,7 +556,7 @@ Ok let just tests the other axis, we modify the previous script with a *2* as th
 
 Another error... Erf! That was too easy apparently!
 
-Here, the DLL documentation will not be of great help. It is not clear what is the difference between an *axis* and a *channel*. We rather have to remember what we learnt from the controller manual at the begining of this tutorial. The E870 has actually only one *channel* that is followed by a demultiplexer. So actually, what we have to do, when we want to control another axis, is to change the configuration of the demultiplexer, which is explained in the *Demultiplexing* section of the manual. Here are described the proper GCS commands to change the axis.
+Here, the DLL documentation will not be of great help. It is not clear what is the difference between an *axis* and a *channel*. We rather have to remember what we learnt from the controller manual at the beginning of this tutorial. The E870 has actually only one *channel* that is followed by a demultiplexer. So actually, what we have to do, when we want to control another axis, is to change the configuration of the demultiplexer, which is explained in the *Demultiplexing* section of the manual. Here are described the proper GCS commands to change the axis.
 
 .. figure:: /image/plugin_development/demultiplexing.svg
     :width: 600
@@ -572,7 +572,7 @@ Let's translate that into a Python script
 
 After running again the script with the OSM command, we actually command the second axis! :D
 
-This is the end of the gold route! That was the most difficult part of the tutorial. Because there is no global standard about how to write a DLL library, it is always a bit different depending on the device you want to control. We are in this route very dependent on the quality of the work of the developpers of our supplier, especially on the documentation. Thus, it is always a bit of an investigation throughtout all the documentations and the libraries available on the internet.
+This is the end of the gold route! That was the most difficult part of the tutorial. Because there is no global standard about how to write a DLL library, it is always a bit different depending on the device you want to control. We are in this route very dependent on the quality of the work of the developers of our supplier, especially on the documentation. Thus, it is always a bit of an investigation throughtout all the documentations and the libraries available on the internet.
 
 All this work has been the opportunity for us to understand in great details the working principles of our device, and to get a *complete* mastering of all its functionalities. We now master the basics to order anything that is authorized by the GCS library to our controller through Python scripts!
 
@@ -583,11 +583,11 @@ I've found nothing to control my device with Python! :(
 
 In the example of this tutorial, our supplier did a good job and provides a good Python wrapper. It was then relatively simple.
 
-If in your case, after a thorough investigation of your supplier website and external libraries you found no ressource, it is time to take your phone and call your supplier. He may have a solution for you. If he refuses to help you, then you will have to write the Python wrapper by your own. It is a piece of work, but doable!
+If in your case, after a thorough investigation of your supplier website and external libraries you found no resource, it is time to take your phone and call your supplier. He may have a solution for you. If he refuses to help you, then you will have to write the Python wrapper by your own. It is a piece of work, but doable!
 
 First, you will need the DLL documentation and the .dll file.
 
-Then, one problem you will have to face is that the Python types are different from C, the langage that is used in the DLL. You thus have to make more rigorous type declarations that you would do with Python. Hopefully, the `ctypes`__ library is here to help you! The PIPython wrapper itself uses this library (for example see: pipython/pidevice/interfaces/gcsdll.py).
+Then, one problem you will have to face is that the Python types are different from C, the language that is used in the DLL. You thus have to make more rigorous type declarations that you would do with Python. Hopefully, the `ctypes`__ library is here to help you! The PIPython wrapper itself uses this library (for example see: pipython/pidevice/interfaces/gcsdll.py).
 
 __ https://docs.python.org/3/library/ctypes.html
 
@@ -620,7 +620,7 @@ __ https://github.com/torvalds/linux
 
 __ https://github.com/wikimedia/mediawiki
 
-It is based on *Git* that is currently the most popular *version control software*. It is made to keep track of every modification that has been made in a folder, and to allow multiple persons to work on the same project. It is a very powerful tool. If you do not know about it, we recommand you to make a few research to understand the basic concepts. In the following, we will present a concrete example about how to use it.
+It is based on *Git* that is currently the most popular *version control software*. It is made to keep track of every modification that has been made in a folder, and to allow multiple persons to work on the same project. It is a very powerful tool. If you do not know about it, we recommend you to make a few research to understand the basic concepts. In the following, we will present a concrete example about how to use it.
 
 The following preparation will look quite tedious at first sight, but you will understand the beauty of it by the end of the tutorial ;)
 
@@ -712,7 +712,7 @@ Understanding this command is not straightforward. In your Python environment, t
 
     Content of the *site-packages* folder of our *pmd_dev* environment.
 
-The subfolders that you find inside correspond to the Python packages that are installed within this environment. A general rule is that **you should never modify manually anything in this folder**. Those folders contain the exact versions of each package that is installed in our environment. If we modify them in a dirty way (not versioned), we will very fast loose the control about our modifications. The *edition* option "*-e*" of *pip* is the solution to work in a clean way, it allows to simulate that our package is installed in the environment. This way, during the development period of our plugin, we can safely do any modification in our folder *C:\\Users\\<OS username>\\local_repository\\pymodaq_plugins_physik_instrumente* (refered to by the "." in the command) and it will behave as if it was in the *site-packages*. To check that this last command executed properly, you can check that you have a file called *pymodaq_plugins_physik_instrumente.egg-link* that has been created in the *site-packages* folder. Note that *pip* knows with which Python environment to deal with because we have activated *pmd_dev*.
+The subfolders that you find inside correspond to the Python packages that are installed within this environment. A general rule is that **you should never modify manually anything in this folder**. Those folders contain the exact versions of each package that is installed in our environment. If we modify them in a dirty way (not versioned), we will very fast loose the control about our modifications. The *edition* option "*-e*" of *pip* is the solution to work in a clean way, it lets us simulate that our package is installed in the environment. This way, during the development period of our plugin, we can safely do any modification in our folder *C:\\Users\\<OS username>\\local_repository\\pymodaq_plugins_physik_instrumente* (referred to by the "." in the command) and it will behave as if it was in the *site-packages*. To check that this last command executed properly, you can check that you have a file called *pymodaq_plugins_physik_instrumente.egg-link* that has been created in the *site-packages* folder. Note that *pip* knows with which Python environment to deal with because we have activated *pmd_dev*.
 
 Open the package with an adapted IDE
 ------------------------------------
@@ -733,7 +733,7 @@ You can for example configure the interface so that it looks like the following 
 .. figure:: /image/plugin_development/pycharm_interface.svg
     :width: 800
 
-    PyCharm interface. **Left panel**: tree structure of the folders that are included in the PyCharm project. **Center**: edition of the file. **Right panel**: structure of the file. Here you found the different methods and argument of the Python class that are defined in the file. **Bottom**: different functionalities that are extremely usefull: a Python console, a terminal, a debugger, integration of Git...
+    PyCharm interface. **Left panel**: tree structure of the folders that are included in the PyCharm project. **Center**: edition of the file. **Right panel**: structure of the file. Here you found the different methods and argument of the Python class that are defined in the file. **Bottom**: different functionalities that are extremely useful: a Python console, a terminal, a debugger, integration of Git...
 
 In the left panel, you will find the folder corresponding to our repository, so that you can easily open the files you are interested in. We will also add in the project the PyMoDAQ core folder, so that we can easily call some entry points of PyMoDAQ. To do so, go to *File > Open* and select the PyMoDAQ folder. Be careful to not get lost in the tree structure, you have to go select the select the folder that is in the good environment. In this case *C:\\Users\\<OS username>\\Anaconda3\\envs\\pmd_dev\\Lib\\site-packages\\pymodaq* (in particular, do not mistake with the *site-packages* of the base Anaconda environment that is located at *C:\\Users\\<OS username>\\Anaconda3\\Lib\\site-packages*), click *OK* and then *Attach*.
 
@@ -758,7 +758,7 @@ During our first test of the plugin, earlier in this tutorial, we noticed that t
 
     See the breakpoints inside your PyCharm project.
 
-When you run a file in DEBUG mode (bug button instead of play button), it means that PyCharm will execute the file until it finds an activated breakpoint. It will then stop the execution and wait for orders: you can then resume the program up to the next breakpoint, or execute lign by lign, rerun the program from the begining...
+When you run a file in DEBUG mode (bug button instead of play button), it means that PyCharm will execute the file until it finds an activated breakpoint. It will then stop the execution and wait for orders: you can then resume the program up to the next breakpoint, or execute lign by lign, rerun the program from the beginning...
 
 When you run the DEBUG mode, notice that a new *Debug* panel appears at the bottom of the interface. The *View breakpoints* button will popup a window so that you see where are the breakpoints *within all your PyCharm project*, that is to say within all the folders that you *attached* to your project, and that are present in the tree structure of the *Project panel*. You can also deactivate a breakpoint, in that case it will be notified with a red circle.
 
@@ -784,7 +784,7 @@ Let's go there to see what happens. We can attach the *pipython* package to our 
 Write the class for our new instrument
 --------------------------------------
 
-Coding a PyMoDAQ plugin actually consists in writting a Python class with specific conventions such that the PyMoDAQ core knows where to find the installed plugins and where to call the correct methods.
+Coding a PyMoDAQ plugin actually consists in writing a Python class with specific conventions such that the PyMoDAQ core knows where to find the installed plugins and where to call the correct methods.
 
 The `PyMoDAQ plugins template`__ repository is here to help you follow those conventions and such that you have to do the minimum amount of work. Let see what it looks like!
 
@@ -808,7 +808,7 @@ Within each of the first two subfolders, you will find a Python file defining a 
 
     Definition of the DAQ_Move_Template class.
 
-As you can see the structure of the instrument class is already coded. What we have to do is to follow the comments associated to each line, and insert the scripts we have developped in a previous section (see *gold route*) in the right method.
+As you can see the structure of the instrument class is already coded. What we have to do is to follow the comments associated to each line, and insert the scripts we have developed in a previous section (see *gold route*) in the right method.
 
 There are *naming conventions* that should be followed:
 
@@ -888,7 +888,7 @@ Notice that the import of the wrapper is very similar to what we have done in th
 
    See :ref:`hardware_discovery_API` for the full API reference.
 
-Notice that in the class declaration not all the parameters are visible. Most of them are declared in the *comon_parameters_fun* that declares all the parameters that are common to every plugin. But if at some point you need to add some specific parameter for your instrument, you just have to add an element in this *params* list, and it will directly be displayed and controllable through the DAQ_Move UI! You should fill in a *title*, a *name*, a *type* of data, a *value* ... You will find this kind of tree everywhere in the PyMoDAQ code. Copy-paste the first lign for exemple and see what happens when you execute the code ;)
+Notice that in the class declaration not all the parameters are visible. Most of them are declared in the *comon_parameters_fun* that declares all the parameters that are common to every plugin. But if at some point you need to add some specific parameter for your instrument, you just have to add an element in this *params* list, and it will directly be displayed and controllable through the DAQ_Move UI! You should fill in a *title*, a *name*, a *type* of data, a *value* ... You will find this kind of tree everywhere in the PyMoDAQ code. Copy-paste the first lign for example and see what happens when you execute the code ;)
 
 To modify the value of such a parameter, you will use something like
 
@@ -914,7 +914,7 @@ As mentioned before, the *ini_stage* method is triggered when the user click the
 
     *ini_stage* method of our PI E870 instrument class.
 
-Compared to the initial plugin, we simplified this method by removing the functions that were intended for close-loop operation. Plus we only consider the USB connexion. The result is that our controller initializes correctly now: the LED is green!
+Compared to the initial plugin, we simplified this method by removing the functions that were intended for close-loop operation. Plus we only consider the USB connection. The result is that our controller initializes correctly now: the LED is green!
 
 .. figure:: /image/plugin_development/green_light.png
     :width: 400
@@ -994,7 +994,7 @@ In the Git vocabulary, *pushing* means that you send your work to your *remote r
 
     The *git push* command updated our remote repository.
 
-From now on, anyone who has an internet connexion have access to this precise version of our code.
+From now on, anyone who has an internet connection have access to this precise version of our code.
 
 .. note::
     You may wonder how Git knows where to push? This has been configured when we cloned our remote repository. You can ask what is the current address configured of your remote repository (named *origin*) with the *git remote -v* command.

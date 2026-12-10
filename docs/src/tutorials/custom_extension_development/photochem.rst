@@ -1,7 +1,7 @@
 :orphan:
 
-Work in Progress Watching a photochemical reaction
-==================================================
+Watching a photochemical reaction :bdg-warning:`In development`
+===============================================================
 
 Outline
 -------
@@ -118,7 +118,7 @@ The following sketch shows the extension of the previously used arrangement. Usi
 .. image:: /image/tutorial_extension/sketch-photochem.png
 
 
-This permits to correct for drifts of the lamp spectrum over the course of the experiment. However, it doesn't permit to automatically take a reference of the lamp spectrum :math:`R` because the two beam paths are not identic. :math:`R` has still to be recorded by manually inserting a pure sample solvent at the begin of the experiment. :math:`I_0`, the incident intensity monitored through the additional beam path, has to be recorded previous to the experiment as well. During the experiment and when needed, the shutters can be switched such that :math:`I_0^\prime`, the incident intensity during the experiment, can be re-measured. Without drifts one should have :math:`I_0^\prime=I_0`. The corrected absorption is then given by
+This lets you correct for drifts of the lamp spectrum over the course of the experiment. However, it doesn't let you automatically take a reference of the lamp spectrum :math:`R` because the two beam paths are not identic. :math:`R` has still to be recorded by manually inserting a pure sample solvent at the begin of the experiment. :math:`I_0`, the incident intensity monitored through the additional beam path, has to be recorded previous to the experiment as well. During the experiment and when needed, the shutters can be switched such that :math:`I_0^\prime`, the incident intensity during the experiment, can be re-measured. Without drifts one should have :math:`I_0^\prime=I_0`. The corrected absorption is then given by
 
 .. math::
    A(\lambda) = -\log_{10}\left(\frac S{I^\prime}\cdot\frac{I_0}R\right).

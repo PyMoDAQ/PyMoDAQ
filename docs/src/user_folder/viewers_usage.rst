@@ -39,7 +39,7 @@ Viewer0D
 The Viewer0D plots the history of scalar data: each new value is added at the end of its curve, see
 :numref:`viewer0D_fig`.
 
-   .. _viewer0D_fig:
+.. _viewer0D_fig:
 
 .. figure:: /image/viewers/viewer0D.png
    :alt: Viewer0D with two channels
@@ -75,7 +75,7 @@ Viewer1D
 
 The Viewer1D plots one or several waveforms against their axis, see :numref:`viewer1D_fig`.
 
-   .. _viewer1D_fig:
+.. _viewer1D_fig:
 
 .. figure:: /image/viewers/viewer1D.png
    :alt: Viewer1D with two traces
@@ -113,7 +113,7 @@ Viewer2D
 The Viewer2D plots images, see :numref:`viewer2D_fig`. When the data object holds several arrays, they are displayed as
 the red, green and blue layers of the image.
 
-   .. _viewer2D_fig:
+.. _viewer2D_fig:
 
 .. figure:: /image/viewers/viewer2D.png
    :alt: Viewer2D with two channels
@@ -169,7 +169,7 @@ crosshair of the navigation panel, the navigation panel shows the result of a ma
 signal panel for all navigation positions. The panel on the left displays the shape of the data and lets you change
 which axes are navigation or signal.
 
-   .. _viewerND_fig:
+.. _viewerND_fig:
 
 .. figure:: /data_management/plotting_data/viewerND_4D_2D_2D.png
    :alt: ViewerND with two navigation axes
@@ -207,7 +207,7 @@ each channel at this position are printed on the left of the toolbar, and it dis
 its lines: the horizontal one below the image, the vertical one on its right, and the history of the value at its
 position in the bottom right corner, see :numref:`viewer2D_crosshair_fig`.
 
-   .. _viewer1D_crosshair_fig:
+.. _viewer1D_crosshair_fig:
 
 .. figure:: /image/viewers/viewer1D_crosshair.png
    :alt: Viewer1D with the crosshair
@@ -260,7 +260,7 @@ Each ROI produces new data, computed every time the viewer receives data:
   panels: horizontal lineouts below the image, vertical lineouts on its right, and the history of the scalars in the
   bottom right corner, see :numref:`viewers_rois_2D_fig`.
 
-   .. _viewers_rois_fig:
+.. _viewers_rois_fig:
 
 .. figure:: /image/viewers/viewer1D_rois.png
    :alt: Viewer1D with two ROIs and the ROIs dock
@@ -308,7 +308,7 @@ depends on the plugin. Typical uses are:
 If a plugin doesn't use it, moving the ROI select has no effect. To use it in your own plugin, see
 :ref:`plugin_roi_select`.
 
-   .. _viewer2D_roi_select_fig:
+.. _viewer2D_roi_select_fig:
 
 .. figure:: /image/viewers/viewer2D_roi_select.png
    :alt: Viewer2D with the ROI select

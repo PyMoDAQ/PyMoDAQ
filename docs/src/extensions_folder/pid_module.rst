@@ -1,6 +1,6 @@
 .. _PID_module:
 
-PID Module
+PID module
 ==========
 
 Introduction
@@ -18,14 +18,14 @@ https://www.youtube.com/watch?v=u8ifY4WqQEA
 The PID module is useful if you would like to control a parameter of a physical system (a temperature, the length of an interferometer, the beam pointing of a laser…). In order to achieve this, you need a set of detectors to read the current state of the system, an interpretation of this reading, and a set of actuators to perform the correction.
 
 .. note::
-    Notice that the speed of the corrections that can be achieved with this module are inherently limited below 100 Hz, because the feedback system uses a computer. If you need a faster correction, you should probably consider an analogic solution.
+    Notice that the speed of the corrections that can be achieved with this module is inherently limited below 100 Hz, because the feedback system uses a computer. If you need a faster correction, you should probably consider an analog solution.
 
 First example: a boiler
 ^^^^^^^^^^^^^^^^^^^^^^^
 
-Let consider this physical system. Some water is put in a jar, let say we want to keep the temperature of the water to 40°C, this is our **setpoint**. The system is composed of a heating element (an actuator), and a thermometer (a detector).
+Let us consider this physical system. Some water is put in a jar, let us say we want to keep the temperature of the water to 40°C, this is our **setpoint**. The system is composed of a heating element (an actuator), and a thermometer (a detector).
 
-    .. _fig_boiler:
+.. _fig_boiler:
 
 .. figure:: /image/PID_Module/PIDModelMock.png
     :alt: boiler scheme
@@ -50,7 +50,7 @@ The PID Model
 
 Depending on the system you want to control, there will be a different number of actuators or detectors, and a different logic. For example, if you want to control the pointing of a laser on a camera, you will need a motorized optical mount to hold a mirror with two actuators that control the tip and tilt axes, what we call a **beam steering system**. The way you calculate your error signal will be different: you will need a way to define the center of the laser beam on the camera, like the barycenter of the illuminated pixels, and the error signal will be a 2D vector, one for the vertical and one for the horizontal direction.
 
-    .. _fig_beam_steering:
+.. _fig_beam_steering:
 
 .. figure:: /image/PID_Module/beam_steering_scheme.svg
     :alt: beam steering scheme
@@ -58,9 +58,9 @@ Depending on the system you want to control, there will be a different number of
 
     The beam steering scheme.
 
-Another exemple consists it propagating a continuous laser in the two arms of an interferometer to produce an interference pattern. The phase of the fringes depending on the difference in the arms' lengths, it is possible to retrieve an error signal from this interference pattern to lock the interferometer, or even to sweep its length while it is locked.
+Another example consists in propagating a continuous laser in the two arms of an interferometer to produce an interference pattern. The phase of the fringes depending on the difference in the arms' lengths, it is possible to retrieve an error signal from this interference pattern to lock the interferometer, or even to sweep its length while it is locked.
 
-    .. _fig_interferometer:
+.. _fig_interferometer:
 
 .. figure:: /image/PID_Module/interferometer_scheme.png
     :width: 500
@@ -142,19 +142,19 @@ In the main menu go to
 
 **Tools > Experiments > New Experiment**
 
-Under the Moves section add two actuators by selecting **BeamSteering** in the menu, and configure them as follow. The **controller ID** parameter could be different from the picture in your case. Let this number unchanged for the first actuator, but it is important that all the two actuators and the detector have the same controller ID number. It is also important that the controller status of the first actuator be **Master**, and that the status of the second actuator and the detector be **Slave**. (This configuration is specific to the demonstration. Underneath the actuators and the detector share a same virtual controller to mimic a real beam steering system, but you do not need to understand that for now!)
+Under the Moves section add two actuators by selecting **BeamSteering** in the menu, and configure them as follows. The **controller ID** parameter could be different from the picture in your case. Let this number unchanged for the first actuator, but it is important that all the two actuators and the detector have the same controller ID number. It is also important that the controller status of the first actuator be **Master**, and that the status of the second actuator and the detector be **Slave**. (This configuration is specific to the demonstration. Underneath the actuators and the detector share a same virtual controller to mimic a real beam steering system, but you do not need to understand that for now!)
 
 
-    .. _fig_actuators_config:
+.. _fig_actuators_config:
 
 .. figure:: /image/PID_Module/PID_settings_actuators.png
     :width: 350
 
     The mock actuators configuration.
 
-Now, add a 2D detector by selecting **DAQ2D/MockCamera** in the menu, and configure it as follow
+Now, add a 2D detector by selecting **DAQ2D/MockCamera** in the menu, and configure it as follows
 
-    .. _fig_camera_config:
+.. _fig_camera_config:
 
 .. figure:: /image/PID_Module/PID_settings_detector.png
     :width: 350
@@ -186,9 +186,9 @@ The loading of the PID module is done through the dashboard menu
 It will popup a new window (the numbers below refer to :numref:`fig_pid_module_interface`). In the parameter tree settings, look for the Model class parameter and select PIDModelBeamSteering, then press **(2) initialize the model**.
 
 
-Then **(3) intialize the PID** and **(4) start the PID** loop with the **PLAY** button. Notice that at this stage the corrections are calculated, but the piezo motors are not moving. It is only when you will **(5) untick the PAUSE button** that the corrections will be applied.
+Then **(3) initialize the PID** and **(4) start the PID** loop with the **PLAY** button. Notice that at this stage the corrections are calculated, but the piezo motors are not moving. It is only when you will **(5) untick the PAUSE button** that the corrections will be applied.
 
-    .. _fig_pid_module_interface:
+.. _fig_pid_module_interface:
 
 .. figure:: /image/PID_Module/PID_layout_2.png
     :width: 700
@@ -196,7 +196,7 @@ Then **(3) intialize the PID** and **(4) start the PID** loop with the **PLAY** 
     The PID module interface.
 
 
-Once you start the PID, you will immedialy get information on the effective time taken by the PID to send commands. This is indicated by the **(8) Time per loop (ms)** settings . This tells you the minimum sample time that you can achieve with your current acquisition settings. Overall, it mostly depends on your detector acquisition time.
+Once you start the PID, you will immediately get information on the effective time taken by the PID to send commands. This is indicated by the **(8) Time per loop (ms)** settings . This tells you the minimum sample time that you can achieve with your current acquisition settings. Overall, it mostly depends on your detector acquisition time.
 **(9) The sample time** is the time that the PID will wait before giving its instruction. The minimum time cannot be lower than the one given by **(8)** but you can ask to wait for longer times to avoid fast oscillations. In that case, after the acquisition, the PID loop will wait until the time spent in the loop is equal to the sample time.
 Lastly, the refresh plot time is the information that will be given by the PID on the GUI for the user. Once the refresh plot time is finished, a signal will be sent to the GUI to display the current value in  the **(12) Value** spinbox and will update the **(13) Stability** spinbox. In addition, the input/output value of the PID will also be plotted on the PID input/output
 The **(13) Stability** value is obtained by calculating the standard deviation over the last X values where X is the **(7) queue length** that you can find in the main settings. This tool is particularly useful as it gives you a numerical value to evaluate relative spread of your distribution and you can check its evolution according: (1) to the conditions in your experiment to find the largest source of noise and (2) the PID settings.
@@ -212,7 +212,7 @@ If we put them too low, the feedback system will only send tiny corrections, and
 
 If we increase them, then our system will be able to move much faster.
 
-The units of the output limits are the same as the piezo motors, let say in microns. Put an output limit to +500 means "If at any time the PID outputs a correction superior to 500 microns, then only correct 500 microns."
+The units of the output limits are the same as the piezo motors, let us say in microns. Put an output limit to +500 means "If at any time the PID outputs a correction greater than 500 microns, then only correct 500 microns."
 
 The output limits are not here to slow down the correction, if we want to do that we can decrease the proportional parameter (see next section). They are here to define what we consider as a crazy correction.
 
@@ -233,7 +233,7 @@ We will not go further in this documentation about how to configure a PID filter
 Automatic control of the setpoints
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Let us imagine now that we want to use this beam to characterize a sample, and that we need a long acquisition time at each position of the beam on the sample to perform our measurement. Up to now our feedback system allows to keep a stable position on the sample, which is nice. But it would be even better to be able to scan the surface of the sample automatically rather than moving the setpoints manually. That is the purpose of this section!
+Let us imagine now that we want to use this beam to characterize a sample, and that we need a long acquisition time at each position of the beam on the sample to perform our measurement. Up to now our feedback system lets us keep a stable position on the sample, which is nice. But it would be even better to be able to scan the surface of the sample automatically rather than moving the setpoints manually. That is the purpose of this section!
 
 In order to do that, we will create virtual actuators on the dashboard that will control the setpoints of the PID module. Then, PyMoDAQ will see them as standard actuators, which means that we will be able to use any of the other modules, and in particular, perform any scan that can be configured with the DAQ_Scan module.
 
@@ -247,7 +247,7 @@ Those virtual actuators can be manipulated as normal actuators, and you can ask 
 
 **Extensions > Do scans**
 
-    .. _fig_scan_configuration:
+.. _fig_scan_configuration:
 
 .. figure:: /image/PID_Module/scan_configuration_v8.png
     :width: 600
@@ -271,7 +271,7 @@ Some popup windows will ask you to name your scan. This is not important here. C
 The beam should follow automatically the scan that we have defined. Of course in this demonstration with a virtual system, this sounds quite artificial, but if you need to perform stabilized scans with long acquisition times, this feature can be very useful!
 
 
-    .. _fig_scan_on_camera:
+.. _fig_scan_on_camera:
 
 .. figure:: /image/PID_Module/scan_on_camera.png
     :width: 500
@@ -280,7 +280,7 @@ The beam should follow automatically the scan that we have defined. Of course in
 
 **Stabilization between scan positions**
 
-So far, there is not much difference during the scan compared than with a standard actuator. However, the stabilization is constantly ongoing and it is possible that our position is not yet completely stabilized when we start the acquisition. Sometimes, it does not matter as you can just spend more time acquiring but for high-precision measurement this can be a drawback as you have to make sure you do not induce artifacts in your data from a bad stabilization.
+So far, there is not much difference during the scan compared with a standard actuator. However, the stabilization is constantly ongoing and it is possible that our position is not yet completely stabilized when we start the acquisition. Sometimes, it does not matter as you can just spend more time acquiring but for high-precision measurement this can be a drawback as you have to make sure you do not induce artifacts in your data from a bad stabilization.
 
 .. figure:: /image/PID_Module/check_stability.png
     :width: 300
@@ -300,7 +300,7 @@ Notice there is a *models* folder next to the *hardware* folder, at the root of 
 This folder will contains the PID models.
 
 
-    .. _fig_pid_models_folder:
+.. _fig_pid_models_folder:
 
 .. figure:: /image/PID_Module/pid_package_structure.png
     :width: 300
@@ -309,7 +309,7 @@ This folder will contains the PID models.
 
 Then python will be able to probe into those as they have been configured as entry points during installation of the package. You should check that those lines are present in the *setup.py* file of your package.
 
-    .. _fig_pid_package_setup:
+.. _fig_pid_package_setup:
 
 .. figure:: /image/PID_Module/pid_package_setup.svg
     :width: 800
@@ -318,7 +318,7 @@ Then python will be able to probe into those as they have been configured as ent
 
 This declaration allows PyMoDAQ to find the installed models when executing the PID module. Internally, it will call the *get_models* method that is defined in the *daq_utils*.
 
-    .. _fig_get_models_method:
+.. _fig_get_models_method:
 
 .. figure:: /image/PID_Module/pid_get_models_method.png
     :width: 800
@@ -337,9 +337,9 @@ In the beam steering example, this corresponds to one actuator plugin (if you us
 
 The first thing to do is to check the `list of readily available plugins`__.
 
-The easy scenario is that you found that the plugins for your hardware are already developped. You then just have to test if they properly move or make an acquisition with the :ref:`DAQ Move <DAQ_Move_module>` and :ref:`DAQ Viewer <DAQ_Viewer_module>` modules. That's it!
+The easy scenario is that you found that the plugins for your hardware are already developed. You then just have to test if they properly move or make an acquisition with the :ref:`DAQ Move <DAQ_Move_module>` and :ref:`DAQ Viewer <DAQ_Viewer_module>` modules. That's it!
 
-If there is no plugin developped for the hardware you want to use, you will have to develop your own. Don't panic, that's quite simple! Everything is explained in the :ref:`Plugins <plugins>` section of the documentation, and in `this video`__. Moreover, you can find a lot of examples for any kind of plugins in the list given above and in the `GitHub repository of PyMoDAQ`__. If at some point, you stick on a problem, do not hesite to raise an issue in the GitHub repository or address your question to the mailing list pymodaq@services.cnrs.fr.
+If there is no plugin developed for the hardware you want to use, you will have to develop your own. Don't panic, that's quite simple! Everything is explained in the :ref:`Plugins <plugins>` section of the documentation, and in `this video`__. Moreover, you can find a lot of examples for any kind of plugins in the list given above and in the `GitHub repository of PyMoDAQ`__. If at some point, you stick on a problem, do not hesite to raise an issue in the GitHub repository or address your question to the mailing list pymodaq@services.cnrs.fr.
 
 .. note::
     It is not necessary that the plugins you use are declared in the same package as your model. Actually a model is in principle independent of the hardware. If you use plugins that are declared in other packages, you just need them to be installed in your python environment.
@@ -363,10 +363,10 @@ Similarly to :ref:`plugins <instrument_plugin_naming_convention>`, there exist n
 
 **Number of setpoints and naming of the control modules**
 
-The number of setpoints, their names, and the naming of the control modules are declared at the begining of the class declaration.
+The number of setpoints, their names, and the naming of the control modules are declared at the beginning of the class declaration.
 It is important that **those names are reported in the experiment file associated to the model**. We understand now that those names are actually set in the PID model class.
 
-    .. _fig_pid_model_configuration:
+.. _fig_pid_model_configuration:
 
 .. figure:: /image/PID_Module/pid_model_configuration.png
     :width: 900
@@ -380,7 +380,7 @@ There are two required methods in a PID model class:
 * **convert_input** that will translate the acquisitions of the detectors into an understandable input for the PID filter (which is defined in an external package).
 * **convert_output** that will translate the output of the PID filter(s) into an understandable order for the actuators.
 
-    .. _fig_pid_model_methods:
+.. _fig_pid_model_methods:
 
 .. figure:: /image/PID_Module/pid_model_methods.png
     :width: 800
@@ -422,19 +422,19 @@ Packages
 ^^^^^^^^
 
 * **PyMoDAQ/pymodaq_plugins_pid** This package contains some mock plugins and models to test the module without hardware. It is for development purposes and thus optional.
-* **PyMoDAQ/pymodaq_pid_models** This package stores the PID models that have already been developped. Better to have a look before developping its own!
+* **PyMoDAQ/pymodaq_pid_models** This package stores the PID models that have already been developed. Better to have a look before developing its own!
 
 General structure of the module
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-    .. _fig_pid_structure_overview:
+.. _fig_pid_structure_overview:
 
 .. figure:: /image/PID_Module/PID_StructureOverview.svg
     :width: 600
 
     The structure of the PID module.
 
-The **DAQ_PID** class is the main central class of the module.  It manages the initialization of the program: settings of the user interface, loading of the PID model, instanciation of the **PIDRunner** class… It also makes a bridge between the user, who acts through the UI, and the PIDRunner class, which is the one that is in direct relation with the detectors and the actuators.
+The **DAQ_PID** class is the main central class of the module.  It manages the initialization of the program: settings of the user interface, loading of the PID model, instantiation of the **PIDRunner** class… It also makes a bridge between the user, who acts through the UI, and the PIDRunner class, which is the one that is in direct relation with the detectors and the actuators.
 
 Since each of those classes is embbeded in a thread, the communication between them is done through the **command_pid_signal** and the **queue_command** method.
 
@@ -447,7 +447,7 @@ The PID loop
 
 The conductor of the PID loop is the **PIDRunner**, in particular the **start_PID** method. The workflow for each iteration of the loop can be mapped as in the following figure.
 
-    .. _fig_pid_loop:
+.. _fig_pid_loop:
 
 .. figure:: /image/PID_Module/PIDLoop.svg
     :width: 600

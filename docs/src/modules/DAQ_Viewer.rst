@@ -16,7 +16,7 @@ acquired (see :ref:`data_viewers`). The settings of the module are displayed in 
 shown or hidden from the toolbar. :numref:`figure_DAQ_Viewer` displays a DAQ_Viewer started as a stand alone
 application (``daq_viewer`` command) with a mock 2D detector.
 
-   .. _figure_DAQ_Viewer:
+.. _figure_DAQ_Viewer:
 
 .. figure:: /image/DAQ_Viewer/daq_viewer_window_settings.png
    :alt: DAQ_Viewer window
@@ -31,7 +31,7 @@ regions of interest in a *ROIs* dock. These docks can be detached from the windo
 Toolbar
 -------
 
-   .. _figure_DAQ_Viewer_toolbar:
+.. _figure_DAQ_Viewer_toolbar:
 
 .. figure:: /image/DAQ_Viewer/daq_viewer_toolbar.png
    :alt: DAQ_Viewer toolbar
@@ -106,7 +106,7 @@ initialization and the show actions).
 Hardware choice and initialization
 ----------------------------------
 
-   .. _figure_DAQ_Viewer_choice:
+.. _figure_DAQ_Viewer_choice:
 
 .. figure:: /image/DAQ_Viewer/daq_viewer_toolbar_uninit.png
    :alt: DAQ_Viewer toolbar before initialization
@@ -145,9 +145,9 @@ organized in three sections: the *Main Settings* (common to all detectors, UI an
 Main settings
 ^^^^^^^^^^^^^
 
-Main settings refers to settings common to all instrument plugin. They are mostly related to the UI control.
+Main settings refers to settings common to all instrument plugins. They are mostly related to the UI control.
 
-   .. _figure_DAQ_Viewer_settings:
+.. _figure_DAQ_Viewer_settings:
 
 .. figure:: /image/DAQ_Viewer/daq_viewer_main_settings.png
    :alt: settings
@@ -162,7 +162,7 @@ Main settings refers to settings common to all instrument plugin. They are mostl
 * **Dynamic**: type of the data (as it is, or cast into a given type such as ``uint8``, ``int16``, ``float32``...)
   in which the data will be displayed and saved. Default is ``as_is``
 * **Show data and process**: boolean for plotting (or not data in the data viewer)
-* **Refresh time (ms)**: used to slow down the refreshing of the display (but not of the eventual saving...)
+* **Refresh time (ms)**: used to slow down the refreshing of the display (but not of the saving, if any...)
 * **Naverage**: integer to set in order to do data averaging, see :ref:`hardware_averaging`. If the averaging is done
   by the DAQ_Viewer (not by the instrument), the standard error of the mean is attached to the averaged data, in their
   ``errors`` attribute.
@@ -172,7 +172,7 @@ Main settings refers to settings common to all instrument plugin. They are mostl
   non-stop averaging (current averaging value will be displayed just below, as *N Live aver.*, and can be reset with
   the |reset_live| button).  Could be used to check how much one should average, then set *Naverage* to this value
   The standard error of the mean is attached to the live averaged data too, in their ``errors`` attribute.
-* **Wait time (ms)**: Extra waiting time before sending data to viewer, can be used to cadence DAQ_Scan execution, or
+* **Wait time (ms)**: Extra waiting time before sending data to viewer, can be used to pace the DAQ_Scan execution, or
   data logging
 * **LECO options**: to connect the module to a LECO server (host, port and name of the module) and let other
   processes control it or receive its data, see :ref:`leco_communication`.
@@ -226,8 +226,8 @@ How to use the crosshair, the regions of interest (ROIs) and the ROI select of t
 Saving data
 -----------
 
-Data saved from the DAQ_Viewer are data objects has described in :ref:`data_objects` and their saving mechanism
-use one of the objects defined in :ref:`module_savers`. There are two possibilities to save data within the
+Data saved from the DAQ_Viewer are data objects as described in :ref:`data_objects` and their saving mechanism
+uses one of the objects defined in :ref:`module_savers`. There are two possibilities to save data within the
 DAQ_Viewer.
 
 *  The first one is a direct one using the |save| button to save the current data from the detector, it uses a
@@ -270,7 +270,7 @@ hood, see :ref:`h5saver_module`.
 * *New file* / *Browse file...*: start a new file or select an existing one
 * *Data format*: fill value and compression options (library and level [0-9]), see *pytables* documentation.
 
-   .. _figure_continuous:
+.. _figure_continuous:
 
 .. figure:: /image/DAQ_Viewer/daq_viewer_saver_settings.png
    :alt: continuous
@@ -291,7 +291,7 @@ formed from a *base name* followed by the date of the day and the time at which 
 enlargeable, *EnlData*) and a navigation axis corresponding to the timestamps at the time of each snapshot taken
 once the continuous saving has been activated (ticking the ``Do Save`` checkbox)
 
-   .. _figure_continuous_struct:
+.. _figure_continuous_struct:
 
 .. figure:: /image/DAQ_Viewer/continuous_data_structure.PNG
    :alt: continuous

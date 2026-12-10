@@ -18,12 +18,12 @@ change the experiment and state to restore on the fly.
 Introduction
 ------------
 
-This module has one main window, the launcher (:numref:`launcher`) where two spaces : a shortcuts part and a restoration part, separate by a vertical spacer.
+This module has one main window, the launcher (:numref:`launcher`), with two parts separated by a vertical line: a shortcuts part and a restoration part.
 The first, contains PyMoDAQ's extensions launch shortcuts.
 In this second space, the header allows you to navigate in the history entries, change configuration and load a dashboard with an experiment and a state.
-Finally, under the header, there is a material tree, who expose actuators and detectors used for selected experiment.
+Finally, under the header, there is a tree that shows the actuators and detectors of the selected experiment.
 
-  .. _launcher:
+.. _launcher:
 
 .. figure:: /image/launcher/launcher_caption.png
    :alt: launcher
@@ -36,7 +36,7 @@ Launcher features
 
 Launcher has graphical shortcuts to launch empty interface, such as command line. (see 1 part of illustration)
 
-  .. _launcher_shortcuts:
+.. _launcher_shortcuts:
 
 
 .. _launcher_default_dashboard_note:
@@ -45,17 +45,17 @@ Launcher has graphical shortcuts to launch empty interface, such as command line
 
     If you want to launch a ``default`` dashboard with default experiment and state, you can refer to the :ref:`Restore an experiment <launcher_restore_experiment>` section.
 
-For all shortcuts, please refer you to appropriate section for more details on how it works.
+For more details on what each shortcut opens, see the page of each module.
 
-To load an extension, select one in the combo box widget and click to arrow button. (see 2 part of illustration)
+To load an extension, select one in the combo box and click the arrow button (part 2 of the figure).
 Multiple extensions can be launched simultaneously. Extensions run in separate process from each other, as well as from the launcher and dashboard.
-So, if an extension encounter an issue, other modules are not affected.
+So, if an extension fails, the other modules are not affected.
 
 
 .. _launcher_restore_experiment:
 
 To restore an experiment click on |open_in_new| ``Launch`` button. The launcher will load a dashboard with selected experiment and state.
-You can modify experiment or state before restore an experiment, for exemple if the last time PyMoDAQ used an experiment and a state, the launcher suggests that but you can just modify state.
+You can modify the experiment or the state before restoring an experiment, for example if the last time PyMoDAQ used an experiment and a state, the launcher suggests that but you can just modify state.
 If the experiment that you want load is not suggest directly by the launcher or in :ref:`history <launcher_history>`, you can select any experiment and state, to use passive launcher experience.
 
 .. note::
@@ -70,13 +70,13 @@ If the experiment that you want load is not suggest directly by the launcher or 
 
 .. _launcher_history:
 
-By default, the launcher  display the last configuration used to make the dashboard restoration as quick as possible. But, you can navigate in the configurations history,
-who store date, hour, experiment and state used.
+By default, the launcher displays the last configuration used to make the dashboard restoration as quick as possible. But, you can navigate in the configurations history,
+which stores the date, hour, experiment and state used.
 
 You can navigate by navigation arrows or by date through the history. When the right configuration is set, you can change the state before to restore the dashboard.
 
 By default in the launcher, the history size is fixed at 20 items and does not keep duplicates entries.
-Meaning that, if a configuration (experiment + state) is chosen and this configurations was already recorded in the history,
+Meaning that, if a configuration (experiment + state) is chosen and this configuration was already recorded in the history,
 this previous entry is overwritten by the current one.
 
 This behaviour can be changed in the ``Preferences`` under ``Pymodaq`` > ``Launcher``. The maximum history size (number of stored entries)

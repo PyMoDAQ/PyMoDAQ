@@ -11,8 +11,8 @@
 .. figure:: /image/tutorial_create_github_account/github_logo.png
     :width: 200
 
-Create an account & raise an issue on GitHub
-============================================
+Create a GitHub account and raise an issue
+==========================================
 
 We present here how to create a free account on GitHub so that as a user of PyMoDAQ, we will know where to ask for help
 to the PyMoDAQ community or report a bug.
@@ -24,7 +24,7 @@ What is GitHub?
 
 `GitHub`__ is a free cloud service that **allows anyone to host an open-source project on distant servers**. PyMoDAQ is
 hosted on GitHub. As a PyMoDAQ user, we should know about it, even if we are not interested in the code. Indeed GitHub
-does not only host code, but it also proposes several features around it that allow to ease the communication within the
+does not only host code, but it also proposes several features around it that ease the communication within the
 community around the program (users or maintainers). So **if we face a problem with PyMoDAQ, that is where we should
 ask for help!**
 

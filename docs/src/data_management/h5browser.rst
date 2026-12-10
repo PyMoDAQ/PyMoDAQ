@@ -1,8 +1,8 @@
 
 .. _H5Browser_module:
 
-Data Browsing: the H5Browser module
-===================================
+H5Browser
+=========
 
 Introduction
 ++++++++++++
@@ -23,12 +23,12 @@ data viewer (type :ref:`NDviewer` that can display data dimensionality up to 4) 
 node
 .
 
-   .. _figure_h5browser:
+.. _figure_h5browser:
 
 .. figure:: /image/Utils/h5browser.PNG
    :alt: h5 browser
 
-   h5 browser to explore saved datas
+   h5 browser to explore saved data
 
 .. :download:`png <h5browser.png>`
 
@@ -37,7 +37,7 @@ Some options are available when right clicking on a node, see :numref:`figure_h5
 
 
 
-   .. _figure_h5browser_options:
+.. _figure_h5browser_options:
 
 .. figure:: /image/Utils/h5browser_right_click.PNG
    :alt: h5 browser

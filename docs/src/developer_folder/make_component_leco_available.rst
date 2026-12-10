@@ -1,7 +1,7 @@
 .. _leco_component_mixin:
 
-Making a PyMoDAQ Component Available Through LECO
-==================================================
+Making a PyMoDAQ component available through LECO
+=================================================
 
 This page is a developer guide explaining how to expose an existing PyMoDAQ component
 over the PyMoDAQ integrated `LECO`_ network.  The ``DashBoard`` class is used as a running example

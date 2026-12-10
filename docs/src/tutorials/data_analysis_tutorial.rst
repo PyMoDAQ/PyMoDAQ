@@ -1,8 +1,8 @@
 .. _data_analysis_tutorial:
 
 
-Tutorial On Data Manipulation and analysis
-==========================================
+Data manipulation and analysis
+==============================
 
 +------------------------------------+---------------------------------------+
 | Author email                       | sebastien.weber@cemes.fr              |
@@ -35,7 +35,7 @@ To be able to detect these oscillations, one needs to repeat the pump-probe scan
 PyMoDAQ allows this using the DAQ_Scan extension. One can specify how many scan should be performed and both the
 current scan and the averaged one are displayed live. However all the individual scans are saved as a multi-dimensional
 array. Moreover, because of the different time-scales (for electrons and for phonons) a "Sparse" 1D scan is used. It
-allows to quickly specify actuator values to be scanned in pieces (in the form of multiple `start:step:stop`). For
+lets you quickly specify actuator values to be scanned in pieces (in the form of multiple `start:step:stop`). For
 instance scanning the electronic time window using a low step value and the phonon time window with a higher time step.
 The scan is therefore perfectly sampled but the time needed for one scan is reduced.
 
@@ -44,7 +44,7 @@ the physics, it's not an issue as this notebook is here to show you how to load,
 
 
 
-  .. _pump_probe_fig:
+.. _pump_probe_fig:
 
 .. figure:: /image/tutorial_data_analysis/setup.png
    :alt: python
@@ -348,7 +348,7 @@ Phonons:
 
 For the phonons, it seems we have to analyse oscillations. The best for
 this is a Fourier Transform analysis. However because of the sparse scan
-the sampling at the begining is different from the one at the end. We’ll
+the sampling at the beginning is different from the one at the end. We’ll
 have to resample our data on a regular grid before doing Fourier
 Transform
 
@@ -475,7 +475,7 @@ Summary
 
 To summarize this tutorial, we learned to:
 
-* easily load data using the `DataLoader` object and its `load_data` method (also using the convenience `walk_nodes`
+* easily load data using the ``DataLoader`` object and its ``load_data`` method (also using the convenience ``walk_nodes``
   method to print all nodes from a file)
 * easily plot loaded data using the `plot` method (together with the adapted backend)
 * manipulate the data using its axes, navigation indexes, slicers and built in mathematical methods

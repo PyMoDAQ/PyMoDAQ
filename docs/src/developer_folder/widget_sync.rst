@@ -1,6 +1,6 @@
 .. _widget_sync:
 
-Widget Synchronization
+Widget synchronization
 ======================
 
 .. contents::

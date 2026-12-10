@@ -19,6 +19,52 @@ actuator hardware to go straight to the data acquisition of interest. It provide
 * a modular architecture to easily integrate new instruments in your setup
 * ... and many more features!
 
+.. grid:: 1 1 2 2
+   :gutter: 4
+   :class-container: pmd-landing-grid
+
+   .. grid-item-card:: :octicon:`rocket;1.8em;sd-text-primary` Get Started
+      :link: quick_start
+      :link-type: ref
+      :class-card: sd-p-3
+
+      Install PyMoDAQ and run your first acquisition in a few minutes.
+
+   .. grid-item-card:: :octicon:`book;1.8em;sd-text-primary` User Guide
+      :link: user_guide
+      :link-type: ref
+      :class-card: sd-p-3
+
+      Control modules, viewers, extensions, configuration, scripting, and the data model.
+
+   .. grid-item-card:: :octicon:`tools;1.8em;sd-text-primary` Developer Guide
+      :link: /developer
+      :link-type: doc
+      :class-card: sd-p-3
+
+      Write an instrument plugin or extension, or contribute to PyMoDAQ's core.
+
+   .. grid-item-card:: :octicon:`mortar-board;1.8em;sd-text-primary` Tutorials
+      :link: tutorials
+      :link-type: doc
+      :class-card: sd-p-3
+
+      Learn by example: your first plugin, data analysis, contributing, and stories from real labs.
+
+   .. grid-item-card:: :octicon:`list-unordered;1.8em;sd-text-primary` API Reference
+      :link: library_reference
+      :link-type: ref
+      :class-card: sd-p-3
+
+      The full API, generated from the source code docstrings.
+
+   .. grid-item-card:: :octicon:`people;1.8em;sd-text-primary` About/Community
+      :link: about_community
+      :link-type: ref
+      :class-card: sd-p-3
+
+      Project info, changelogs, other tools, and the PyMoDAQ ecosystem.
+
 .. raw:: html
 
    <div style="text-align: center">
@@ -32,26 +78,18 @@ French version `here`_
 
 .. _here: https://youtu.be/TrRy6HL3h3c
 
+Community and training
+-----------------------
+
+PyMoDAQ is maintained by a growing community of experimental physicists, and training sessions and
+gatherings of the community are organized every year.
 
 .. figure:: /image/JT_Pymodaq_2025.png
-   :alt: Pymodaq days
+   :alt: PyMoDAQ days
+   :width: 500
 
-   The 43 people attending the last PyMoDAQ days in Montpellier. This three days workshop allowed multiple discussions
-   on realisations, instrumentations, new and future features! See you in october 2026 for the nex PyMoDAQ Days in Orsay
-
-
-
-   .. _training:
-
-Next training sessions
-----------------------
-
-Training sessions and gathering of the community are organized every year.
-
-.. figure:: /image/flyer_pymodaq.png
-   :alt: Flyer_femto
-
-   Training sessions announcement and PyMoDAQ's days
+   The 43 people attending the last PyMoDAQ days in Montpellier. See you in october 2026 for the next
+   PyMoDAQ Days in Orsay!
 
 .. note::
    * Training session in Gif sur Yvette, France, 3-7 march 2026, `CNRS Formation Entreprise`_
@@ -61,48 +99,6 @@ Training sessions and gathering of the community are organized every year.
 .. _CNRS Formation Entreprise: https://cnrsformation.cnrs.fr/liste-stages-mc-PyMoDAq.html
 
 .. _Registration are open!: https://jt-pymodaq26.sciencesconf.org/index
-
-
-Overview
---------
-
-PyMoDAQ is an advanced user interface to control and synchronize detectors and actuators.
-Each of these have their independent interface called respectively :ref:`DAQ Viewer <DAQ_Viewer_module>` and
-:ref:`DAQ Move <DAQ_Move_module>` *control modules*.
-
-Detectors and actuators can be wrapped together in a :ref:`Dashboard_module` which implements a particular experimental
-setup.
-The Dashboard has functionalities to fully configure
-all its detectors and actuators and
-save their configurations in a :term:`experiment` file that will, at startup, load and initialize all modules.
-
-As soon as the Dashboard has been configured, all the :ref:`Dashboard Extensions <extensions>` can be used to perform
-advanced and
-automated tasks on the detectors and actuators.
-
-* the :ref:`DAQ Scan <DAQ_Scan_module>` is the most common one. It allows to scan one or several actuators while
-  acquiring and saving data from the detectors. A very large class or experiments can be performed with this extension.
-* the :ref:`DAQ Logger <DAQ_Logger_module>` allows to log all the parameters of an experiment.
-* the :ref:`PID extension <PID_module>` allows to lock a parameter of the experiment with a feedback loop on the
-  actuators.
-
-... to introduce a few of them!
-
-.. _overview_submodules:
-
-.. figure:: /image/pymodaq_diagram.png
-   :alt: overview
-
-   PyMoDAQ's Dashboard and its extensions: DAQ Scan for automated acquisitions, DAQ Logger for data logging and many
-   other.
-
-PyMoDAQ is maintained by a growing community of experimental physicists, and already implemented on many experiments.
-
-By contributing to its development, you will learn the cutting edge tools of professional developers and start
-experiencing how efficient it is
-to code in a collaborative way!
-
-Let’s go for a :ref:`quick_start`!
 
 Contact
 -------
@@ -124,29 +120,41 @@ If you would like to get updated with the evolutions of the project, please subs
 .. toctree::
    :maxdepth: 1
    :caption: Get Started
+   :hidden:
 
-   quick_start
+   Get Started <quick_start>
 
 .. toctree::
    :maxdepth: 2
    :caption: User Guide
+   :hidden:
 
-   user
+   User Guide <user>
 
 .. toctree::
    :maxdepth: 2
    :caption: Developer Guide
+   :hidden:
 
-   developer
+   Developer Guide <developer>
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Tutorials
+   :hidden:
+
+   tutorials
 
 .. toctree::
    :maxdepth: 1
    :caption: API Reference
+   :hidden:
 
-   api/api_doc
+   API Reference <api/api_doc>
 
 .. toctree::
    :maxdepth: 1
    :caption: About/Community
+   :hidden:
 
    about_community
