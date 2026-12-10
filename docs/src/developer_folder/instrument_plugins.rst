@@ -539,6 +539,7 @@ the ``commit_settings`` method of the plugin class and illustrated below (still 
 The ``param`` method argument is of the type ``Parameter`` (from ``pyqtgraph``):
 
 .. code-block:: python
+   :class: no-check
 
     def commit_settings(self,param):
         """
