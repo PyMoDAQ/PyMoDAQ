@@ -3,7 +3,7 @@
 
 What happens to a file
 ----------------------
-1. PyMoDAQ closes the h5 file. The :class:`~pymodaq_data.h5modules.file_actions.FileActions` registry
+1. PyMoDAQ closes the h5 file. The :class:`~pymodaq_data.h5modules.h5_file_events.H5FileEvents` registry
    tells the copier (:meth:`FileCopier.on_closed`).
 2. The copier does not copy at once: PyMoDAQ sometimes closes a file and opens it again to write more
    (to update attributes for instance). It starts a timer of ``delay`` seconds instead. If the file is
@@ -47,7 +47,7 @@ from urllib.parse import quote
 from pymodaq_utils.config import GlobalConfig as Config, get_set_config_dir
 from pymodaq_utils.logger import set_logger, get_module_name
 
-from .file_actions import FileActions
+from .h5_file_events import H5FileEvents
 
 config = Config()
 logger = set_logger(get_module_name(__file__))
@@ -55,7 +55,7 @@ logger = set_logger(get_module_name(__file__))
 CHUNK_SIZE = 4 * 1024 * 1024  # bytes read at once, big files are never loaded entirely in memory
 MAX_ATTEMPTS = 3  # number of tries when the file keeps changing during the copy
 PENDING_FILE_NAME = 'pending_copies.json'  # in the configuration folder
-ACTION_NAME = 'copy'  # name of the copier in the FileActions registry
+ACTION_NAME = 'copy'  # name of the copier in the H5FileEvents registry
 
 # What identifies a version of a file without reading it: its size and modification time in nanoseconds
 FileSignature = Tuple[int, int]
@@ -193,7 +193,7 @@ class FileCopier:
             self._listeners.remove(fun)
 
     # -----------------------------------------------------------------------------------------
-    # file events: called by the FileActions registry
+    # file events: called by the H5FileEvents registry
     # -----------------------------------------------------------------------------------------
 
     def on_opened(self, path: Path):
@@ -388,5 +388,5 @@ class FileCopier:
 
 # The copier of the application: set from the configuration, and called when a file is opened or closed
 copier = FileCopier.from_config()
-FileActions.register(ACTION_NAME, on_closed=copier.on_closed, on_opened=copier.on_opened)
+H5FileEvents.register(ACTION_NAME, on_closed=copier.on_closed, on_opened=copier.on_opened)
 atexit.register(copier.flush)

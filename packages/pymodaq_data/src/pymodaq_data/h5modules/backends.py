@@ -18,7 +18,7 @@ from pymodaq_utils.safe_pickle import restricted_loads, warn_legacy_format
 from pymodaq_utils import utils
 from pymodaq_utils.enums import BaseEnum, enum_checker
 
-from .file_actions import FileActions
+from .h5_file_events import H5FileEvents
 from . import file_copy  # noqa: F401  registers the copy of the closed files
 
 
@@ -689,11 +689,11 @@ class H5Backend:
         h5file = self._open_file(fullpathname, mode, title, swmr_mode, **kwargs)
         self._file_mode = mode
         if self._notifies_file_events():
-            FileActions.notify_opened(Path(fullpathname))
+            H5FileEvents.notify_opened(Path(fullpathname))
         return h5file
 
     def _notifies_file_events(self) -> bool:
-        """Only the files opened to write are of interest of the file actions, and not the ones
+        """Only the files opened to write are of interest of the file events, and not the ones
         of a remote HSDS server"""
         return self._file_mode not in (None, 'r') and self.backend != 'h5pyd'
 
@@ -864,7 +864,7 @@ class H5Backend:
                 was_open = self._h5file is not None and self.isopen()
                 self._flush_and_close()
                 if was_open and self._notifies_file_events():
-                    FileActions.notify_closed(Path(self.file_path))
+                    H5FileEvents.notify_closed(Path(self.file_path))
 
     def _flush_and_close(self):
         """Flush and close the h5file, with no SWMR handling: the raw primitive

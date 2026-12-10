@@ -778,6 +778,18 @@ class DAQScan(CustomExt):
         self._metada_dataset_set = False
         self.update_file_settings()
 
+    def snapshot_widget(self):
+        """The picture of a scan shows its live plots"""
+        return self.live_plot_dockarea
+
+    def saving_payload(self) -> dict:
+        """What describes the scan for the actions listening to the saving events (a notebook entry for instance)"""
+        return dict(scan_type=self.scanner.scan_type,
+                    scan_sub_type=self.scanner.scan_sub_type,
+                    detectors=', '.join(self.modules_manager.selected_detectors_name),
+                    actuators=', '.join(self.modules_manager.selected_actuators_name),
+                    scan_average=self.settings['scan_options', 'scan_average'])
+
     def save_metadata(self, node, type_info='dataset_info'):
         """
             Switch the type_info value with :
@@ -1507,13 +1519,21 @@ class DAQScanAcquisition(ExtensionWorker):
         except (TypeError, AttributeError):
             pass
 
-        #4 update the GUI
-        self._app.status_sig.emit(utils.ThreadCommand("Scan_done"))
+        #4 update the GUI (the end of the scan is told once the data are saved, see _on_workers_terminated)
         if msg is not None:
             self._app.status_manager.set_permanent_status(msg)
+        # Start is enabled again by "Scan_done", once the data are saved
         self.app.enable_workflow_actions(True,
+                                         excepted=(WorkFlowActions.START,),
                                          other_actions='ini_positions',
                                          opposite=WorkFlowActions.PAUSE)
+
+    def _on_workers_terminated(self):
+        """The scan is done once its data are saved, its picture taken and its saving ended
+
+        So the next scan (of a batch for instance) cannot start before the end of the saving of this one.
+        """
+        self._app.status_sig.emit(utils.ThreadCommand("Scan_done"))
 
     def _update_status(self, msg: str):
         """ convenience method to update the status signal """

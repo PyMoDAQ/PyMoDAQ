@@ -67,11 +67,17 @@ the file while a scan is in progress.
    :members: collect_datasets, refresh_datasets, refresh_cached
 
 
-.. currentmodule:: pymodaq_data.h5modules.file_actions
+.. currentmodule:: pymodaq_data.h5modules.h5_file_events
 
-.. automodule:: pymodaq_data.h5modules.file_actions
+.. automodule:: pymodaq_data.h5modules.h5_file_events
    :no-index:
-   :members: FileActions
+   :members: H5FileEvents
+
+.. currentmodule:: pymodaq_data.h5modules.saving_events
+
+.. automodule:: pymodaq_data.h5modules.saving_events
+   :no-index:
+   :members: SavingEvents, SavingInfo, SavingEventsMixin
 
 .. currentmodule:: pymodaq_data.h5modules.file_copy
 
@@ -154,4 +160,4 @@ Module savers
 .. currentmodule:: pymodaq.utils.h5modules.module_saving
 
 .. automodule:: pymodaq.utils.h5modules.module_saving
-   :members: ModuleSaver, DetectorSaver, DetectorEnlargeableSaver, DetectorExtendedSaver, ActuatorSaver, ScanSaver, LoggerSaver
+   :members: ModuleSaver, ExtensionSaver, DetectorSaver, DetectorEnlargeableSaver, DetectorExtendedSaver, ActuatorSaver, ScanSaver, LoggerSaver

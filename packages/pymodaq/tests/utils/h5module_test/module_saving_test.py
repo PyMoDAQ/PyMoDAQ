@@ -5,11 +5,15 @@ Created the 23/11/2022
 @author: Sebastien Weber
 """
 
+from datetime import datetime
+
 import numpy as np
 import pytest
 
 from pymodaq_data.h5modules.saving import H5SaverLowLevel
 from pymodaq_data.h5modules import backends
+from pymodaq_data.h5modules.h5_file_events import H5FileEvents
+from pymodaq_data.h5modules.saving_events import SavingEvents, SavingEventsMixin
 from pymodaq.utils.h5modules.module_saving import DetectorSaver, ScanSaver, GroupModuleType, TimeModuleSaver
 
 from pymodaq_gui.parameter import Parameter
@@ -227,3 +231,111 @@ class TestTimeModuleSaver:
         for idx in [0, 2, 4]:
             assert np.isnan(arr[idx])
 
+
+
+class TestSavingEvents:
+    """The extension savers tell the SavingEvents registry when a saving starts and when it ends"""
+
+    @pytest.fixture
+    def events(self):
+        received = []
+        SavingEvents.register('test', on_started=lambda info: received.append(('started', info)),
+                           on_ended=lambda info: received.append(('ended', info)))
+        yield received
+        SavingEvents.unregister('test')
+
+    @pytest.fixture
+    def scan_saver(self, h5saver_with_settings):
+        module = MockScan(h5saver_with_settings)
+        module.saving_payload = lambda: {'scan_type': 'Scan1D'}
+        saver = ScanSaver(module=module)
+        saver.h5saver = h5saver_with_settings
+        return saver
+
+    def test_saving_starts_with_a_new_group_only(self, scan_saver, events):
+        scan_saver.get_set_node()  # creates the first group: a saving starts
+        scan_saver.get_set_node()  # gets it back: no new saving
+        scan_saver.get_set_node(new=True)
+
+        assert [name for name, _ in events] == ['started', 'started']
+
+    def test_started_saving_gives_what_is_known(self, scan_saver, events):
+        scan_saver.get_set_node()
+
+        info = events[0][1]
+        assert info.extension == 'MyScan'
+        assert dict(info.payload) == {'scan_type': 'Scan1D'}
+        assert info.h5_path.name == 'h5file.h5'
+        assert info.ended_at is None
+        assert datetime.fromisoformat(info.started_at).utcoffset() is not None  # the offset to UTC is given
+
+    def test_start_time_is_an_attribute_of_the_group(self, scan_saver, events):
+        node = scan_saver.get_set_node()
+
+        assert node.attrs['saving_start'] == events[0][1].started_at
+        assert events[0][1].group_path == node.path
+
+    def test_ended_saving_is_the_started_one_with_its_end(self, scan_saver, events):
+        scan_saver.get_set_node()
+        scan_saver.end_saving()
+
+        started, ended = events[0][1], events[1][1]
+        assert events[1][0] == 'ended'
+        assert ended.saving_id == started.saving_id
+        assert ended.ended_at is not None
+        assert scan_saver.saving is None  # no saving is going on any more
+
+    def test_ending_without_saving_does_nothing(self, scan_saver, events):
+        scan_saver.end_saving()
+        assert events == []
+
+    def test_snapshot_is_announced_as_a_closed_file(self, scan_saver, events):
+        closed = []
+        H5FileEvents.register('test_png', on_closed=closed.append)
+        try:
+            scan_saver.get_set_node()
+            path = scan_saver.snapshot_file_path()
+            scan_saver.end_saving(path)
+        finally:
+            H5FileEvents.unregister('test_png')
+
+        assert path.suffix == '.png'
+        assert closed == [path]
+        assert events[1][1].snapshot_path == path
+
+    def test_failing_payload_does_not_stop_the_saving(self, scan_saver, events):
+        scan_saver._module.saving_payload = lambda: 1 / 0
+        scan_saver.get_set_node()
+
+        assert dict(events[0][1].payload) == {}
+
+    def test_a_saving_can_be_ended_when_the_next_one_has_started(self, scan_saver, events):
+        scan_saver.get_set_node()
+        first = scan_saver.saving
+        scan_saver.get_set_node(new=True)  # the next scan of a batch
+        second = scan_saver.saving
+
+        scan_saver.end_saving(saving_id=first.saving_id)
+
+        assert [(name, info.saving_id) for name, info in events] == [
+            ('started', first.saving_id), ('started', second.saving_id), ('ended', first.saving_id)]
+        assert scan_saver.saving.saving_id == second.saving_id  # the second one goes on
+
+    def test_picture_name_depends_on_the_saving(self, scan_saver, events):
+        scan_saver.get_set_node()
+        first = scan_saver.saving
+        scan_saver.get_set_node(new=True)
+
+        assert scan_saver.snapshot_file_path(first.saving_id) != scan_saver.snapshot_file_path()
+
+    def test_unknown_or_ended_saving_is_ignored(self, scan_saver, events):
+        scan_saver.get_set_node()
+        saving_id = scan_saver.saving.saving_id
+        scan_saver.end_saving(saving_id=saving_id)
+        scan_saver.end_saving(saving_id=saving_id)
+        scan_saver.end_saving(saving_id='unknown')
+
+        assert [name for name, _ in events] == ['started', 'ended']
+
+    def test_extension_saver_tells_the_saving_events(self, scan_saver):
+        assert isinstance(scan_saver, SavingEventsMixin)
