@@ -192,7 +192,7 @@ class TreeFromToml(ParameterManager, QObject):
                 elif isinstance(config[key], list):
                     param['type'] = 'list'
                     param['limits'] = config[key]
-                    param['value'] = config[key][0]
+                    param['value'] = config[key][0] if config[key] else ''  # what the widget shows
                     # param['show_pb'] = True # If True, this allows the user to change the limits in the list from the GUI. No need for now.
                 params.append(param)
         return params
