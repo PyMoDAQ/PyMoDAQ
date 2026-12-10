@@ -1457,6 +1457,14 @@ class DAQScanAcquisition(ExtensionWorker):
         self._current_dte_to_be_plotted: DataToExport = None
         self._current_indexes: tuple[int] = None
 
+        self._step_timer = QTimer(self)
+        self._step_timer.setSingleShot(True)
+        self._step_timer.timeout.connect(self._on_scan_step_done)
+
+        self._grab_timer = QTimer(self)
+        self._grab_timer.setSingleShot(True)
+        self._grab_timer.timeout.connect(self.grab_data)
+
     @property
     def app(self) -> DAQScan:
         return self._app
@@ -1493,11 +1501,17 @@ class DAQScanAcquisition(ExtensionWorker):
         self.set_ini_positions()
 
     def _pause(self, do_pause: bool = True):
-        if not do_pause:
+        if do_pause:
+            # a pending step must not fire on top of the advance() triggered by the resume
+            # (the grab timer is left alone: the step in progress must still be grabbed)
+            self._step_timer.stop()
+        else:
             self.advance()
 
     def _stop(self, msg: str = None):
 
+        self._step_timer.stop()
+        self._grab_timer.stop()
         #2 disconnect all other signals
         try:
             self.scan_step_failed_signal.disconnect(self._on_scan_step_failed)
@@ -1603,8 +1617,7 @@ class DAQScanAcquisition(ExtensionWorker):
         try:
             self.modules_manager.order_positions(move_dte)
 
-            QTimer.singleShot(int(self.settings['time_flow', 'wait_time_between']),
-                              self.grab_data)
+            self._grab_timer.start(int(self.settings['time_flow', 'wait_time_between']))
         except Exception as e:
             self.scan_step_failed_signal.emit(ScanStepError(f"Error at move_done step:\n"
                                                             f"ind_step: {self._ind_scan}:\n"
@@ -1682,8 +1695,7 @@ class DAQScanAcquisition(ExtensionWorker):
                      distribution=self.scanner.distribution,
                      ))
 
-        QTimer.singleShot(int(self.settings['time_flow', 'wait_time']),
-                          self._on_scan_step_done)
+        self._step_timer.start(int(self.settings['time_flow', 'wait_time']))
 
     def _on_scan_step_done(self):
         try:
