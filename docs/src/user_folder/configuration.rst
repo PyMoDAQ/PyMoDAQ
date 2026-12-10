@@ -244,10 +244,9 @@ theme) only take effect at the next start (*File/Restart* in the Dashboard).
 Font size of the parameter trees
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The entry *tree_font_size* of the *style* group of *gui* is the font size, in points and between 6 and 32, of all the
-parameter trees (settings of the modules, extensions, preferences...). With 0, the default, they use the one of the
-system. The trees already open change when clicking on **Save**. Icons and line heights follow the font, and the
-entries a developer made larger (``scale`` option) stay larger than the others.
+The entry *tree_font_size* of the *style* group of *gui* is the font size, in points, of all the parameter trees (settings
+of the modules, extensions, preferences...). With 0, the default, they use the one of the system. Icons and line heights
+follow the font. The trees already open keep their size: restart the application to change all of them.
 
 Programmatically
 ~~~~~~~~~~~~~~~~

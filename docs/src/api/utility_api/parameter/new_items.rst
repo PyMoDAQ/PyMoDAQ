@@ -62,9 +62,9 @@ number that makes its entry larger or smaller than the others:
 
     {'title': 'Exposure', 'name': 'exposure', 'type': 'float', 'value': 1.5, 'scale': 1.5}
 
-Its font, icons and line height are multiplied by it, but not the ones of its children. It can be changed afterwards with
-``param.setOpts(scale=2)``. The scale is relative to the font size of the trees, that each user can set in the preferences,
-see :ref:`tree_font_size`.
+Its font, icons and line height are multiplied by it, but not the ones of its children. It is read when the parameter is
+added to the tree, and is relative to the font size of the trees, that each user can set in the preferences, see
+:ref:`tree_font_size`.
 
 
 .. automodule:: pymodaq_gui.parameter.pymodaq_ptypes

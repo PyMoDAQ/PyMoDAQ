@@ -58,29 +58,6 @@ class ToolbarStyleSignaller(QtCore.QObject):
 toolbar_style_signaller = ToolbarStyleSignaller()
 
 
-TREE_FONT_SIZE_LIMITS = (6, 32)  # pt, so that the preferences stay usable whatever is entered
-
-
-def get_tree_font_size() -> float | None:
-    """The font size (pt) of the parameter trees set in the configuration, None to use the one of the system"""
-    size = config.get(('gui', 'style', 'tree_font_size'), 0)
-    if isinstance(size, bool) or not isinstance(size, (int, float)) or not size > 0:
-        return None
-    return float(min(max(size, TREE_FONT_SIZE_LIMITS[0]), TREE_FONT_SIZE_LIMITS[1]))
-
-
-class TreeFontSignaller(QtCore.QObject):
-    """Emits ``size_changed(size)``, size being the value of :func:`get_tree_font_size`, see :meth:`refresh`"""
-    size_changed = QtCore.Signal(object)
-
-    def refresh(self) -> None:
-        """Apply the font size of the configuration to all the parameter trees"""
-        self.size_changed.emit(get_tree_font_size())
-
-
-tree_font_signaller = TreeFontSignaller()
-
-
 class ToolbarStyleChecks(QtCore.QObject):
     """Keeps the checkable toolbar style actions in sync, lives as long as the menu it is parented to"""
 
