@@ -1457,11 +1457,11 @@ class DAQScanAcquisition(ExtensionWorker):
         self._current_dte_to_be_plotted: DataToExport = None
         self._current_indexes: tuple[int] = None
 
-        self._step_timer = QTimer()
+        self._step_timer = QTimer(self)
         self._step_timer.setSingleShot(True)
         self._step_timer.timeout.connect(self._on_scan_step_done)
 
-        self._grab_timer = QTimer()
+        self._grab_timer = QTimer(self)
         self._grab_timer.setSingleShot(True)
         self._grab_timer.timeout.connect(self.grab_data)
 
@@ -1501,7 +1501,11 @@ class DAQScanAcquisition(ExtensionWorker):
         self.set_ini_positions()
 
     def _pause(self, do_pause: bool = True):
-        if not do_pause:
+        if do_pause:
+            # a pending step must not fire on top of the advance() triggered by the resume
+            # (the grab timer is left alone: the step in progress must still be grabbed)
+            self._step_timer.stop()
+        else:
             self.advance()
 
     def _stop(self, msg: str = None):
