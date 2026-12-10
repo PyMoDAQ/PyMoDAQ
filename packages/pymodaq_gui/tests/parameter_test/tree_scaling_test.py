@@ -27,7 +27,9 @@ def font_size(monkeypatch):
     return lambda size: values.update({('gui', 'style', 'tree_font_size'): size})
 
 
-def settle():
+def settle(qtbot, tree):
+    """Wait for the new entries to be scaled and displayed"""
+    qtbot.waitUntil(lambda: not tree._scaling_timer.isActive())
     for _ in range(3):
         QtWidgets.QApplication.processEvents()
 
@@ -39,7 +41,7 @@ def make_tree(qtbot, params):
     tree.setParameters(settings, showTop=False)
     tree.resize(500, 800)
     tree.show()
-    settle()
+    settle(qtbot, tree)
     return tree, settings
 
 
@@ -88,7 +90,7 @@ def test_entry_added_later(qtbot):
     tree, settings = make_tree(qtbot, PARAMS)
     large = height(tree, settings.child('group', 'large'))
     added = settings.child('group').addChild({'title': 'Added', 'name': 'added', 'type': 'int', 'value': 1, 'scale': 2})
-    settle()
+    settle(qtbot, tree)
     assert point_size(tree, added) == pytest.approx(2 * tree.font().pointSizeF())
     assert height(tree, settings.child('group', 'large')) == large  # not scaled twice
 

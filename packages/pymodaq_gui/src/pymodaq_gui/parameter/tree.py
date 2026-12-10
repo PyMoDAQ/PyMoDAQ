@@ -16,9 +16,14 @@ def scaled_size(size: QtCore.QSize, factor: float) -> QtCore.QSize:
                           for value in (size.width(), size.height())])
 
 
+def point_size(font: QtGui.QFont) -> float:
+    """The size asked for, that Qt may round when displaying, or an equivalent if it was given in pixels"""
+    return font.pointSizeF() if font.pointSizeF() > 0 else QtGui.QFontInfo(font).pointSizeF()
+
+
 def scaled_font(font: QtGui.QFont, factor: float) -> QtGui.QFont:
     font = QtGui.QFont(font)
-    font.setPointSizeF(QtGui.QFontInfo(font).pointSizeF() * factor)
+    font.setPointSizeF(point_size(font) * factor)
     return font
 
 
@@ -53,7 +58,7 @@ class ParameterTree(PyqtgraphParameterTree):
         #self.header().setMinimumSectionSize(150)
 
         font_size = config.get(('gui', 'style', 'tree_font_size'), 0)
-        self._font_factor = font_size / QtGui.QFontInfo(self.font()).pointSizeF() if font_size > 0 else 1
+        self._font_factor = font_size / point_size(self.font()) if font_size > 0 else 1
         if self._font_factor != 1:
             self.header().setFont(scaled_font(self.header().font(), self._font_factor))
         self._scaling_timer = QtCore.QTimer(self, singleShot=True, interval=0)
