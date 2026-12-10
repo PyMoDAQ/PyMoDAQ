@@ -195,8 +195,9 @@ html_theme = 'pydata_sphinx_theme'
 #
 # Version switcher: every published version reads the same switcher.json, the one built from dev, so a new release
 # branch only needs an entry added to docs/src/_static/switcher.json on dev. Local builds read their own copy.
-# On Read the Docs, "latest" builds the dev branch, so it is matched to the dev entry.
-_rtd_version = os.environ.get('READTHEDOCS_VERSION', 'dev')
+# The entry is matched on the branch being built, not on the version name: on Read the Docs, "latest" builds the current
+# release branch (5.3.x for instance) and has no entry of its own.
+_docs_branch = os.environ.get('READTHEDOCS_GIT_IDENTIFIER', 'dev')
 html_theme_options = {
     "logo": {
         # same image in both modes for now; swap in a real dark-mode variant later
@@ -207,7 +208,7 @@ html_theme_options = {
     "switcher": {
         "json_url": ("https://pymodaq.cnrs.fr/en/dev/_static/switcher.json" if os.environ.get('READTHEDOCS')
                      else "_static/switcher.json"),
-        "version_match": 'dev' if _rtd_version == 'latest' else _rtd_version,
+        "version_match": _docs_branch,
     },
     # six top-level sections: keep them all in the navbar instead of folding the last ones into "More"
     "header_links_before_dropdown": 6,

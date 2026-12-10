@@ -5,6 +5,34 @@ User Guide
 
 How to install, use and configure PyMoDAQ. For worked examples, see the :ref:`tutorials`.
 
+Overview
+--------
+
+PyMoDAQ is an advanced user interface to control and synchronize detectors and actuators. Each of them has its own
+interface, called a *control module*: :ref:`DAQ Viewer <DAQ_Viewer_module>` for a detector and
+:ref:`DAQ Move <DAQ_Move_module>` for an actuator.
+
+Detectors and actuators can be gathered in a :ref:`Dashboard <Dashboard_module>`, which implements a particular
+experimental setup. The Dashboard lets you configure all its detectors and actuators and save their configuration in an
+:term:`experiment` file that will, at startup, load and initialize all the modules.
+
+Once the Dashboard is configured, the :ref:`Dashboard extensions <extensions>` perform advanced and automated tasks on
+the detectors and actuators. To introduce a few of them:
+
+* the :ref:`DAQ Scan <DAQ_Scan_module>` is the most common one. It lets you scan one or several actuators while
+  acquiring and saving data from the detectors. A very large class of experiments can be performed with this extension;
+* the :ref:`DAQ Logger <DAQ_Logger_module>` lets you log all the parameters of an experiment;
+* the :ref:`PID extension <PID_module>` lets you lock a parameter of the experiment with a feedback loop on the
+  actuators.
+
+.. _overview_submodules:
+
+.. figure:: /image/pymodaq_diagram.png
+   :alt: The Dashboard, its control modules and its extensions
+
+   PyMoDAQ's Dashboard and its extensions: DAQ Scan for automated acquisitions, DAQ Logger for data logging and many
+   others.
+
 Get set up
 ----------
 
