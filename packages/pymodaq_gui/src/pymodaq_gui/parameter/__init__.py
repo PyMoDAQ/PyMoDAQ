@@ -1,9 +1,8 @@
 from contextlib import contextmanager
 from typing import Any
 
-from qtpy import QtWidgets
-
-from pyqtgraph.parametertree import parameterTypes, Parameter, ParameterTree
+from pyqtgraph.parametertree import parameterTypes, Parameter
+from .tree import ParameterTree  # before pymodaq_ptypes: it imports modules that import ParameterTree from here
 from . import pymodaq_ptypes
 
 
@@ -15,13 +14,3 @@ def __parameter_value_monkey_path(self):
         return None
 
 Parameter.value = __parameter_value_monkey_path
-
-
-
-class ParameterTree(ParameterTree):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-
-        self.header().setVisible(True)
-        self.header().setSectionResizeMode(QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
-        #self.header().setMinimumSectionSize(150)

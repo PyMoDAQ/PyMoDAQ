@@ -15,7 +15,7 @@ from qtpy.QtCore import QObject, QSignalBlocker
 from pymodaq_gui.parameter.utils import get_param_path
 from pymodaq_gui.parameter import ParameterTree, Parameter
 from pymodaq_gui.managers.parameter_manager import ParameterManager
-from pymodaq_gui.qt_utils import mkQApp
+from pymodaq_gui.qt_utils import mkQApp, tree_font_signaller
 from pymodaq_utils.config import GlobalConfig as Config, create_toml_from_dict
 from pymodaq_utils.utils import format_dir_path
 
@@ -110,6 +110,7 @@ class TreeFromToml(ParameterManager, QObject):
         for path, value in self._cached_config_changes.items():
             self._config[self.start_path + path] = value
         self._config.save()
+        tree_font_signaller.refresh()
 
     def show_dialog(self) -> bool:
 
