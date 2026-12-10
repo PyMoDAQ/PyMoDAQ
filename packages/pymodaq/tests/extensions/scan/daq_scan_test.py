@@ -307,3 +307,36 @@ class TestSavingEvents:
 
     def test_picture_shows_the_live_plots(self, scan):
         assert scan.snapshot_widget() is scan.live_plot_dockarea
+
+
+class TestStepTimers:
+    """Pending step/grab callbacks must be cancelled when the scan is stopped or paused"""
+
+    def test_stop_cancels_pending_timers(self, qtbot, scan_acquisition):
+        scan_acquisition._grab_timer.start(10000)
+        scan_acquisition._step_timer.start(10000)
+
+        scan_acquisition._stop()
+
+        assert not scan_acquisition._grab_timer.isActive()
+        assert not scan_acquisition._step_timer.isActive()
+
+    def test_stale_step_does_not_fire_after_stop(self, qtbot, scan_acquisition, monkeypatch):
+        advance = Mock()
+        monkeypatch.setattr(scan_acquisition, 'advance', advance)
+        scan_acquisition._step_timer.start(50)
+
+        scan_acquisition._stop()
+        qtbot.wait(150)
+
+        advance.assert_not_called()
+
+    def test_pause_cancels_pending_step_only(self, qtbot, scan_acquisition):
+        scan_acquisition._step_timer.start(10000)
+        scan_acquisition._grab_timer.start(10000)
+
+        scan_acquisition._pause(True)
+
+        assert not scan_acquisition._step_timer.isActive()
+        assert scan_acquisition._grab_timer.isActive()
+        scan_acquisition._grab_timer.stop()
