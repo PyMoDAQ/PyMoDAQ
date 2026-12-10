@@ -7,7 +7,6 @@ from qtpy.QtCore import QObject, Signal
 from qtpy import QtWidgets
 
 from pymodaq_gui.messenger import messagebox
-from pymodaq_gui.utils.utils import clear_layout
 from pymodaq_utils.enums import StrEnum
 
 from pymodaq_utils.logger import set_logger, get_module_name
@@ -152,7 +151,7 @@ class Scanner(QObject, ParameterManager):
                 settings = self.settings
             )
 
-            clear_layout(self._scanner_settings_widget.layout())
+            self._remove_scanner_widgets()
 
             self._scanner._settings_tree.collapsible_widget.setVisible(False)
             self._scanner_settings_widget.layout().addWidget(self._scanner.settings_tree)
@@ -161,6 +160,21 @@ class Scanner(QObject, ParameterManager):
 
         except ValueError as e:
             pass
+
+    def _remove_scanner_widgets(self):
+        """ Remove the widgets of the previous scanner implementation, without any event processing
+
+        Unlike clear_layout, the deletion is left to the event loop (deleteLater). Flushing the DeferredDelete queue
+        and processing events here is re-entrant: this runs from signal handlers of the very widgets being replaced
+        (scan type combo...) and, for the editor of a sequencer element, from within a popup being created or closed
+        (the popup could be deleted, or other pending events dispatched, in the middle of the call).
+        """
+        layout = self._scanner_settings_widget.layout()
+        while (item := layout.takeAt(0)) is not None:
+            widget = item.widget()
+            if widget is not None:
+                widget.hide()
+                widget.deleteLater()
 
     @property
     def scanner(self) -> ScannerBase:
@@ -248,8 +262,9 @@ class Scanner(QObject, ParameterManager):
         ScannerFactory
         """
         if scan_type in scanner_factory.scan_types():
+            # the tree state change is handled synchronously (sub types limits updated, scanner rebuilt): no
+            # processEvents here, this is called when building the editor of the sequencer scanner element
             self.settings.child('scan_type').setValue(scan_type)
-            QtWidgets.QApplication.processEvents()
 
             if scan_subtype is not None:
                 if scan_subtype in scanner_factory.scan_sub_types(scan_type):
