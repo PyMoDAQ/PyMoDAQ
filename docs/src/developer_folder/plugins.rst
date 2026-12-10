@@ -7,7 +7,7 @@ A :term:`plugin` is a python package whose name is of the type: *pymodaq_plugins
 to be added to PyMoDAQ
 
 .. note::
-    A plugin may contains added functionalities such as:
+    A plugin may contain added functionalities such as:
 
     * **Classes to add a given instrument**: allows a given instrument to be added programmatically
       in a :ref:`control_modules` graphical interface
@@ -16,10 +16,10 @@ to be added to PyMoDAQ
     * **PID models** located in a `models` folder: scripts and classes defining the behaviour of a given PID loop
       including several actuators or detectors,
       see :ref:`pid_model`
-    * **Extensions** located in a `extensions` folder: scripts and classes allowing to build extensions on top of
+    * **Extensions** located in an `extensions` folder: scripts and classes to build extensions on top of
       the :ref:`Dashboard_module`, deriving from ``CustomExt`` (see :ref:`custom_app`)
 
-    Entry points python mechanism is used to let know PyMoDAQ of installed Instrument, PID models or extensions plugins
+    Entry points python mechanism is used to tell PyMoDAQ about installed Instrument, PID models or extensions plugins
 
 The best way to start creating a PyMoDAQ plugin is to use the template one on `github`__ and read
 :ref:`this tutorial <new_plugin>`.

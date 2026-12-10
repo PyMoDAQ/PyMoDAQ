@@ -145,7 +145,7 @@ organized in three sections: the *Main Settings* (common to all detectors, UI an
 Main settings
 ^^^^^^^^^^^^^
 
-Main settings refers to settings common to all instrument plugin. They are mostly related to the UI control.
+Main settings refers to settings common to all instrument plugins. They are mostly related to the UI control.
 
    .. _figure_DAQ_Viewer_settings:
 
@@ -162,7 +162,7 @@ Main settings refers to settings common to all instrument plugin. They are mostl
 * **Dynamic**: type of the data (as it is, or cast into a given type such as ``uint8``, ``int16``, ``float32``...)
   in which the data will be displayed and saved. Default is ``as_is``
 * **Show data and process**: boolean for plotting (or not data in the data viewer)
-* **Refresh time (ms)**: used to slow down the refreshing of the display (but not of the eventual saving...)
+* **Refresh time (ms)**: used to slow down the refreshing of the display (but not of the saving, if any...)
 * **Naverage**: integer to set in order to do data averaging, see :ref:`hardware_averaging`. If the averaging is done
   by the DAQ_Viewer (not by the instrument), the standard error of the mean is attached to the averaged data, in their
   ``errors`` attribute.
@@ -172,7 +172,7 @@ Main settings refers to settings common to all instrument plugin. They are mostl
   non-stop averaging (current averaging value will be displayed just below, as *N Live aver.*, and can be reset with
   the |reset_live| button).  Could be used to check how much one should average, then set *Naverage* to this value
   The standard error of the mean is attached to the live averaged data too, in their ``errors`` attribute.
-* **Wait time (ms)**: Extra waiting time before sending data to viewer, can be used to cadence DAQ_Scan execution, or
+* **Wait time (ms)**: Extra waiting time before sending data to viewer, can be used to pace the DAQ_Scan execution, or
   data logging
 * **LECO options**: to connect the module to a LECO server (host, port and name of the module) and let other
   processes control it or receive its data, see :ref:`leco_communication`.
@@ -226,8 +226,8 @@ How to use the crosshair, the regions of interest (ROIs) and the ROI select of t
 Saving data
 -----------
 
-Data saved from the DAQ_Viewer are data objects has described in :ref:`data_objects` and their saving mechanism
-use one of the objects defined in :ref:`module_savers`. There are two possibilities to save data within the
+Data saved from the DAQ_Viewer are data objects as described in :ref:`data_objects` and their saving mechanism
+uses one of the objects defined in :ref:`module_savers`. There are two possibilities to save data within the
 DAQ_Viewer.
 
 *  The first one is a direct one using the |save| button to save the current data from the detector, it uses a

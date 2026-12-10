@@ -28,7 +28,7 @@ node
 .. figure:: /image/Utils/h5browser.PNG
    :alt: h5 browser
 
-   h5 browser to explore saved datas
+   h5 browser to explore saved data
 
 .. :download:`png <h5browser.png>`
 

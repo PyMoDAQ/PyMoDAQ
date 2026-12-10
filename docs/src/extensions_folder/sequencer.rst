@@ -246,12 +246,12 @@ and the scan type and settings in the editor (:numref:`sequencer_elt_scanner_fig
 scan the element moves the actuators, logs their positions, then executes all its children. Once the last step is
 done, the sequence moves on to the next element. The current step is displayed in the element summary.
 
-This allows to build scans with arbitrary actions at each step: a snap with some detectors, a wait, a nested scan,
+This lets you build scans with arbitrary actions at each step: a snap with some detectors, a wait, a nested scan,
 a different detector configuration through a State element...
 
 .. note::
 
-   A future **Optimize** element, using the optimizer extensions (see :ref:`bayesian_extension`), will allow to
+   A future **Optimize** element, using the optimizer extensions (see :ref:`bayesian_extension`), will let you
    re-optimize a data signal during a scan, for instance to compensate for a drift of your setup at each step.
 
 .. _sequencer_elt_choice:
@@ -334,7 +334,7 @@ Sequence
 Executes another sequence, selected in the editor (:numref:`sequencer_elt_sequence_fig`) among the other panels of
 the Sequencer (a sequence cannot call itself). The calling sequence moves on once the called one has finished.
 
-This allows to split a long procedure into reusable blocks. If a called sequence is renamed, the elements calling it
+This lets you split a long procedure into reusable blocks. If a called sequence is renamed, the elements calling it
 are updated. If it is removed, they are set to another sequence and a warning is displayed so you can review them.
 
 

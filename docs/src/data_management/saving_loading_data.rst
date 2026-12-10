@@ -3,8 +3,8 @@
 Saving and loading data
 +++++++++++++++++++++++
 
-Datas saved using PyMoDAQ, either the *DAQ_Scan* or the *DAQ_Viewer* modules or others, use a binary format
-known as *hdf5*. This format was originally developed to save big volume of datas from large instruments.
+Data saved using PyMoDAQ, either the *DAQ_Scan* or the *DAQ_Viewer* modules or others, use a binary format
+known as *hdf5*. This format was originally developed to save big volume of data from large instruments.
 Its structure is hierarchical (a bit as folder trees) and one can add metadata to all entries in the tree.
 For instance, the data type, shape but also some more complex info such as all the settings related to a
 module or an instrument plugin. This gives a unique file containing both data and metadata.
@@ -17,7 +17,7 @@ for saving data: :ref:`H5SaverClassDescr` and browsing data: :ref:`H5Browser_mod
 When using the h5py backend, SWMR (Single Writer Multiple Reader) mode can be enabled to allow
 concurrent reading of a file while a scan is writing to it.
 
-These low level objects allow to interact with PyMoDAQ's data and hdf5 file but because displaying and loading
+These low level objects let you interact with PyMoDAQ's data and hdf5 file but because displaying and loading
 correctly data need a specific layout and metadata in the hdf5 file, higher level objects should be systematically
 used to save and load data. They insure that any data loaded from the hdf5 file will have a correct type:
 :ref:`datawithaxes` or :ref:`datatoexport` and that these data objects will be saved with the appropriate layout
@@ -277,7 +277,7 @@ DataLoader
 ##########
 
 If one want to load several nodes at ones or include the navigation axes saved at the root of the nodes, one should
-use the ``DataLoader`` that has methods to load one DataWithAxes (including eventual navigation axes) or a bunch of it
+use the ``DataLoader`` that has methods to load one DataWithAxes (including possible navigation axes) or a bunch of it
 into a ``DataToExport``:
 
 
@@ -287,7 +287,7 @@ into a ``DataToExport``:
 Special DataSaver
 #################
 
-Some more dedicated objects are derived from the objects above. They allow to add Extended arrays
+Some more dedicated objects are derived from the objects above. They let you add Extended arrays
 (arrays that will be populated after creation, for instance for a scan) and Enlargeable arrays (whose final length
 is not known at the moment of creation, for instance when logging or continuously saving)
 see :ref:`specific_data_saver`.
@@ -343,7 +343,7 @@ Then it can call specific methods to add properly formatted data in the hdf5 fil
     self.module_and_data_saver.add_data(detector_node, data, **kwargs)
 
 where ``data`` is a ``DataToExport`` object (containing possibly multiple ``DataWithAxes`` objects). The content of such a file
-can be displayed using the `H5Browser` as shown on figure :numref:`detector_saver_content`
+can be displayed using the ``H5Browser`` as shown on :numref:`detector_saver_content`
 
 
    .. _detector_saver_content:
@@ -351,7 +351,7 @@ can be displayed using the `H5Browser` as shown on figure :numref:`detector_save
 .. figure:: /image/Utils/detector_saver_file_content.png
    :alt: detector_saver_content
 
-   HDF5 file content containing a single ``DataWithAxes`` (with two channels) saved using the `DetectorSaver` object
+   HDF5 file content containing a single ``DataWithAxes`` (with two channels) saved using the ``DetectorSaver`` object
 
 One clearly see the layout with the ``Detector000`` group node (with the setting metadata displayed on the right in a
 ``ParameterTree``), the grouping of data by dimensionality, both channels having the same Axis grouped in the

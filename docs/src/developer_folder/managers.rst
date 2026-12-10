@@ -158,7 +158,7 @@ The ActionManager supports multiple ways to specify icons:
     self.add_action('theme_icon', 'Open', 'folder-open')
 
 From PyMoDAQ 5.2, Material Icons from Google (https://fonts.google.com/icons) are available easily. You can browse
-on the website for an icon and should add its name in the `pymodaq_gui/resources/icons.toml` file. Then, as a developer
+on the website for an icon and should add its name in the ``pymodaq_gui/resources/icons.toml`` file. Then, as a developer
 (using the ./install_packages.py shortcut for installing) execute:
 ``python -m pymodaq_gui.resources.check_icons_dev``.
 

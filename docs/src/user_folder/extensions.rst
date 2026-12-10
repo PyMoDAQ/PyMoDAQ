@@ -3,7 +3,7 @@
 Dashboard Extensions
 ====================
 
-The DashBoard module can load extensions to perform dedicated tasks, such as automated data acquisition.
+The Dashboard module can load extensions to perform dedicated tasks, such as automated data acquisition.
 
 .. _extensions_closing:
 
