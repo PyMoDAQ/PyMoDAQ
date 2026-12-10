@@ -92,7 +92,7 @@ class DashboardMixin(_MixinBase):
         """ Call do_things_after_experiment_set if an experiment is already applied in the dashboard"""
         if (self.dashboard is not None and self.experiment_manager is not None
                 and self.experiment_manager.entry_applied):
-            self.do_things_after_experiment_set(self.experiment_manager.entry, show_dashboard)
+            self.do_things_after_experiment_set(self.experiment_manager.applied_entry_name, show_dashboard)
 
     def update_modules_after_added(self) -> None:
         """ Take the control modules added to the dashboard since the experiment was applied
