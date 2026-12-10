@@ -1,5 +1,6 @@
 from typing import Callable, Generator, Optional
 
+import warnings
 from pathlib import Path
 
 from pymodaq_gui.utils.widgets.window import make_window
@@ -175,14 +176,14 @@ class Sequence(CustomExt):
             elt = self.root_elt
 
         for ind_child, child in enumerate(elt.children_without_add):
-            try:
-                child.data_to_log_signal.disconnect()
-            except AttributeError:
-                pass
-            try:
-                child.mstate.entered.disconnect()
-            except AttributeError:
-                pass
+            # disconnecting a signal without connection raises a TypeError (PyQt) or emits a RuntimeWarning (PySide)
+            for signal in (child.data_to_log_signal, child.mstate.entered):
+                with warnings.catch_warnings():
+                    warnings.simplefilter('ignore', RuntimeWarning)
+                    try:
+                        signal.disconnect()
+                    except (TypeError, RuntimeError, AttributeError):
+                        pass
             child.mstate.clear_state_and_transitions()
             if child.children_allowed:
                 self.recursive_disconnect_elts(child)
