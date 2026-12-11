@@ -204,7 +204,10 @@ def dict_from_param(param: Parameter):
             for key in param.opts['limits']:
                 limits[key] = basic_serialization(param.opts['limits'][key], within_dict=True)
         else:
-            limits = str(param.opts['limits'])
+            limits_opt = param.opts['limits']
+            if hasattr(limits_opt, 'tolist'):  # numpy array: str() would give '[1. 2.]', not evaluable
+                limits_opt = limits_opt.tolist()
+            limits = str(limits_opt)
         opts.update(dict(limits=limits))
 
     if 'addList' in param.opts:

@@ -548,7 +548,7 @@ class DAQScan(CustomExt):
             params = self.scan_attributes
         for child in params.child(type_info).children():
             if type(child.value()) is QDateTime:
-                attr[child.name()] = child.value().toString('dd/mm/yyyy HH:MM:ss')
+                attr[child.name()] = child.value().toString('dd/MM/yyyy HH:mm:ss')
             else:
                 attr[child.name()] = child.value()
         if type_info == 'dataset_info':
@@ -1483,14 +1483,10 @@ def main():
 
     app = mkQApp('DAQScan')
 
-    win, dashboard = create_load_dashboard()
-    win.mainwindow.setVisible(False)
+    win, dashboard = create_load_dashboard(show_dashboard=False)
 
-    win_ext, scan = create_extension(dashboard, DAQScan)
-    win_ext.show()
-
-    # preset_file_name = config("pymodaq", "presets", "default_preset_for_scan")
-    # dashboard.preset_manager.execute_entry(preset_file_name)
+    win_ext, scan = create_extension(dashboard, DAQScan,
+                                     show_extension=True)
 
     sys.exit(app.exec())
 
