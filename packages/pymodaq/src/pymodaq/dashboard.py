@@ -881,12 +881,20 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     @property
     def experiment_file(self) -> Path:
-        """The file of the experiment :attr:`experiment_name`"""
+        """The file of the experiment loaded in the Dashboard (:attr:`experiment_name`)
+
+        Not the file of the experiment selected in the list of the experiment manager
+        (``experiment_manager.entry_filepath``): selecting another one does not load it.
+        """
         return self.experiment_manager.entry_path_from_name(self.experiment_name)
 
     @property
     def experiment_name(self) -> str:
-        """The last experiment loaded, or the selected one if none has been"""
+        """The name of the experiment loaded in the Dashboard, or of the selected one if none has been loaded yet
+
+        Not the experiment selected in the list of the experiment manager (``experiment_manager.entry``): selecting
+        another one does not load it, so the two differ until it is loaded.
+        """
         return self.experiment_manager.applied_entry_name or self.experiment_manager.entry
 
     def _update_init_tree_for(self, modules, settings_key):

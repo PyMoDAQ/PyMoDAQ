@@ -1,4 +1,5 @@
 """The loaded experiment is not always the one selected in the list of the experiment manager"""
+import os
 import shutil
 
 import pytest
@@ -12,8 +13,9 @@ from pymodaq_utils.config import GlobalConfig
 
 config = GlobalConfig()
 
-LOADED = 'loaded_experiment_test_loaded'
-OTHER = 'loaded_experiment_test_other'
+# one name per process: test workers running in parallel share the experiment folder
+LOADED = f'loaded_experiment_test_loaded_{os.getpid()}'
+OTHER = f'loaded_experiment_test_other_{os.getpid()}'
 
 
 @pytest.fixture
