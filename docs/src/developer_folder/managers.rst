@@ -842,6 +842,27 @@ parameter of ``self.settings``, so that units can be converted without writing t
     ramp.q_from_param('length').m_as('um')   # 1500.0
     ramp.q_from_param(ramp.settings.child('length'))   # the same, from the Parameter
 
+The opposite operation is :func:`pymodaq_gui.parameter.utils.param_from_q` (and ``ParameterManager.param_from_q``): it sets
+the value of a numeric parameter from a quantity, converted to the unit of the parameter's suffix. The quantity comes
+first, then the parameter (given as a Parameter or, in the manager, as the names of the successive children):
+
+.. code-block:: python
+
+    from pymodaq_data import Q_
+
+    ramp.param_from_q(Q_(2, 'cm'), 'length')   # the suffix is 'mm': the value is now 20.0
+    ramp.settings['length']                    # 20.0
+
+    # with update_units=True the suffix of the parameter first takes the unit of the quantity
+    ramp.param_from_q(Q_(2, 'm'), 'length', update_units=True)
+    ramp.settings.child('length').opts['suffix']   # 'm'
+    ramp.settings['length']                        # 2.0
+
+A ``pint.errors.DimensionalityError`` is raised, and the parameter left untouched, if the quantity cannot be converted
+to the suffix unit (for instance ``Q_(2, 's')`` for a length) and a ``TypeError`` if the parameter is not an ``int``
+or a ``float`` one. A parameter without suffix is dimensionless. Note that the ``limits`` of the parameter are not
+converted when the units are updated.
+
 Complete Examples
 -----------------
 
