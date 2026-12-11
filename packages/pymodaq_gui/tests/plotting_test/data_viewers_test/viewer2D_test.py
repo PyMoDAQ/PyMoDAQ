@@ -414,6 +414,31 @@ class TestROI:
         assert x + width / 2 == approx((xmin + xmax) / 2)
         assert y + height / 2 == approx((ymin + ymax) / 2)
 
+    def test_add_circular_roi_stays_circular_on_non_square_view(self, init_viewer2d):
+        """A freshly added CircularROI must stay a circle (equal width and height) and be
+        centered on the view, even when the view is not square."""
+        prog, qtbot = init_viewer2d
+        data = init_data()
+        prog.show_data(data)
+        view_box = prog.view.roi_manager.view_box
+        view_box.enableAutoRange(enable=False)
+        view_box.setAspectLocked(False)
+        view_box.setRange(xRange=(0, 100), yRange=(0, 200), padding=0)
+        qtbot.wait(0)
+
+        fraction = plot_utils.config('gui', 'viewer', 'roi_default_size_fraction')
+        (xmin, xmax), (ymin, ymax) = view_box.viewRange()
+        side = min(xmax - xmin, ymax - ymin) * fraction
+
+        index_roi, roi_meta, roi_type = create_one_roi(prog, qtbot, roitype='CircularROI')
+
+        width, height = roi_meta.roi.size()
+        x, y = roi_meta.roi.pos()
+        assert width == approx(side)
+        assert height == approx(side)
+        assert x + width / 2 == approx((xmin + xmax) / 2)
+        assert y + height / 2 == approx((ymin + ymax) / 2)
+
     def test_remove_roi(self, init_viewer2d):
         prog, qtbot = init_viewer2d
         data = init_data()
