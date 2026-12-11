@@ -398,4 +398,27 @@ def test_param_from_q():
     with pytest.raises(pint.errors.DimensionalityError):
         putils.param_from_q(settings.child('length'), VELOCITY)
 
+    # changing the units to another dimension is allowed with update_units
     putils.param_from_q(settings.child('length'), VELOCITY, update_units=True)
+    assert putils.q_from_param(settings.child('length')) == VELOCITY
+
+
+def test_param_from_q_suffix_is_a_string():
+    param = Parameter.create(name='velocity', type='float', value=2., suffix='mm/s')
+
+    putils.param_from_q(param, Q_('78um/s'), update_units=True)
+
+    # displayed and serialized: must not be a pint Unit
+    assert isinstance(param.opts['suffix'], str)
+    assert putils.q_from_param(param) == Q_('78um/s')  # the suffix can be parsed back by pint
+    assert param.value() == pytest.approx(78.)
+
+
+def test_param_from_q_without_suffix_is_dimensionless():
+    param = Parameter.create(name='number', type='float', value=3.)
+
+    putils.param_from_q(param, Q_(5, ''))
+    assert param.value() == 5
+
+    with pytest.raises(pint.errors.DimensionalityError):
+        putils.param_from_q(param, Q_(5, 'mm'))

@@ -343,6 +343,27 @@ class ParameterManager:
     def param_from_q(self, quantity: pint.Quantity,
                      param: Union[Parameter, str], *names: str,
                      update_units=False):
+        """ Set the value of a numeric parameter from a quantity, expressed in the parameter's suffix unit
+
+        Inverse of :meth:`q_from_param`.
+
+        Parameters
+        ----------
+        quantity: pint.Quantity
+            The quantity to apply, converted to the unit given by the suffix of the parameter. A
+            ``pint.errors.DimensionalityError`` is raised if the units are not compatible.
+        param: Parameter or str
+            Either a Parameter or the name of a child of ``self.settings``
+        names: str
+            Names of the successive children below ``param`` (given as a name), as for
+            :meth:`Parameter.child`: ``self.param_from_q(Q_(1, 'mm'), 'ramp', 'start')``
+        update_units: bool
+            If True, the suffix of the parameter is first changed to the unit of the quantity (default: False)
+
+        See Also
+        --------
+        pymodaq_gui.parameter.utils.param_from_q
+        """
         if not isinstance(param, Parameter):
             param = self.settings.child(param, *names)
         elif names:
