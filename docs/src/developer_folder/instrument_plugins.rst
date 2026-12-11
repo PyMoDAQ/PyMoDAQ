@@ -599,6 +599,38 @@ UI like any other change.
 
 ``checkable`` is optional: without it the button is a simple push button and ``param.opts['checked']`` does not exist.
 
+Parameters with units
+*********************
+
+A numeric (``int`` or ``float``) parameter can carry its unit in its ``suffix`` option. The helpers
+:func:`pymodaq_gui.parameter.utils.q_from_param` and :func:`pymodaq_gui.parameter.utils.param_from_q` convert between
+such a parameter and a `pint <https://pint.readthedocs.io>`_ quantity (``Q_`` of ``pymodaq_data``), so that the
+conversion factors between the unit chosen by the user in the settings and the unit expected by the controller do not
+have to be written by hand. In a plugin, ``self.settings`` is a ``Parameter``: give it the child to convert.
+
+.. code-block:: python
+
+    from pymodaq_data import Q_
+    from pymodaq_gui.parameter.utils import q_from_param, param_from_q
+
+    params = [
+        {'title': 'Exposure:', 'name': 'exposure', 'type': 'float', 'value': 10., 'suffix': 'ms', 'siPrefix': False},
+    ]
+
+    def commit_settings(self, param):
+        if param.name() == 'exposure':
+            # whatever the unit of the suffix (ms, s, us...), the controller expects seconds
+            self.controller.set_exposure(q_from_param(param).m_as('s'))
+
+    def grab_data(self, Naverage=1, **kwargs):
+        # the controller may have adjusted the exposure: show it back in the unit of the suffix
+        param_from_q(Q_(self.controller.get_exposure(), 's'), self.settings.child('exposure'))
+
+``param_from_q`` takes the quantity first, then the parameter. With ``update_units=True`` the suffix is changed to the
+unit of the quantity instead of converting the quantity to the current suffix. In a class deriving from
+:class:`ParameterManager<pymodaq_gui.managers.parameter_manager.ParameterManager>` (an extension for instance), the methods
+``q_from_param`` and ``param_from_q`` accept the names of the children, see :ref:`managers`.
+
 
 
 .. _data_emission:

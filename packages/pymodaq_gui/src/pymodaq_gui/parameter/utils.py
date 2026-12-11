@@ -138,8 +138,50 @@ def q_from_param(param: Parameter) -> pint.Quantity:
     -------
     pint.Quantity: the quantity, to be converted with ``.to('um')`` or ``.m_as('um')`` for instance. A parameter without
         suffix gives a dimensionless quantity
+
+    .. versionadded:: 5.3.13
     """
     return Q_(param.value(), param.opts.get('suffix') or '')
+
+
+def param_from_q(quantity: pint.Quantity, param: Parameter, update_units=False):
+    """ apply the magnitude of the quantity to the parameter value expressed in the units specified
+    by the parameter suffix. If update_units is True, the suffix is updated to reflect the current quantity
+    units.
+
+    Valid only for numerical parameters
+
+    Parameters
+    ----------
+    quantity: pint.Quantity
+        The pint Quantity to update the param from
+    param: Parameter
+        The parameter to update
+    update_units: bool
+        If True (not the default), the parameter suffix is first modified
+        to reflect the quantity units
+
+    Raises
+    ------
+    TypeError
+        If the parameter is not an 'int' or a 'float' one
+    pint.errors.DimensionalityError
+        If the quantity cannot be converted to the unit of the parameter's suffix
+
+    See Also
+    --------
+    q_from_param
+
+    .. versionadded:: 5.3.16
+    """
+    if param.opts['type'] not in ('float', 'int'):
+        raise TypeError(f"Parameter type must be either 'float' or 'int' to represent a Quantity, "
+                        f"not '{param.opts['type']}'")
+    if update_units:
+        # the suffix has to be a string (it is displayed and serialized)
+        param.setOpts(suffix=f'{quantity.units:~P}')
+    # a parameter without suffix is dimensionless (same convention as q_from_param)
+    param.setValue(quantity.m_as(param.opts.get('suffix') or ''))
 
 
 def getOpts(param:Parameter) -> OrderedDict:
