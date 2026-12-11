@@ -6,11 +6,13 @@ Created the 07/11/2023
 @author: Sebastien Weber
 """
 from collections import OrderedDict
+import pint.errors
 import pytest
 from qtpy import QtWidgets
 
 
 from pymodaq_gui.parameter import Parameter
+from pymodaq_data import Q_
 
 from pymodaq_gui.examples.parameter_ex import ParameterEx
 from pymodaq_gui.parameter.utils import (getValues,getStruct,
@@ -182,3 +184,59 @@ def test_q_from_param_with_a_parameter_or_names():
     assert by_path.m_as('um') == pytest.approx(1500.)
     assert manager.q_from_param(manager.settings.child('ramp', 'length')) == by_path
     assert manager.q_from_param(manager.settings.child('ramp'), 'length') == by_path
+
+
+class UnitsManager(ParameterManager):
+    params = [{'title': 'Ramp', 'name': 'ramp', 'type': 'group', 'children': [
+        {'title': 'Length', 'name': 'length', 'type': 'float', 'value': 1.5, 'suffix': 'mm', 'siPrefix': False},
+        {'title': 'Name', 'name': 'label', 'type': 'str', 'value': 'ramp'}]}]
+
+
+class TestParamFromQ:
+    def test_with_names(self):
+        manager = UnitsManager()
+        manager.param_from_q(Q_(2, 'cm'), 'ramp', 'length')
+        assert manager.settings['ramp', 'length'] == pytest.approx(20.)  # expressed in the suffix: mm
+        assert manager.settings.child('ramp', 'length').opts['suffix'] == 'mm'
+
+    def test_with_a_parameter_or_a_parameter_and_names(self):
+        manager = UnitsManager()
+        manager.param_from_q(Q_(3, 'mm'), manager.settings.child('ramp', 'length'))
+        assert manager.settings['ramp', 'length'] == pytest.approx(3.)
+
+        manager.param_from_q(Q_(4, 'mm'), manager.settings.child('ramp'), 'length')
+        assert manager.settings['ramp', 'length'] == pytest.approx(4.)
+
+    def test_is_the_inverse_of_q_from_param(self):
+        manager = UnitsManager()
+        quantity = Q_(12.5, 'um')
+        manager.param_from_q(quantity, 'ramp', 'length')
+        assert manager.q_from_param('ramp', 'length') == quantity
+
+    def test_update_units(self):
+        manager = UnitsManager()
+        manager.param_from_q(Q_(2, 'm'), 'ramp', 'length', update_units=True)
+        param = manager.settings.child('ramp', 'length')
+        assert param.opts['suffix'] == 'm'
+        assert param.value() == pytest.approx(2.)
+
+    def test_incompatible_units(self):
+        manager = UnitsManager()
+        with pytest.raises(pint.errors.DimensionalityError):
+            manager.param_from_q(Q_(2, 's'), 'ramp', 'length')
+        assert manager.settings['ramp', 'length'] == pytest.approx(1.5)  # untouched
+
+    def test_non_numeric_parameter(self):
+        manager = UnitsManager()
+        with pytest.raises(TypeError):
+            manager.param_from_q(Q_(2, 'mm'), 'ramp', 'label')
+
+    def test_unknown_parameter(self):
+        manager = UnitsManager()
+        with pytest.raises(KeyError):
+            manager.param_from_q(Q_(2, 'mm'), 'ramp', 'unknown')
+
+    def test_emits_value_changed(self, qtbot):
+        manager = UnitsManager()
+        with qtbot.waitSignal(manager.settings.child('ramp', 'length').sigValueChanged, timeout=500):
+            manager.param_from_q(Q_(2, 'mm'), 'ramp', 'length')
