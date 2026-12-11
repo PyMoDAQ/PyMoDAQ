@@ -163,7 +163,7 @@ def param_from_q(quantity: pint.Quantity, param: Parameter, update_units=False):
         raise TypeError(f"Parameter type must be either 'float' or 'int' to represent a Quantity, "
                         f"not '{param.opts['type']}'")
     if update_units:
-        # the suffix has to be a string (it is displayed and serialized), not a pint Unit
+        # the suffix has to be a string (it is displayed and serialized)
         param.setOpts(suffix=f'{quantity.units:~P}')
     # a parameter without suffix is dimensionless (same convention as q_from_param)
     param.setValue(quantity.m_as(param.opts.get('suffix') or ''))
