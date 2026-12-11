@@ -333,6 +333,8 @@ class ParameterManager:
         See Also
         --------
         pymodaq_gui.parameter.utils.q_from_param
+
+        .. versionadded:: 5.3.13
         """
         if not isinstance(param, Parameter):
             param = self.settings.child(param, *names)
@@ -368,6 +370,8 @@ class ParameterManager:
         See Also
         --------
         pymodaq_gui.parameter.utils.param_from_q
+
+        .. versionadded:: 5.3.16
         """
         if not isinstance(param, Parameter):
             param = self.settings.child(param, *names)
