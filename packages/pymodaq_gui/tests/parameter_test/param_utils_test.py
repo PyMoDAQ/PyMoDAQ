@@ -383,30 +383,30 @@ def test_param_from_q():
     VELOCITY = Q_('78m/s')
     VELOCITY2 = Q_('78µm/s')
 
-    putils.param_from_q(settings.child('length'), LENGTH)
+    putils.param_from_q(LENGTH, settings.child('length'))
     assert putils.q_from_param(settings.child('length')) == LENGTH
 
-    putils.param_from_q(settings.child('velocity'), VELOCITY)
+    putils.param_from_q(VELOCITY, settings.child('velocity'))
     assert putils.q_from_param(settings.child('velocity')) == VELOCITY
 
-    putils.param_from_q(settings.child('velocity'), VELOCITY2, update_units=True)
+    putils.param_from_q(VELOCITY2, settings.child('velocity'), update_units=True)
     assert putils.q_from_param(settings.child('velocity')) == VELOCITY2
 
-    with pytest.raises(pint.errors.PintTypeError):
-        putils.param_from_q(settings.child('bool'), VELOCITY2)
+    with pytest.raises(TypeError):
+        putils.param_from_q(VELOCITY2, settings.child('bool'))
 
     with pytest.raises(pint.errors.DimensionalityError):
-        putils.param_from_q(settings.child('length'), VELOCITY)
+        putils.param_from_q(VELOCITY, settings.child('length'))
 
     # changing the units to another dimension is allowed with update_units
-    putils.param_from_q(settings.child('length'), VELOCITY, update_units=True)
+    putils.param_from_q(VELOCITY, settings.child('length'), update_units=True)
     assert putils.q_from_param(settings.child('length')) == VELOCITY
 
 
 def test_param_from_q_suffix_is_a_string():
     param = Parameter.create(name='velocity', type='float', value=2., suffix='mm/s')
 
-    putils.param_from_q(param, Q_('78um/s'), update_units=True)
+    putils.param_from_q(Q_('78um/s'), param, update_units=True)
 
     # displayed and serialized: must not be a pint Unit
     assert isinstance(param.opts['suffix'], str)
@@ -417,8 +417,8 @@ def test_param_from_q_suffix_is_a_string():
 def test_param_from_q_without_suffix_is_dimensionless():
     param = Parameter.create(name='number', type='float', value=3.)
 
-    putils.param_from_q(param, Q_(5, ''))
+    putils.param_from_q(Q_(5, ''), param)
     assert param.value() == 5
 
     with pytest.raises(pint.errors.DimensionalityError):
-        putils.param_from_q(param, Q_(5, 'mm'))
+        putils.param_from_q(Q_(5, 'mm'), param)

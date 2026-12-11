@@ -360,6 +360,11 @@ class ParameterManager:
         update_units: bool
             If True, the suffix of the parameter is first changed to the unit of the quantity (default: False)
 
+        Raises
+        ------
+        TypeError
+            If the parameter is not an 'int' or 'float' one
+
         See Also
         --------
         pymodaq_gui.parameter.utils.param_from_q
@@ -368,7 +373,7 @@ class ParameterManager:
             param = self.settings.child(param, *names)
         elif names:
             param = param.child(*names)
-        utils.param_from_q(param, quantity, update_units)
+        utils.param_from_q(quantity, param, update_units)
 
     def set_settings(self, settings: Union[Parameter, List[Dict[str, str]], Path]) -> None:
         """ similar to the property setter but easier to subclass"""

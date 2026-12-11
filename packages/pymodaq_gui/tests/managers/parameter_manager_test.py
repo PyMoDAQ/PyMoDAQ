@@ -228,7 +228,7 @@ class TestParamFromQ:
 
     def test_non_numeric_parameter(self):
         manager = UnitsManager()
-        with pytest.raises(pint.errors.PintTypeError):
+        with pytest.raises(TypeError):
             manager.param_from_q(Q_(2, 'mm'), 'ramp', 'label')
 
     def test_unknown_parameter(self):
