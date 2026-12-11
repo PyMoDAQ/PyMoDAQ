@@ -57,6 +57,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         self.actuators_modules: list[DAQ_Move] = []
         self.detector_modules: list[DAQ_Viewer] = []
         self.loader: ModuleLoader = None
+        self.is_loaded = False  # False as well during a loading and after a failed one
 
     ### Reimplemented Methods ####################################################
     def list_managed_entries_path(self, **kwargs_to_entry_folder) -> list[Path]:
@@ -119,6 +120,7 @@ class ExperimentManager(DashboardMixin, ManagerBase):
                 else:
                     return False
 
+            self.is_loaded = False
             plugins_sorted, plugin_list_message = self.list_control_modules_from_experiment()
 
             self.show_subentries(plugin_list_message, title=f'Loading Experiment: {self.entry}')
@@ -138,13 +140,14 @@ class ExperimentManager(DashboardMixin, ManagerBase):
 
     def finalize_execute(self, modules: list[DAQ_Viewer | DAQ_Move] = None):
         self.close_subentries_display()
-        self.dashboard.title = self.entry
+        name = self._executing_entry_name or self.entry
+        self.dashboard.title = name
         self.dashboard.mainwindow.setWindowTitle(f"PyMoDAQ Dashboard: {self.dashboard.title}")
 
 
 
         self.dashboard.update_status(
-            f"{self.entry_type.capitalize()} ({self.entry_filepath.name}) has been loaded",
+            f"{self.entry_type.capitalize()} ({name}) has been loaded",
             log_type="log",
         )
 
@@ -156,7 +159,8 @@ class ExperimentManager(DashboardMixin, ManagerBase):
 
         self.dashboard.update_init_tree()
 
-        logger.info(f"{self.entry_type.capitalize()} file: {self.entry_filepath} has been loaded")
+        logger.info(f"{self.entry_type.capitalize()} file: {self.entry_path_from_name(name)} has been loaded")
+        self.is_loaded = True
         self.set_entry_applied(True)
 
     def _on_load_failed(self, message: str):

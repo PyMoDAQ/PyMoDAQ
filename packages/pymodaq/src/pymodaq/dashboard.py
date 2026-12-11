@@ -568,7 +568,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
             logger.exception(str(e))
 
     def save_layout_state_auto(self):
-        if self.experiment_file is not None:
+        # loading an experiment moves docks too: its saved layout should not be replaced by the default one
+        if self.experiment_manager is not None and self.experiment_manager.is_loaded:
             path = get_set_layout_path().joinpath(self.experiment_file.stem + ".dock")
             self.save_layout_state(path)
 
@@ -880,11 +881,21 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     @property
     def experiment_file(self) -> Path:
-        return self.experiment_manager.entry_filepath
+        """The file of the experiment loaded in the Dashboard (:attr:`experiment_name`)
+
+        Not the file of the experiment selected in the list of the experiment manager
+        (``experiment_manager.entry_filepath``): selecting another one does not load it.
+        """
+        return self.experiment_manager.entry_path_from_name(self.experiment_name)
 
     @property
     def experiment_name(self) -> str:
-        return self.experiment_manager.entry
+        """The name of the experiment loaded in the Dashboard, or of the selected one if none has been loaded yet
+
+        Not the experiment selected in the list of the experiment manager (``experiment_manager.entry``): selecting
+        another one does not load it, so the two differ until it is loaded.
+        """
+        return self.experiment_manager.applied_entry_name or self.experiment_manager.entry
 
     def _update_init_tree_for(self, modules, settings_key):
         for mod in modules:
