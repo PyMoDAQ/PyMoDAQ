@@ -5,11 +5,14 @@ Created the 28/10/2022
 @author: Sebastien Weber
 """
 import numpy as np
+import pint.errors
 import pytest
 from qtpy import QtWidgets
 from pymodaq_gui.parameter import Parameter, ParameterTree
 from pymodaq_gui.parameter import utils as putils
 from pymodaq_utils.utils import find_objects_in_list_from_attr_name_val
+from pymodaq_data import Q_
+
 
 params = [
     {'title': 'Main Settings:', 'name': 'main_settings', 'expanded': False, 'type': 'group', 'children': [
@@ -366,3 +369,33 @@ def test_q_from_param():
     assert putils.q_from_param(settings.child('velocity')).m_as('um/s') == pytest.approx(2000.)
     number = putils.q_from_param(settings.child('number'))
     assert number.dimensionless and number.magnitude == 3
+
+
+def test_param_from_q():
+    settings = Parameter.create(name='settings', type='group', children=[
+        {'title': 'Length:', 'name': 'length', 'type': 'float', 'value': 1.5, 'suffix': 'mm'},
+        {'title': 'Velocity:', 'name': 'velocity', 'type': 'float', 'value': 2., 'suffix': 'mm/s'},
+        {'title': 'Number:', 'name': 'number', 'type': 'int', 'value': 3},
+        {'title': 'bool:', 'name': 'bool', 'type': 'bool', 'value': True},
+    ])
+
+    LENGTH = Q_(23, 'km')
+    VELOCITY = Q_('78m/s')
+    VELOCITY2 = Q_('78µm/s')
+
+    putils.param_from_q(settings.child('length'), LENGTH)
+    assert putils.q_from_param(settings.child('length')) == LENGTH
+
+    putils.param_from_q(settings.child('velocity'), VELOCITY)
+    assert putils.q_from_param(settings.child('velocity')) == VELOCITY
+
+    putils.param_from_q(settings.child('velocity'), VELOCITY2, update_units=True)
+    assert putils.q_from_param(settings.child('velocity')) == VELOCITY2
+
+    with pytest.raises(pint.errors.PintTypeError):
+        putils.param_from_q(settings.child('bool'), VELOCITY2)
+
+    with pytest.raises(pint.errors.DimensionalityError):
+        putils.param_from_q(settings.child('length'), VELOCITY)
+
+    putils.param_from_q(settings.child('length'), VELOCITY, update_units=True)

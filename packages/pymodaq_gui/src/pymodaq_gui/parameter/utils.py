@@ -142,6 +142,30 @@ def q_from_param(param: Parameter) -> pint.Quantity:
     return Q_(param.value(), param.opts.get('suffix') or '')
 
 
+def param_from_q(param: Parameter, value: Q_, update_units=False):
+    """ apply the magnitude of the quantity to the parameter value expressed in the units specified
+    by the parameter suffix. If update_units is True, the suffix is updated to reflect the current quantity
+    units.
+
+    Valid only for numerical parameters
+
+    Parameters
+    ----------
+    param: Parameter
+        The parameter to update
+    value: Quantity
+        The pint Quantity to update the param from
+    update_units: bool
+        If True (not the default), the parameter suffix is first modified
+        to reflect the quantity units
+    """
+    if param.opts['type'] not in ('float', 'int'):
+        raise pint.errors.PintTypeError('Parameter type must be either float or int represent a Quantity')
+    if update_units:
+        param.setOpts(suffix=value.units)
+    param.setValue(value.m_as(param.opts['suffix']))
+
+
 def getOpts(param:Parameter) -> OrderedDict:
     """Return an OrderedDict with tree structures of all opts for all children of this parameter
 
