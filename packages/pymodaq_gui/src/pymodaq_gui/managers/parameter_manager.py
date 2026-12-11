@@ -340,6 +340,15 @@ class ParameterManager:
             param = param.child(*names)
         return utils.q_from_param(param)
 
+    def param_from_q(self, quantity: pint.Quantity,
+                     param: Union[Parameter, str], *names: str,
+                     update_units=False):
+        if not isinstance(param, Parameter):
+            param = self.settings.child(param, *names)
+        elif names:
+            param = param.child(*names)
+        utils.param_from_q(param, quantity, update_units)
+
     def set_settings(self, settings: Union[Parameter, List[Dict[str, str]], Path]) -> None:
         """ similar to the property setter but easier to subclass"""
 
