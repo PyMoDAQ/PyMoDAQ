@@ -51,8 +51,13 @@ def get_toolbar_button_style() -> QtCore.Qt.ToolButtonStyle | None:
 
 
 class ToolbarStyleSignaller(QtCore.QObject):
-    """Emits ``style_changed(style)`` each time the global toolbar button style changes."""
-    style_changed = QtCore.Signal(object)
+    """Emits ``style_changed(style)`` each time the global toolbar button style changes.
+
+    Typed, not ``object``: connected to a toolbar's (or a button's) ``setToolButtonStyle``, it is then a plain Qt
+    connection, gone with the widget. With ``object``, PyQt kept the bound method, so the widget stayed alive for as
+    long as this global signaller, and once its window was deleted, a style change raised from the slot.
+    """
+    style_changed = QtCore.Signal(Qt.ToolButtonStyle)
 
 
 toolbar_style_signaller = ToolbarStyleSignaller()
@@ -66,7 +71,7 @@ class ToolbarStyleChecks(QtCore.QObject):
         self._actions = actions
         toolbar_style_signaller.style_changed.connect(self.sync)
 
-    @QtCore.Slot(object)
+    @QtCore.Slot(Qt.ToolButtonStyle)
     def sync(self, style: Qt.ToolButtonStyle) -> None:
         for name, action in self._actions.items():
             action.setChecked(TOOLBAR_BUTTON_STYLES[name] == style)
