@@ -1,6 +1,7 @@
 import inspect
 from pathlib import Path
-from typing import Any, Union, TYPE_CHECKING, Dict, List, Optional, Iterable
+from typing import Any, Callable, Union, TYPE_CHECKING, Dict, List, Optional, Iterable
+import weakref
 
 import qt_themes
 from qt_themes import Theme
@@ -8,6 +9,7 @@ from qtpy.QtCore import QObject, QLocale
 from qtpy import QtCore, QtWidgets
 
 from pymodaq_data.h5modules.data_saving import DataToExportSaver
+from pymodaq_data.h5modules.note_events import NoteEvents, NoteInfo
 from pymodaq_data.h5modules.saving_events import SavingEventsMixin
 from pymodaq_gui.h5modules.saving import H5Saver
 from pymodaq_gui.managers.runner_thread_manager import WorkerThreadManager
@@ -196,6 +198,9 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         self._h5_manager = H5Manager(self, show_not=h5_actions_not)
         self._worker_thread_manager = WorkerThreadManager(parent=self)
 
+        self._note_writer: Optional[Callable[[NoteInfo], None]] = None
+        self._register_note_listener()
+
     def get_help_markdown(self) -> str:
         """Markdown text describing how to use this application, shown by the Help action
 
@@ -317,6 +322,47 @@ class CustomApp(QObject, ActionManager, ParameterManager):
             logger.warning(f'The picture of {self.title} could not be taken: {e}')
         return None
 
+    def _register_note_listener(self) -> None:
+        """Register the app in the :class:`NoteEvents`, so it writes the notes of the experimenter in its h5 file
+
+        The registry only holds a weak reference to the app: an app that is deleted removes itself from it.
+        """
+        name = f'{self.__class__.__name__}-{id(self)}'
+        app_ref = weakref.ref(self)
+
+        def on_note(note: NoteInfo) -> None:
+            app = app_ref()
+            if app is None:
+                NoteEvents.unregister(name)
+            else:
+                app.write_note(note)
+
+        self._note_listener_name = name
+        NoteEvents.register(name, on_note=on_note)
+
+    def set_note_writer(self, writer: Optional[Callable[[NoteInfo], None]]) -> None:
+        """Choose who writes the notes in the h5 file while the app is working with a saver worker
+
+        The saver worker owns the file while it runs, so a note has to go through its queue (see
+        ``ExtensionWorker.emit_note_to_save``): the worker sets its function here when it starts and sets None when it
+        has finished. Without a writer, the app writes the note itself (see :meth:`write_note`).
+        """
+        self._note_writer = writer
+
+    def write_note(self, note: NoteInfo) -> None:
+        """Write a note of the experimenter in the h5 file of the app, called for each note sent to the :class:`NoteEvents`
+
+        Nothing is done if the file is not open: the app never opens or creates a file for a note. While a saver worker
+        runs, the note goes through its queue (see :meth:`set_note_writer`), after the data already sent, otherwise it is
+        written directly, in the thread of the user interface.
+        """
+        if self._note_writer is not None:
+            self._note_writer(note)
+            return
+        h5saver = self.h5_manager.opened_h5saver()
+        if h5saver is not None:
+            h5saver.add_note(note)
+
     @property
     def saving_reporter(self) -> Optional[SavingEventsMixin]:
         """The saver of the app if it tells the saving events (see :class:`SavingEventsMixin`), else None"""
@@ -391,6 +437,7 @@ class CustomApp(QObject, ActionManager, ParameterManager):
     def quit_fun(self) -> bool | None:
         """Method to be reimplemented in order to define a custom quit function
         """
+        NoteEvents.unregister(self._note_listener_name)
         if len(self.thread_manager.worker_threads) > 0:
             self.thread_manager.exit_worker_threads()
         if self.mainwindow is not None:

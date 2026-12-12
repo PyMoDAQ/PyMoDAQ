@@ -79,6 +79,12 @@ the file while a scan is in progress.
    :no-index:
    :members: SavingEvents, SavingInfo, SavingEventsMixin
 
+.. currentmodule:: pymodaq_data.h5modules.note_events
+
+.. automodule:: pymodaq_data.h5modules.note_events
+   :no-index:
+   :members: NoteEvents, NoteInfo
+
 .. currentmodule:: pymodaq_data.h5modules.file_copy
 
 .. automodule:: pymodaq_data.h5modules.file_copy

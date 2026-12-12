@@ -1,6 +1,6 @@
 
 from pathlib import Path
-from typing import TYPE_CHECKING, Iterable
+from typing import TYPE_CHECKING, Iterable, Optional
 
 from qtpy import QtCore, QtWidgets
 
@@ -209,6 +209,15 @@ class H5Manager(QtCore.QObject, ActionManager):
             if status == FileStatus.NO_FILE:
                 self.create_new_file()
         return self._h5saver
+
+    def opened_h5saver(self) -> Optional[H5Saver]:
+        """ The H5Saver if its file is open, None otherwise
+
+        Unlike the :attr:`h5saver` property, it never opens nor creates a file.
+        """
+        if self._h5saver is not None and self._h5saver.isopen():
+            return self._h5saver
+        return None
 
     def get_h5saver(self, create_new_file=False, mode='a') -> H5Saver:
         """ Return a H5Saver instance with more control than when using the h5saver property, in particular,

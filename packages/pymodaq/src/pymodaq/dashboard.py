@@ -37,6 +37,8 @@ from pymodaq_gui.utils.custom_app import CustomApp
 from pymodaq_gui.utils.enums import MenuToolbarNames
 from pymodaq_gui.config import get_set_layout_path
 from pymodaq_gui.utils.widgets.window import make_window
+from pymodaq_gui.utils.widgets.notes_widget import NotesWidget
+from pymodaq_gui.h5modules.notes_file import NotesFile
 
 from pymodaq.utils.managers.modules.modules_manager import ModulesManager
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
@@ -421,6 +423,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
                             icon_name=extensions[ExtensionEnum[ext_name]].klass.icon_name)
 
         self.add_action("state", "State", auto_toolbar=False)
+        self.add_action("show_notes", "Notes", "", "Show/hide the notes of the experiment", checkable=True,
+                        auto_toolbar=False, menu=MenuToolbarNames.TOOLS)
 
         self.add_widget('add_module', self.module_creator.menu_button, tip='Select a Module to add to this Dashboard',
                         toolbar='experiment')
@@ -430,6 +434,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.connect_action("load_layout", self.load_layout_state)
         self.connect_action("save_layout", self.save_layout_state)
         self.connect_action("show_log_widget", self.show_log_widget)
+        self.connect_action("show_notes", self.show_notes)
 
         # self.connect_action('show_remote', self.show_remote)
         # self.connect_action("new_remote", self.create_remote)
@@ -483,6 +488,10 @@ class DashBoard(CustomApp, LECOComponentMixin):
     #     self.remote_widget.setVisible(show)
     #     self.remote_widget.closeEvent = lambda event: self.set_action_checked('show_remote', False)
 
+    def show_notes(self, show=True):
+        """Show or hide the dock of the notes (closed by default)"""
+        self.notes_dock.setVisible(show)
+
     def show_log_widget(self, show=True):
         self.logger_widget.setVisible(show)
         self.logger_widget.closeEvent = lambda event: self.set_action_checked('show_log_widget', False)
@@ -516,6 +525,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
             self.connect_leco(connect=False)
             self.remote_timer.stop()
+            NotesFile.unregister()
+            self.notes_widget.unregister()
 
             for mov in self.actuators_modules:
                 try:
@@ -667,6 +678,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self.rois_dock.setVisible(False)
             self.dockarea.moveDock(self.controls_dock, 'right', None)
             self.controls_dock.setVisible(False)
+            self.dockarea.moveDock(self.notes_dock, 'right', None)
+            self.notes_dock.setVisible(self.is_action_checked('show_notes'))
         else:
             self.dockarea.addDock(self._docks_viewer[-1], "right", self._docks_viewer[-2])
 
@@ -696,6 +709,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.rois_dock.setVisible(False)
         self.dockarea.moveDock(self.controls_dock, position, None)
         self.controls_dock.setVisible(False)
+        self.dockarea.moveDock(self.notes_dock, position, None)
+        self.notes_dock.setVisible(self.is_action_checked('show_notes'))
 
     def override_det_from_extension(self, overriden_grabbers: Sequence[str] = None):
         """(Experimental) If an extension adding detectors within the Dashboard need to,
@@ -997,6 +1012,15 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.dockarea.addDock(self.controls_dock, position='right')
         self.controls_dock.setParent(self.parent)
         self.controls_dock.setVisible(False)
+
+        self.notes_widget = NotesWidget()
+        self.notes_dock = Dock('Notes', )
+        self.notes_dock.label.setDim(True)
+        self.notes_dock.addWidget(self.notes_widget)
+        self.dockarea.addDock(self.notes_dock, position='right')
+        self.notes_dock.setParent(self.parent)
+        self.notes_dock.setVisible(False)
+        NotesFile.register()
 
     def value_changed(self, param: Parameter):
         if param.name() == "log_level":

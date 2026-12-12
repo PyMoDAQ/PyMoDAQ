@@ -159,3 +159,20 @@ class TestExtraManagers:
         qtbot.waitUntil(lambda: dashboard.get_menu('manager_extra').isEnabled(), timeout=30000)
 
         shared_ui.quit_fun()
+
+
+class TestNotesDock:
+    def test_notes_dock_hidden_and_toggled(self, init_qt):
+        qtbot = init_qt
+        shared_ui, dashboard = create_load_dashboard()
+        qtbot.addWidget(shared_ui.mainwindow)
+        shared_ui.show()
+        try:
+            assert not dashboard.is_action_checked('show_notes')
+            assert not dashboard.notes_dock.isVisible()
+            dashboard.get_action('show_notes').trigger()
+            assert dashboard.notes_dock.isVisible()
+            dashboard.get_action('show_notes').trigger()
+            assert not dashboard.notes_dock.isVisible()
+        finally:
+            shared_ui.quit_fun()
