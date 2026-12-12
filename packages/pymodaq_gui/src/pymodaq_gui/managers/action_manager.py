@@ -75,9 +75,12 @@ class QAction(QtQAction):
             self._build_icons()
             self.setIcon(self.icon_unchecked)
             if self._icon_rebuildable:
-                # follow theme changes (apply_theme), whichever window triggers them;
-                # a slot of this QObject, so Qt disconnects it when the action is deleted
-                theme_signaller.theme_changed.connect(self.refresh_icon)
+                # follow theme changes (apply_theme), whichever window triggers them. Disconnected explicitly
+                # once the action is destroyed: relying on Qt to drop a deleted receiver's slots was not enough,
+                # a theme change after a toolbar was freed reached the deleted action (PyQt6, Python 3.14 on CI).
+                # The hook holds the connection only: holding the action would keep it alive.
+                connection = theme_signaller.theme_changed.connect(self.refresh_icon)
+                self.destroyed.connect(lambda *_, connection=connection: QtCore.QObject.disconnect(connection))
 
     def _build_icons(self):
         spec = self._icon_spec
