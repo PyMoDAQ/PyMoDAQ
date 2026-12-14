@@ -138,8 +138,8 @@ Both options are saved in the State file, so a State is always executed as it wa
 from the sequencer). States saved before the *Wait for completion* option existed wait for completion.
 
 A State can also say what it is about, with the *Concept* combo box, just below the State toolbar: either a concept of a
-vocabulary (for instance an ontology) offered by the installed plugins, or a free text typed with the plus button next to
-the list. The free texts already used by the other States of the Experiment are proposed too. The choice is saved in
+vocabulary (for instance an ontology) offered by the installed plugins, or a free text, created with the plus button next to
+the list: a short label, shown in the list, and an optional longer description, shown in a tooltip. The free texts already used by the other States of the Experiment are proposed too. The choice is saved in
 the header of the State file (States saved without it simply have no concept). The list is rebuilt each time the State
 manager is shown, a concept is only a description of the State: it does not change what is executed. A line of messages,
 under the concept, reports what the manager has to tell about the State being edited.
