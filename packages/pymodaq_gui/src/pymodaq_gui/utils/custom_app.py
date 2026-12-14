@@ -624,8 +624,9 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         """
         if name in self.initializations:
             raise ValueError(f'{type(self).__name__} already has an initialization named {name!r}')
-        requires = [self.initializations[item] if isinstance(item, str) else item for item in requires]
-        init = InitChart(title, requires=requires, parent=self)
+        required: List[InitChart] = [self.initializations[item] if isinstance(item, str) else item
+                                     for item in requires]
+        init = InitChart(title, requires=required, parent=self)
         self.initializations[name] = init
         self._initialization_options[name] = dict(on_initialize=on_initialize, on_deinitialize=on_deinitialize,
                                                   toggle=toggle)
@@ -648,8 +649,9 @@ class CustomApp(QObject, ActionManager, ParameterManager):
                                                                **self._initialization_options[name])
 
     def _show_workflow_status(self, chart: WorkflowChart) -> None:
-        if getattr(self, 'workflow_status', None) is not None:
-            self.workflow_status.set_chart(chart)
+        status: Optional[WorkflowStatus] = getattr(self, 'workflow_status', None)
+        if status is not None:
+            status.set_chart(chart)
             return
         statusbar = getattr(self, 'statusbar', None)
         if statusbar is None:

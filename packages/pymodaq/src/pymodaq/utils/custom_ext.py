@@ -87,7 +87,7 @@ class CustomExt(DashboardMixin, CustomApp):
             self.apply_current_experiment(show_dashboard=self.dashboard.mainwindow.isVisible())
 
     def bind_workflow_actions(self, worker: Optional['ExtensionWorker'] = None, on_start: Optional[Callable] = None,
-                              on_stop: Optional[Callable] = None, on_pause: Optional[Callable[[bool], object]] = None,
+                              on_stop: Optional[Callable] = None, on_pause: Optional[Callable[[bool], Optional[bool]]] = None,
                               start_guards: Union[Callable[[], bool], Iterable[Callable[[], bool]], None] = None,
                               chart: Optional['WorkflowChart'] = None, rules: Optional[dict] = None,
                               show_status: bool = True, needs_experiment: bool = True) -> 'WorkflowBinding':
