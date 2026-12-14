@@ -90,7 +90,7 @@ class CustomExt(DashboardMixin, CustomApp):
                               on_stop: Optional[Callable] = None, on_pause: Optional[Callable[[bool], object]] = None,
                               start_guards: Union[Callable[[], bool], Iterable[Callable[[], bool]], None] = None,
                               chart: Optional['WorkflowChart'] = None, rules: Optional[dict] = None,
-                              needs_experiment: bool = True) -> 'WorkflowBinding':
+                              show_status: bool = True, needs_experiment: bool = True) -> 'WorkflowBinding':
         """Bind the workflow actions (Start, Stop, Pause, Log) to the extension's lifecycle, see
         :meth:`CustomApp.bind_workflow_actions`. Call it in :meth:`connect_things`.
 
@@ -100,7 +100,8 @@ class CustomExt(DashboardMixin, CustomApp):
         if needs_experiment:
             guards.insert(0, self._experiment_applied)
         binding = super().bind_workflow_actions(worker, on_start=on_start, on_stop=on_stop, on_pause=on_pause,
-                                                start_guards=guards, chart=chart, rules=rules)
+                                                start_guards=guards, chart=chart, rules=rules,
+                                                show_status=show_status)
         if needs_experiment and self.experiment_manager is not None:
             self.experiment_manager.applied_entry.connect(lambda _entry: binding.resync())
         return binding

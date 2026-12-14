@@ -1,11 +1,11 @@
 """CustomApp.bind_workflow_actions without a worker: the app owns the chart, a chart of its own included"""
-import pytest
 import qt_themes
-from qtpy import QtWidgets
+from qtpy import QtGui, QtWidgets
 from qtpy.QtCore import Signal
 
 from pymodaq_gui.managers.workflow_chart import WorkflowChart, WorkflowStates
 from pymodaq_gui.utils.custom_app import CustomApp
+from pymodaq_gui.utils.styling import ThemeColor, create_color
 
 IDLE, RUNNING, STOPPING = WorkflowStates.IDLE, WorkflowStates.RUNNING, WorkflowStates.STOPPING
 
@@ -77,4 +77,52 @@ def test_a_chart_of_its_own_with_an_action_of_its_own(qtbot):
     wait(qtbot, app, IDLE)
     assert app.is_action_enabled('start') and app.is_action_enabled('calibrate')
     assert app.calls == ['calibrate']
+    app.workflow_chart.machine.stop()
+
+
+def icon_color(action, mode, state):
+    image = action.icon().pixmap(32, mode, state).toImage()
+    for x in range(image.width()):
+        for y in range(image.height()):
+            color = image.pixelColor(x, y)
+            if color.alpha() == 255:
+                return color.name()
+    return None
+
+
+def test_start_is_filled_and_green_while_a_run_is_on(qtbot):
+    app = make(qtbot)
+    start = app.get_action('start')
+    Mode, State = QtGui.QIcon.Mode, QtGui.QIcon.State
+    green = create_color(ThemeColor.GREEN).name()
+    start.trigger()
+    wait(qtbot, app, RUNNING)
+    assert start.is_filled() and not start.isEnabled() and not start.isCheckable()
+    assert icon_color(start, Mode.Disabled, State.Off) == green  # not greyed
+    app.get_action('stop').trigger()
+    app.end_workflow()
+    wait(qtbot, app, IDLE)
+    assert not start.is_filled() and start.isEnabled()
+    app.workflow_chart.machine.stop()
+
+
+def test_the_status_bar_shows_the_state(qtbot):
+    app = make(qtbot, CalibratedChart())
+    status = app.workflow_status
+    assert status is not None and status.parent() is not None  # in the status bar
+    assert (status.label.text(), status.led.get_state()) == ('Idle', 'off')
+    app.get_action('start').trigger()
+    wait(qtbot, app, RUNNING)
+    assert (status.label.text(), status.led.get_state()) == ('Running', 'running')
+    app.get_action('pause').trigger()
+    wait(qtbot, app, WorkflowStates.PAUSED)
+    assert (status.label.text(), status.led.get_state()) == ('Paused', 'warning')
+    app.get_action('stop').trigger()
+    wait(qtbot, app, STOPPING)
+    assert status.label.text() == 'Stopping…'
+    app.end_workflow()
+    wait(qtbot, app, IDLE)
+    app.get_action('calibrate').trigger()
+    wait(qtbot, app, 'calibrating')
+    assert (status.label.text(), status.led.get_state()) == ('Calibrating', 'running')  # a state of its own
     app.workflow_chart.machine.stop()

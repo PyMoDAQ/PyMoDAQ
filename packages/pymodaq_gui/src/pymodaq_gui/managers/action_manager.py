@@ -82,9 +82,13 @@ class QAction(QtQAction):
     def _build_icons(self):
         spec = self._icon_spec
         transforms = dict(flip_h=spec['flip_h'], flip_v=spec['flip_v'], rotate=spec['rotate'],
-                          fill=spec['fill'])
+                          fill=True if spec.get('filled') else spec['fill'])
         self.icon_unchecked = create_icon(spec['icon_unchecked'], spec['icon_color'],
                                           spec['icon_checked_color'], **transforms)
+        if spec.get('filled') and spec['icon_color'] is not None and hasattr(self.icon_unchecked, 'set_color'):
+            # filled: the work is on; keep the colour when disabled (it cannot be pressed again)
+            self.icon_unchecked.set_color(create_color(spec['icon_color']), QtGui.QIcon.Mode.Disabled,
+                                          QtGui.QIcon.State.Off)
         icon_checked = spec['icon_checked']
         if icon_checked is not None and not isinstance(icon_checked, QtGui.QIcon):
             icon_checked = create_icon(icon_checked, spec['icon_checked_color'],
@@ -138,6 +142,22 @@ class QAction(QtQAction):
         self._icon_spec['icon_checked_color'] = icon_checked_color
         self._icon_set_explicitly = False
         self.refresh_icon()
+
+    def set_filled(self, filled: bool = True) -> None:
+        """Show the icon filled, and in its colour even when disabled: the action's work is on (Start during a run)
+
+        Kept through theme changes. No-op for an icon that cannot be rebuilt or was replaced (see
+        :meth:`refresh_icon`).
+        """
+        if self._icon_spec is None or not self._icon_rebuildable or self._icon_set_explicitly:
+            return
+        if bool(self._icon_spec.get('filled')) == filled:
+            return
+        self._icon_spec['filled'] = filled
+        self.refresh_icon()
+
+    def is_filled(self) -> bool:
+        return self._icon_spec is not None and bool(self._icon_spec.get('filled'))
 
     def click(self) -> None:
         deprecation_msg("click for PyMoDAQ's QAction is deprecated, use *trigger*",

@@ -16,6 +16,7 @@ IDLE, RUNNING, PAUSED, STOPPING = (WorkflowStates.IDLE, WorkflowStates.RUNNING, 
 class App(ActionManager):
     """The part of a CustomApp the binding uses: its actions"""
     bind_workflow_actions = CustomApp.bind_workflow_actions
+    _show_workflow_status = CustomApp._show_workflow_status  # no status bar here: nothing shown
 
     def __init__(self):
         super().__init__(toolbar=QtWidgets.QToolBar(), menu=QtWidgets.QMenu())

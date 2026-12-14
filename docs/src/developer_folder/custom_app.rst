@@ -333,7 +333,7 @@ keeps them right by itself: never enable them by hand. The lifecycle is a ``Work
    * - Action
      - Enabled in
      - A click
-   * - Start
+   * - Start (filled while a run is on: RUNNING, PAUSED, STOPPING)
      - IDLE, when every start guard returns True
      - calls ``on_start()``, then emits ``start``
    * - Stop
@@ -346,7 +346,9 @@ keeps them right by itself: never enable them by hand. The lifecycle is a ``Work
      - IDLE
      - nothing more (it is read when starting)
 
-A slot returning ``False`` refuses the click: the chart does not move. ``self.workflow_chart`` is the chart and
+A slot returning ``False`` refuses the click: the chart does not move. While a run is on, Start shows its filled icon,
+green though disabled, and the status bar shows the state (an LED and a label: Idle, Running, Paused, Stopping…;
+``show_status=False`` leaves the status bar alone). ``self.workflow_chart`` is the chart and
 ``self.workflow_binding`` the binding: call ``self.workflow_binding.resync()`` when the input of a start guard changes
 (nothing else would tell the actions).
 
@@ -382,7 +384,10 @@ A chart is declared, not coded. Subclass ``WorkflowChart``, add the transition s
 declared gets the same guarantees as the default ones: emitted back to back, or before the machine has started (it
 starts at the event loop's next turn), none is lost. Then bind actions of your own with ``rules``: an ``ActionRule``
 says in which states the action is enabled (``enabled_in``), checked (``checked_in``) and what a click calls (``slot``)
-and emits (``signal``); a dict changes only the fields it names in a default rule.
+and emits (``signal``); ``toggle=True`` makes it an on/off action like Pause (``slot(checking)``, then ``signal`` or
+``uncheck_signal``); ``filled_in`` shows its icon filled in some states. A dict changes only the fields it names in a
+default rule. In the status bar, a state of your own shows its name and a running LED, unless the chart's ``LABELS``
+and ``STATUS`` say otherwise.
 
 .. code-block:: python
 

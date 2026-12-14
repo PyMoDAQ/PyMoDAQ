@@ -4,6 +4,7 @@ from qtpy.QtCore import Signal
 
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.managers.workflow_chart import ActionRule, WorkflowChart, WorkflowStates, bind_workflow_actions
+from pymodaq_gui.utils.styling import ThemeColor
 
 IDLE, RUNNING, PAUSED, STOPPING = (WorkflowStates.IDLE, WorkflowStates.RUNNING, WorkflowStates.PAUSED,
                                    WorkflowStates.STOPPING)
@@ -124,6 +125,25 @@ class TestBindWorkflowActions:
         qtbot.wait(20)
         assert chart.state == RUNNING and not actions.is_action_checked('pause')
 
+    def test_start_is_filled_while_a_run_is_on(self, qtbot, chart):
+        manager = ActionManager(toolbar=QtWidgets.QToolBar(), menu=QtWidgets.QMenu())
+        qtbot.addWidget(manager.toolbar)
+        manager.add_action('start', 'Start', 'motion_play', icon_color=ThemeColor.GREEN)
+        start = manager.get_action('start')
+        bind_workflow_actions(manager, chart)
+        assert not start.is_filled() and not start.isCheckable()
+        for signal, state in ((chart.start, RUNNING), (chart.pause, PAUSED), (chart.stop, STOPPING)):
+            move(qtbot, chart, signal, state)
+            assert start.is_filled(), state
+        move(qtbot, chart, chart.finished, IDLE)
+        assert not start.is_filled()
+
+    def test_checked_in_makes_the_action_checkable(self, qtbot, chart, actions):
+        bind_workflow_actions(actions, chart, rules={'log': dict(checked_in=(RUNNING,))})
+        assert actions.get_action('log').isCheckable() and not actions.is_action_checked('log')
+        move(qtbot, chart, chart.start, RUNNING)
+        assert actions.is_action_checked('log')
+
     def test_start_guards_gate_start_and_resync_reads_them_again(self, qtbot, chart, actions):
         ready = []
         binding = bind_workflow_actions(actions, chart, start_guards=lambda: bool(ready))
@@ -212,6 +232,15 @@ class TestChartsOfOnesOwn:
         bind_workflow_actions(actions, chart)
         move(qtbot, chart, chart.start, RUNNING)
         assert enabled(actions) == {'stop', 'pause'}
+        chart.machine.stop()
+
+    def test_labels(self, qtbot):
+        chart = make(qtbot, PhasedChart)
+        assert chart.label() == 'Idle'
+        move(qtbot, chart, chart.start, RUNNING)
+        assert chart.label() == 'Running: moving'
+        move(qtbot, chart, chart.stop, STOPPING)
+        assert chart.label() == 'Stopping…'
         chart.machine.stop()
 
     @pytest.mark.parametrize('declaration', [dict(STATES=('idle',)),

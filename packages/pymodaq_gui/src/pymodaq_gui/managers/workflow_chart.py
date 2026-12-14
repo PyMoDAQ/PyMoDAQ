@@ -91,6 +91,11 @@ class WorkflowChart(QObject):
     #: sub-state: its parent state. Entering a parent enters its first sub-state (in STATES order); a transition
     #: declared on a parent applies from any of its sub-states
     PARENTS: Mapping[str, str] = {}
+    #: state: the status it shows (a :class:`~pymodaq_gui.utils.status_palette.Status` value: its colour in the
+    #: status bar); a state not listed shows 'running'
+    STATUS: Mapping[str, str] = {IDLE: 'off', RUNNING: 'running', PAUSED: 'warning', STOPPING: 'warning'}
+    #: state: its label in the status bar; a state not listed shows its name, capitalized
+    LABELS: Mapping[str, str] = {STOPPING: 'Stopping…'}
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
@@ -193,6 +198,16 @@ class WorkflowChart(QObject):
                 return name
         return None
 
+    def label(self, state: Optional[str] = None) -> str:
+        """The label of *state* (by default the current one, with its sub-state if any)"""
+        if state is None:
+            state, substate = self.state, self.substate
+            if state is None:
+                return ''
+            if substate != state:
+                return f'{self.label(state)}: {self.label(substate).lower()}'
+        return self.LABELS.get(state, state.replace('_', ' ').capitalize())
+
     def is_in(self, *states: str) -> bool:
         """True if any of *states* is active (a parent is active with any of its sub-states)"""
         return bool(self.active_states().intersection(states))
@@ -207,16 +222,21 @@ class ActionRule:
     enabled_in: the states in which the action is enabled (and every *guards* returns True)
     signal: the chart's transition signal a click emits, after *slot*; None: the click moves nothing
     slot: called on a click, before *signal*; returning False refuses the click
-    checked_in: for a checkable action, the states in which it is checked. A click then calls ``slot(checking)``, and
-        emits *signal* when checking, *uncheck_signal* when unchecking
-    uncheck_signal: see *checked_in*
+    checked_in: the states in which the action is checked (it is made checkable when bound)
+    toggle: a click checks or unchecks (Pause): it calls ``slot(checking)``, checking when the chart is not in
+        *checked_in*, and emits *signal* when checking, *uncheck_signal* when unchecking
+    uncheck_signal: see *toggle*
+    filled_in: the states in which the action's icon is shown filled, in its colour even when disabled: its work is
+        on (see :meth:`~pymodaq_gui.managers.action_manager.QAction.set_filled`)
     guards: callables that must all return True for the action to be enabled
     """
     enabled_in: tuple[str, ...] = ()
     signal: Optional[str] = None
     slot: Optional[Callable[..., Optional[bool]]] = None
     checked_in: tuple[str, ...] = ()
+    toggle: bool = False
     uncheck_signal: Optional[str] = None
+    filled_in: tuple[str, ...] = ()
     guards: Guards = None
 
 
@@ -226,17 +246,19 @@ def workflow_rules(on_start: Optional[Callable[[], Optional[bool]]] = None,
                    start_guards: Guards = None) -> dict[str, ActionRule]:
     """The rules of the workflow actions (keyed by :class:`WorkFlowActions` value) on the default chart
 
-    - start: enabled in IDLE when every *start_guards* is True; a click calls *on_start()* then emits ``start``.
+    - start: enabled in IDLE when every *start_guards* is True, its icon filled while a run is on (RUNNING, PAUSED,
+      STOPPING); a click calls *on_start()* then emits ``start``.
     - stop: enabled in RUNNING and PAUSED; a click calls *on_stop()* then emits ``stop``.
     - pause: enabled in RUNNING and PAUSED, checked in PAUSED; a click calls *on_pause(pausing)* then emits ``pause``
       or ``resume``.
     - log: enabled in IDLE only.
     """
     return {
-        'start': ActionRule(enabled_in=(IDLE,), signal='start', slot=on_start, guards=start_guards),
+        'start': ActionRule(enabled_in=(IDLE,), signal='start', slot=on_start, guards=start_guards,
+                            filled_in=(RUNNING, PAUSED, STOPPING)),
         'stop': ActionRule(enabled_in=(RUNNING, PAUSED), signal='stop', slot=on_stop),
         'pause': ActionRule(enabled_in=(RUNNING, PAUSED), signal='pause', slot=on_pause, checked_in=(PAUSED,),
-                            uncheck_signal='resume'),
+                            toggle=True, uncheck_signal='resume'),
         'log': ActionRule(enabled_in=(IDLE,)),
     }
 
@@ -322,17 +344,24 @@ def bind_workflow_actions(actions: ActionManager, chart: WorkflowChart,
                 raise ValueError(f'rule {key!r}: {type(chart).__name__} has no transition {signal_name!r}')
     names = {key: names[key] if names and key in names else key for key in rules}
     bound = {key: rule for key, rule in rules.items() if actions.has_action(names[key])}
+    for key, rule in bound.items():
+        if rule.checked_in:
+            actions.get_action(names[key]).setCheckable(True)
 
     def sync() -> None:
         for key, rule in bound.items():
             actions.set_action_enabled(names[key], chart.is_in(*rule.enabled_in) and _guards_ok(rule.guards))
             if rule.checked_in:
                 actions.set_action_checked(names[key], chart.is_in(*rule.checked_in))
+            if rule.filled_in:
+                action = actions.get_action(names[key])
+                if hasattr(action, 'set_filled'):
+                    action.set_filled(chart.is_in(*rule.filled_in))
 
     binding = WorkflowBinding(sync)
 
     def clicked(rule: ActionRule) -> None:
-        if rule.checked_in:
+        if rule.toggle:
             checking = not chart.is_in(*rule.checked_in)
             args, signal_name = (checking,), rule.signal if checking else rule.uncheck_signal
         else:

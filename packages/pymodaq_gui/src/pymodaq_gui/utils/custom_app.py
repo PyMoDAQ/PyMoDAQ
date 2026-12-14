@@ -27,6 +27,7 @@ from pymodaq_gui.utils.splash import get_splash_sc
 from pymodaq_gui.utils.styling import ThemeColor
 from pymodaq_gui.managers.workflow_chart import (Guards, RuleUpdate, WorkflowBinding, WorkflowChart,
                                                  bind_workflow_actions)
+from pymodaq_gui.utils.widgets.workflow_status import WorkflowStatus
 
 if TYPE_CHECKING:
     from pymodaq_gui.utils.app_worker import ExtensionWorker
@@ -204,6 +205,7 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         #: the workflow's lifecycle and the actions bound to it, see bind_workflow_actions
         self.workflow_chart: Optional[WorkflowChart] = None
         self.workflow_binding: Optional[WorkflowBinding] = None
+        self.workflow_status: Optional[WorkflowStatus] = None
 
     def get_help_markdown(self) -> str:
         """Markdown text describing how to use this application, shown by the Help action
@@ -534,7 +536,8 @@ class CustomApp(QObject, ActionManager, ParameterManager):
                               on_pause: Optional[Callable[[bool], Optional[bool]]] = None,
                               start_guards: Guards = None,
                               chart: Optional[WorkflowChart] = None,
-                              rules: Optional[Dict[str, RuleUpdate]] = None) -> WorkflowBinding:
+                              rules: Optional[Dict[str, RuleUpdate]] = None,
+                              show_status: bool = True) -> WorkflowBinding:
         """Bind the workflow actions (see :meth:`setup_workflow_actions`) to the workflow's lifecycle, a
         :class:`~pymodaq_gui.managers.workflow_chart.WorkflowChart`. Call it in :meth:`connect_things`.
 
@@ -551,6 +554,8 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         *chart* replaces the default chart by one with more states or transitions (a WorkflowChart subclass), and
         *rules* binds more actions to it or changes the rule of one, see
         :func:`~pymodaq_gui.managers.workflow_chart.bind_workflow_actions`.
+
+        With *show_status*, the status bar shows the workflow's state (:attr:`workflow_status`): an LED and a label.
         """
         if self.workflow_binding is not None:
             self.workflow_binding.unbind()
@@ -570,7 +575,19 @@ class CustomApp(QObject, ActionManager, ParameterManager):
                                                       move_chart=worker is None, rules=rules)
         if worker is not None:
             worker.workflow_binding = self.workflow_binding
+        if show_status:
+            self._show_workflow_status(chart)
         return self.workflow_binding
+
+    def _show_workflow_status(self, chart: WorkflowChart) -> None:
+        if getattr(self, 'workflow_status', None) is not None:
+            self.workflow_status.set_chart(chart)
+            return
+        statusbar = getattr(self, 'statusbar', None)
+        if statusbar is None:
+            return
+        self.workflow_status = WorkflowStatus(chart)
+        statusbar.addPermanentWidget(self.workflow_status)
 
     def end_workflow(self) -> None:
         """The workflow is over (it ended, or a stop has been carried out): its chart goes back to IDLE
