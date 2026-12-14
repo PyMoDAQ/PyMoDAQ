@@ -139,10 +139,6 @@ class DAQLogger(CustomExt):
         self.set_action_visible(WorkFlowActions.LOG, False) # hide as it should always be True for this extension
 
     def do_things_after_experiment_set(self, experiment_name: str, show_dashboard: Optional[bool] = None):
-        self._experiment_set = True
-        binding = getattr(self, '_workflow_binding', None)  # None before connect_things
-        if binding is not None:
-            binding.resync()
         super().do_things_after_experiment_set(experiment_name, show_dashboard)
 
     def setup_menus_and_toolbars(self, menubar: QtWidgets.QMenuBar = None):
@@ -194,9 +190,7 @@ class DAQLogger(CustomExt):
     def connect_things(self):
         self.status_signal[str].connect(self.dashboard.add_status)
 
-        # Start once an experiment is applied
-        self._workflow_binding = self.logging.bind_workflow_actions(
-            start_guards=lambda: getattr(self, '_experiment_set', False), stop_msg='Logging Stopped by the User')
+        self.bind_workflow_actions(self.logging, on_stop=lambda: self.logging.stop('Logging Stopped by the User'))
         self.connect_action('grab_all', self.start_stop_all)
 
     def _quit_fun(self) -> bool:

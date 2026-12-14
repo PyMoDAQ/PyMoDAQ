@@ -214,11 +214,7 @@ class RampExtension(CustomExt):
         self.display_control_modules()
         self._module_and_data_saver = RampSaver(self)
 
-        self._experiment_set = True
         self.set_action_enabled('ini_positions', True)
-        binding = getattr(self, '_workflow_binding', None)  # None before connect_things
-        if binding is not None:
-            binding.resync()
 
     def display_control_modules(self):
         selected = self.settings['detectors']['selected']
@@ -259,9 +255,7 @@ class RampExtension(CustomExt):
 
     def connect_things(self):
         """Connect actions and/or other widgets signal to methods"""
-        # Start once an experiment is applied
-        self._workflow_binding = self.ramping_worker.bind_workflow_actions(
-            start_guards=lambda: getattr(self, '_experiment_set', False))
+        self.bind_workflow_actions(self.ramping_worker)
 
         self.connect_action('ini_positions', self.ramping_worker.go_to_ini_ramp)
         self.connect_action('update_histogram', self.h5_histogrammer.update_histogramer)

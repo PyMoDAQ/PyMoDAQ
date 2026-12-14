@@ -47,6 +47,9 @@ def scan_acquisition(qtbot, scan_settings, monkeypatch):
         def set_action_checked(self, action: str, status: bool):
             pass
 
+        def set_action_enabled(self, action: str, enabled: bool = True):
+            pass
+
         def enable_workflow_actions(self, *args, **kwargs):
             pass
 

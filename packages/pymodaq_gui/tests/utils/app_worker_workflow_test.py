@@ -54,7 +54,7 @@ def bound(qtbot):
     qtbot.addWidget(app.toolbar)
     worker = Worker(app)
     ready = []
-    binding = worker.bind_workflow_actions(start_guards=lambda: bool(ready), stop_msg='by the user')
+    binding = worker.bind_workflow_actions(start_guards=lambda: bool(ready), on_stop=lambda: worker.stop('by the user'))
     qtbot.waitUntil(lambda: worker.chart.state == IDLE, timeout=2000)
     yield app, worker, binding, ready
     worker.chart.machine.stop()

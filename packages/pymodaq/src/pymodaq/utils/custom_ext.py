@@ -1,5 +1,5 @@
 
-from typing import Optional, Union, TYPE_CHECKING
+from typing import Callable, Iterable, Optional, Union, TYPE_CHECKING
 
 from qtpy import QtCore, QtWidgets
 
@@ -15,6 +15,8 @@ from pymodaq_utils.utils import ThreadCommand
 
 if TYPE_CHECKING:
     from pymodaq.dashboard import DashBoard
+    from pymodaq_gui.managers.workflow_chart import WorkflowBinding
+    from pymodaq_gui.utils.app_worker import ExtensionWorker
 
 config = GlobalConfig()
 
@@ -83,6 +85,28 @@ class CustomExt(DashboardMixin, CustomApp):
         if self.dashboard is not None:
             # opening the extension does not change the visibility of the dashboard
             self.apply_current_experiment(show_dashboard=self.dashboard.mainwindow.isVisible())
+
+    def bind_workflow_actions(self, worker: 'ExtensionWorker', on_start: Optional[Callable] = None,
+                              on_stop: Optional[Callable] = None, on_pause: Optional[Callable[[bool], object]] = None,
+                              start_guards: Union[Callable[[], bool], Iterable[Callable[[], bool]], None] = None,
+                              needs_experiment: bool = True) -> 'WorkflowBinding':
+        """Bind the workflow actions (Start, Stop, Pause, Log) to *worker*, which runs the extension's lifecycle
+
+        See :meth:`ExtensionWorker.bind_workflow_actions` for the slots. With *needs_experiment*, Start waits for an
+        experiment to be applied in the dashboard, besides *start_guards*. Call ``self.workflow_binding.resync()``
+        when the input of a start guard changes. Call it in :meth:`connect_things`.
+        """
+        guards = [] if start_guards is None else [start_guards] if callable(start_guards) else list(start_guards)
+        if needs_experiment:
+            guards.insert(0, self._experiment_applied)
+        self.workflow_binding = worker.bind_workflow_actions(on_start=on_start, on_stop=on_stop, on_pause=on_pause,
+                                                             start_guards=guards)
+        if needs_experiment and self.experiment_manager is not None:
+            self.experiment_manager.applied_entry.connect(lambda _entry: self.workflow_binding.resync())
+        return self.workflow_binding
+
+    def _experiment_applied(self) -> bool:
+        return self.experiment_manager is not None and bool(self.experiment_manager.entry_applied)
 
     def stop(self):
         """ Programmatic method to stop any action in the extension

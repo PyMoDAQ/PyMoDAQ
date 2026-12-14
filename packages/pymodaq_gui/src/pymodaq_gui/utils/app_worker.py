@@ -146,17 +146,21 @@ class ExtensionWorker(QObject):
     def is_running(self) -> bool:
         return self._running
 
-    def bind_workflow_actions(self, start_guards=None, stop_msg: Optional[str] = None) -> WorkflowBinding:
+    def bind_workflow_actions(self, on_start: Optional[Callable] = None, on_stop: Optional[Callable] = None,
+                              on_pause: Optional[Callable[[bool], object]] = None,
+                              start_guards=None) -> WorkflowBinding:
         """Bind the app's workflow actions (see CustomApp.setup_workflow_actions) to this worker
 
-        A click on Start, Pause or Stop calls :meth:`start`, :meth:`pause` or :meth:`stop` (with *stop_msg*); the
-        actions are enabled, and Pause checked, from :attr:`chart`: Start once the last saving is over and every
-        *start_guards* returns True (call ``resync()`` on the returned binding when their input changes), Log only
-        while idle. The worker then no longer enables the actions itself.
+        A click on Start, Pause or Stop calls *on_start*, *on_pause* or *on_stop*, by default :meth:`start`,
+        :meth:`pause` or :meth:`stop` (an app checking things first gives its own, which ends up calling them; one
+        returning False refuses the click). The worker's methods move :attr:`chart`, and the actions are enabled, and
+        Pause checked, from it: Start once the last saving is over and every *start_guards* returns True (call
+        ``resync()`` on the returned binding when their input changes), Log only while idle. The worker then no longer
+        enables the actions itself.
         """
         self._workflow_binding = bind_workflow_actions(
-            self._app, self.chart, on_start=self.start, on_stop=lambda: self.stop(stop_msg), on_pause=self.pause,
-            start_guards=start_guards, move_chart=False)
+            self._app, self.chart, on_start=on_start or self.start, on_stop=on_stop or self.stop,
+            on_pause=on_pause or self.pause, start_guards=start_guards, move_chart=False)
         return self._workflow_binding
 
     @property
