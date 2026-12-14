@@ -18,6 +18,7 @@ from pymodaq_gui.managers.runner_thread_manager import WorkerThreadManager, Thre
 from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.utils import CustomApp
 from pymodaq_gui.utils.custom_app import WorkFlowActions
+from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils.utils import ThreadCommand
 
 
@@ -30,6 +31,9 @@ if TYPE_CHECKING:  # only for the annotations, pymodaq_gui does not depend on py
 
 
 
+
+
+logger = set_logger(get_module_name(__file__))
 
 class SaverWorker(ThreadWorker):
     """ Worker in separated thread receiving the data ad DataBundle
@@ -104,6 +108,8 @@ class ExtensionWorker(QObject):
     """
     _workers_done = QtCore.Signal()
     workers_terminated = QtCore.Signal()
+    #: the setup of a run raised in :meth:`start` (the message): nothing runs, the chart is back to IDLE
+    start_failed = QtCore.Signal(str)
 
     has_data_processor = False
 
@@ -247,14 +253,38 @@ class ExtensionWorker(QObject):
             if self.has_data_processor:
                 self._init_processor_worker_and_start_it()
             self._start()
-        except Exception:
-            # nothing runs: the chart goes back to IDLE (finished is applied after the start emitted above)
+        except Exception as error:
+            # nothing runs: what was set up is undone and the chart goes back to IDLE (finish is applied after the
+            # start above)
+            self._abort_start()
             self._running = False
             self._busy = False
             self.chart.finish()
             if self._app.has_action('start') and not self._actions_bound:
                 self._app.set_action_enabled('start', True)
+            self.start_failed.emit(str(error))
             raise
+
+    def _abort_start(self) -> None:
+        """Undo what a failed :meth:`start` set up: the saver and processor threads, the file"""
+        for name in (self._processor_worker_class.name, SaverWorker.name):
+            worker = self.thread_manager.get_worker(name)
+            if worker is not None:
+                try:
+                    worker.n_jobs_done_signal.disconnect(self.update_worker_ntask)
+                except (TypeError, RuntimeError):
+                    pass
+            self.thread_manager.exit_worker_thread(name, delete_worker=True)  # nothing if it was not started
+        for setting_name in (SaverWorker.worker_setting_name, self._processor_worker_class.worker_setting_name):
+            try:
+                self.settings[setting_name, 'worker_running'] = False
+            except Exception:
+                pass
+        try:
+            self.h5_manager.close_file()
+            self.h5_manager.update_file_status_led()
+        except Exception:
+            logger.exception('Could not close the file after a failed start')
 
     def pause(self, do_pause: bool = True):
         if do_pause:
@@ -379,22 +409,23 @@ class ExtensionWorker(QObject):
         self.thread_manager.exit_worker_thread(SaverWorker.name, delete_worker=True)
 
         # 4 taking a picture of the extension, flushing/closing the file to be able to create new groups...
-        saving_id = self._current_saving_id()
-        snapshot_path = self._take_snapshot(saving_id)
-        self.h5_manager.close_file()
-        self.h5_manager.update_file_status_led()
-        self._end_saving(snapshot_path, saving_id)
+        try:
+            saving_id = self._current_saving_id()
+            snapshot_path = self._take_snapshot(saving_id)
+            self.h5_manager.close_file()
+            self.h5_manager.update_file_status_led()
+            self._end_saving(snapshot_path, saving_id)
+        finally:  # the run is over even if the end of its saving raised: not busy for good
+            # 5 updating GUI info
+            self.chart.finish()
+            if self._app.has_action(WorkFlowActions.START) and not self._actions_bound:
+                self._app.set_action_enabled(WorkFlowActions.START, True)
+            self.settings[SaverWorker.worker_setting_name, 'worker_running'] = False
+            if self.has_data_processor:
+                self.settings[self._processor_worker_class.worker_setting_name, 'worker_running'] = False
 
-        # 5 updating GUI info
-        self.chart.finish()
-        if self._app.has_action(WorkFlowActions.START) and not self._actions_bound:
-            self._app.set_action_enabled(WorkFlowActions.START, True)
-        self.settings[SaverWorker.worker_setting_name, 'worker_running'] = False
-        if self.has_data_processor:
-            self.settings[self._processor_worker_class.worker_setting_name, 'worker_running'] = False
-
-        self._busy = False
-        self.workers_terminated.emit()
+            self._busy = False
+            self.workers_terminated.emit()
 
     def _current_saving_id(self) -> Optional[str]:
         """The id of the last saving of the app that did not end (None if there is none)"""

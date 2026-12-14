@@ -442,8 +442,11 @@ class InitChart(StateChart):
 
         By default nothing valid is left: FAILED, and the workflow cannot run. With *keep_previous*, in
         REDO, the app tells the previous initialization still holds: back to INITIALIZED, the run allowed,
-        but shown as a warning (*Initialized, last attempt failed (message)*) until it is initialized again.
+        but shown as a warning (*Initialized, last attempt failed (message)*) until it is initialized again. Called
+        when not INITIALIZING (a late report of an attempt already over), it does nothing.
         """
+        if not self.is_in(INITIALIZING):
+            return  # a late report: that attempt is over (succeeded, cancelled...), nothing failed now
         self.error = message
         self.trigger('cancel' if keep_previous and self.is_in(REDO) else 'fail')
 
@@ -666,7 +669,8 @@ def bind_init_action(actions: ActionManager, init: InitChart, action_name: str,
     ends with the state's label. *on_initialize()* is called once *init* has entered NEW or REDO (from the
     action or not), so the outcome it tells is applied after: it can read which one it is in, and call ``succeed()``,
     ``fail(message)`` or ``cancel()`` on *init*, right away or later. *on_deinitialize()* is called once *init* has left
-    INITIALIZED for UNINITIALIZED (from the action, the app, or a required initialization lost): close what was opened.
+    a valid initialization (INITIALIZED, or the previous one in REDO) for UNINITIALIZED (from the action, the app, or
+    a required initialization lost): close what was opened.
     """
     action = actions.get_action(action_name)
     action.setCheckable(True)
@@ -693,18 +697,16 @@ def bind_init_action(actions: ActionManager, init: InitChart, action_name: str,
         binding.connect(init.state_changed,
                         lambda state: on_initialize() if state in (NEW, REDO) else None)
     if on_deinitialize is not None:
-        lost = []  # the transition is taken before the state is entered: called once in UNINITIALIZED
-
-        def taken(source: str, _signal: str, target: str) -> None:
-            if source == INITIALIZED and target == UNINITIALIZED:
-                lost.append(True)
+        held = [init.is_in(INITIALIZED, REDO)]  # an initialization holds: INITIALIZED, or in REDO the previous one
 
         def entered(state: str) -> None:
-            if state == UNINITIALIZED and lost:
-                lost.clear()
-                on_deinitialize()
+            if state == UNINITIALIZED and held[0]:
+                on_deinitialize()  # once in UNINITIALIZED, as on_initialize once in its sub-state
+            if state in (INITIALIZED, REDO):
+                held[0] = True
+            elif state in (UNINITIALIZED, NEW, FAILED):
+                held[0] = False
 
-        binding.connect(init.transition_taken, taken)
         binding.connect(init.state_changed, entered)
     sync()
     return binding

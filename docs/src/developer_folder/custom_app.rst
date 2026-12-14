@@ -324,8 +324,8 @@ keeps them right by itself: never enable them by hand. The lifecycle is a ``Work
 .. code-block:: text
 
     IDLE --start--> RUNNING --pause--> PAUSED --resume--> RUNNING
-    RUNNING, PAUSED --stop--> STOPPING --finished--> IDLE
-    RUNNING, PAUSED --finished--> IDLE
+    RUNNING, PAUSED --stop--> STOPPING --finish--> IDLE
+    RUNNING, PAUSED --finish--> IDLE
 
 .. list-table::
    :header-rows: 1
@@ -336,16 +336,16 @@ keeps them right by itself: never enable them by hand. The lifecycle is a ``Work
    * - Start (filled while a run is on: RUNNING, PAUSED, STOPPING)
      - IDLE, when every initialization is done (see :ref:`custom_app_workflow_init`) and every start guard
        returns True
-     - calls ``on_start()``, then emits ``start``
+     - calls ``on_start()``, then takes ``start``
    * - Stop
      - RUNNING, PAUSED
-     - calls ``on_stop()``, then emits ``stop``
+     - calls ``on_stop()``, then takes ``stop``
    * - Pause (checked in PAUSED)
      - RUNNING, PAUSED
-     - calls ``on_pause(pausing)``, then emits ``pause`` or ``resume``
+     - calls ``on_pause(pausing)``, then takes ``pause`` or ``resume``
    * - Log
      - IDLE
-     - nothing more (it is read when starting)
+     - nothing more: the app reads it (when starting, as the Sequencer, or for each data point, as Ramping)
 
 A slot returning ``False`` refuses the click: the chart does not move. While a run is on, Start shows its filled icon,
 green though disabled, and the status bar shows the state (an LED and a label: Idle, Running, Paused, Stopping…;
@@ -455,7 +455,8 @@ them:
 
 NEW and REDO are the two sub-states of INITIALIZING: ``is_in('initializing')`` is True in both, and
 ``is_in('redo')`` tells there is a previous initialization to go back to (what ``cancel()`` and ``keep_previous``
-need: from NEW, the chart refuses them).
+need: from NEW, the chart refuses ``cancel()``, and ``fail(message, keep_previous=True)`` goes to FAILED, as
+``fail(message)``).
 
 ``add_initialization(name, title, on_initialize, requires=())`` creates the action *name* before Start (unless the app
 has one of that name already; ``icon_name`` and ``icon_color`` choose its icon, ``tune`` by default) and the workflow

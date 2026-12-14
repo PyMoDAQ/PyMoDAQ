@@ -340,6 +340,31 @@ class TestBatch:
         DAQScan.stop_scan(scan)
         assert not scan.batch_started
 
+    def test_a_scan_that_could_not_start_ends_the_batch_and_gives_the_controls_back(self, scan):
+        scan._give_controls_back.side_effect = lambda: DAQScan._give_controls_back(scan)
+        DAQScan._on_scan_start_failed(scan, 'the file cannot be opened')
+        assert not scan.batch_started
+        scan.workflow_binding.resync.assert_called_once()  # Start enabled again
+        scan._set_selection_enabled.assert_called_once_with(True)
+        scan.dashboard.remote_manager.activate_all.assert_called_once_with(True)
+        scan.status_manager.set_permanent_status.assert_called_once_with(
+            'The scan could not start: the file cannot be opened')
+
+
+class TestFailedStart:
+    def test_the_run_signals_and_timers_are_undone(self, qtbot, scan_acquisition):
+        scan_acquisition._step_timer.start(10_000)
+        scan_acquisition._abort_start()
+        assert not scan_acquisition._step_timer.isActive()
+
+    def test_the_worker_tells_the_scan(self, qtbot, scan_acquisition):
+        with qtbot.waitSignal(scan_acquisition.start_failed, timeout=1000) as blocker:
+            scan_acquisition._start = lambda: (_ for _ in ()).throw(OSError('the file cannot be opened'))
+            scan_acquisition._init_saver_worker_and_start_it = lambda: None
+            with pytest.raises(OSError):
+                scan_acquisition.start()
+        assert blocker.args == ['the file cannot be opened'] and not scan_acquisition.busy
+
 
 class TestSaveMetadata:
     def test_date_time_attribute_keeps_month_and_minutes_in_place(self, scan):

@@ -1114,14 +1114,7 @@ class DAQScan(CustomExt):
             if not self.batch_started:
                 if self.settings['scan_options', 'go_to_ini_positions']:
                     self.set_ini_positions()
-                self.set_action_enabled('ini_positions', True)
-
-                # reactivate module controls using remote_control
-                remote_manager = getattr(self.dashboard, 'remote_manager', None)
-                if remote_manager is not None:
-                    remote_manager.activate_all(True)
-                if self.navigator is not None:
-                    self.navigator.list_2D_scans()
+                self._give_controls_back()
 
         elif status.command == "Timeout":
             self.status_manager.set_permanent_status(status.attribute or 'Timeout occurred')
@@ -1328,6 +1321,23 @@ class DAQScan(CustomExt):
         logger.info('Running acquisition')
         return True
 
+    def _give_controls_back(self):
+        """No scan runs any more: the modules, their remote control and the selection are the user's again"""
+        self._set_selection_enabled(True)
+        self.set_action_enabled('ini_positions', True)
+        remote_manager = getattr(self.dashboard, 'remote_manager', None)
+        if remote_manager is not None:
+            remote_manager.activate_all(True)
+        if self.navigator is not None:
+            self.navigator.list_2D_scans()
+
+    def _on_scan_start_failed(self, message: str):
+        """The worker could not set the scan up (the file cannot be opened...): nothing runs, a batch ends"""
+        self.end_scan_batch()
+        self.modules_manager.reset_signals()
+        self._give_controls_back()
+        self.status_manager.set_permanent_status(f'The scan could not start: {message}')
+
     def _set_selection_enabled(self, enabled: bool):
         """Lock/unlock the actuators, detectors and scan definition while a scan is running
 
@@ -1339,6 +1349,7 @@ class DAQScan(CustomExt):
     def ini_scan_acquisition(self):
         self.scan_acquisition = DAQScanAcquisition(self)
         self.command_daq_signal[utils.ThreadCommand].connect(self.scan_acquisition.queue_command)
+        self.scan_acquisition.start_failed.connect(self._on_scan_start_failed)
         self.scan_acquisition.scan_data_tmp[DataBundle].connect(self.save_temp_live_data)
         self.status_sig[utils.ThreadCommand].connect(self.thread_status)
 
@@ -1534,24 +1545,30 @@ class DAQScanAcquisition(ExtensionWorker):
         self._grab_timer.stop()
 
         #2 disconnect all other signals
-        try:
-            self.scan_step_failed_signal.disconnect(self._on_scan_step_failed)
-        except (TypeError, AttributeError):
-            pass
-        try:
-            self.modules_manager.timeout_signal.disconnect(self.timeout)
-        except (TypeError, AttributeError):
-            pass
-        try:
-            self.modules_manager.move_failed_signal.disconnect(self.move_failed)
-        except (TypeError, AttributeError):
-            pass
+        self._disconnect_run_signals()
 
         #4 update the GUI (the end of the scan is told once the data are saved, see _on_workers_terminated)
         if msg is not None:
             self._app.status_manager.set_permanent_status(msg)
         # Start is enabled again once the data are saved (the worker's chart, see terminate_workers)
         self.app.set_action_enabled('ini_positions', True)
+
+    def _disconnect_run_signals(self):
+        """Disconnect what a run connected: the step failures, the timeouts and the failed moves"""
+        for signal, slot in ((self.scan_step_failed_signal, self._on_scan_step_failed),
+                             (getattr(self.modules_manager, 'timeout_signal', None), self.timeout),
+                             (getattr(self.modules_manager, 'move_failed_signal', None), self.move_failed)):
+            try:
+                signal.disconnect(slot)
+            except (TypeError, AttributeError, RuntimeError):
+                pass
+
+    def _abort_start(self):
+        """A failed start: the timers and the signals of the run too, then the saver and the file"""
+        self._step_timer.stop()
+        self._grab_timer.stop()
+        self._disconnect_run_signals()
+        super()._abort_start()
 
     def _on_workers_terminated(self):
         """The scan is done once its data are saved, its picture taken and its saving ended

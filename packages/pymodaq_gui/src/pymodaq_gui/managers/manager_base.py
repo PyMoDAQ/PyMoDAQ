@@ -104,6 +104,8 @@ class ManagerBase(CustomApp):
 
     new_entry = QtCore.Signal(str)
     applied_entry = QtCore.Signal(str)
+    #: entry_applied changed (the new value): applied, or no longer (a failed execution)
+    entry_applied_changed = QtCore.Signal(bool)
     deleted_entry = QtCore.Signal(str)
     updated_entry = QtCore.Signal(str)
 
@@ -489,10 +491,13 @@ class ManagerBase(CustomApp):
 
     @entry_applied.setter
     def entry_applied(self, applied: bool):
+        changed = bool(applied) != bool(self._entry_applied)
         self._entry_applied = applied
         if applied:
             self._applied_entry_name = self.entry
             self.applied_entry.emit(self._applied_entry_name)
+        if changed:
+            self.entry_applied_changed.emit(bool(applied))
 
     @QtCore.Slot(bool)
     def set_entry_applied(self, value: bool):

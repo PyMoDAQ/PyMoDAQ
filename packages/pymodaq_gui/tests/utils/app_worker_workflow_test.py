@@ -147,3 +147,47 @@ def test_start_is_disabled_on_the_line_that_starts_the_worker(qtbot):
     worker.start()
     assert worker.busy and not app.is_action_enabled('start')  # before the chart has moved
     worker.chart.machine.stop()
+
+
+def test_a_failed_start_undoes_its_setup_and_tells_it(qtbot):
+    from pymodaq_gui.utils.app_worker import SaverWorker
+    app = App()
+    qtbot.addWidget(app.toolbar)
+    closed, exited, failures = [], [], []
+    app.h5_manager = SimpleNamespace(close_file=lambda: closed.append(True), update_file_status_led=lambda: None)
+    worker = ExtensionWorker(app)
+    worker._init_saver_worker_and_start_it = lambda: None  # the saver started...
+    worker._start = lambda: (_ for _ in ()).throw(RuntimeError('no initial position'))  # ...then the run's setup fails
+    worker.thread_manager.exit_worker_thread = lambda name, **kwargs: exited.append(name)
+    worker.start_failed.connect(failures.append)
+    app.bind_workflow_actions(worker)
+    wait(qtbot, worker, IDLE)
+    with pytest.raises(RuntimeError):
+        worker.start()
+    assert SaverWorker.name in exited and closed == [True]  # no saver thread nor file left behind
+    assert failures == ['no initial position'] and not worker.busy
+    wait(qtbot, worker, IDLE)
+    worker.chart.machine.stop()
+
+
+def test_the_run_ends_even_if_the_end_of_its_saving_raises(qtbot):
+    app = App()
+    qtbot.addWidget(app.toolbar)
+    worker = ExtensionWorker(app)
+    worker._init_saver_worker_and_start_it = lambda: None
+    worker._start = lambda: None
+    worker.saver_worker = SimpleNamespace(n_jobs_done_signal=SimpleNamespace(disconnect=lambda slot: None))
+    worker.thread_manager.exit_worker_thread = lambda name, **kwargs: None
+    worker._current_saving_id = lambda: None
+    worker._take_snapshot = lambda saving_id: None
+    app.h5_manager = SimpleNamespace(close_file=lambda: (_ for _ in ()).throw(OSError('disk full')))
+    app.settings = {}
+    app.bind_workflow_actions(worker)
+    wait(qtbot, worker, IDLE)
+    worker.start()
+    wait(qtbot, worker, RUNNING)
+    with pytest.raises(OSError):
+        worker.terminate_workers()
+    assert not worker.busy  # a later scan can start
+    wait(qtbot, worker, IDLE)
+    worker.chart.machine.stop()

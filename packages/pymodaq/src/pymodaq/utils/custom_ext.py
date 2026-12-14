@@ -103,8 +103,10 @@ class CustomExt(DashboardMixin, CustomApp):
                                                 start_guards=guards, chart=chart, rules=rules,
                                                 show_status=show_status)
         if needs_experiment and self.experiment_manager is not None:
-            # through the binding: unbind() disconnects it
+            # through the binding: unbind() disconnects them. applied_entry: applied again (same value, Start
+            # resynced all the same); entry_applied_changed: also no longer applied (a failed execution)
             binding.connect(self.experiment_manager.applied_entry, lambda _entry: binding.resync())
+            binding.connect(self.experiment_manager.entry_applied_changed, lambda _applied: binding.resync())
         return binding
 
     def _experiment_applied(self) -> bool:

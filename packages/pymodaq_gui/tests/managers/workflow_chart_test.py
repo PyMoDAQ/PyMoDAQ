@@ -358,6 +358,12 @@ class TestInitChart:
         init.fail('no lamp', keep_previous=True)
         qtbot.waitUntil(lambda: init.state == FAILED, timeout=2000)
 
+    def test_a_late_failure_report_changes_nothing(self, qtbot, init):
+        initialize(qtbot, init)
+        init.fail('timeout')  # from an attempt already over
+        qtbot.wait(20)
+        assert init.is_initialized and not init.last_attempt_failed and init.status() == 'idle'
+
     def test_failed_it_can_be_tried_again_or_cleared(self, qtbot, init):
         move(qtbot, init, init.initialize, INITIALIZING)
         move(qtbot, init, init.fail, FAILED)
@@ -503,6 +509,20 @@ class TestInitAction:
         actions.get_action('camera').trigger()  # disconnect
         qtbot.waitUntil(lambda: init.state == UNINITIALIZED, timeout=2000)
         assert closed == [UNINITIALIZED] and not actions.is_action_checked('camera')
+        init.machine.stop()
+
+    def test_lost_while_redone_the_previous_one_is_closed(self, qtbot, actions):
+        init = InitChart('Camera')
+        actions.add_action('camera', 'Camera')
+        closed = []
+        bind_init_action(actions, init, 'camera', toggle=True, on_deinitialize=lambda: closed.append(init.state))
+        initialize(qtbot, init)
+        move(qtbot, init, init.initialize, REDO)  # from code: the previous connection still holds
+        move(qtbot, init, init.deinitialize, UNINITIALIZED)
+        assert closed == [UNINITIALIZED]
+        move(qtbot, init, init.initialize, NEW)
+        move(qtbot, init, init.deinitialize, UNINITIALIZED)  # nothing was opened
+        assert closed == [UNINITIALIZED]
         init.machine.stop()
 
     def test_failed_the_action_tries_again(self, qtbot, actions, bound):
