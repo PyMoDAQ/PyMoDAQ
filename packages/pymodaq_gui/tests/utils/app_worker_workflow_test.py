@@ -21,6 +21,7 @@ class App(ActionManager):
     def __init__(self):
         super().__init__(toolbar=QtWidgets.QToolBar(), menu=QtWidgets.QMenu())
         self.workflow_chart = self.workflow_binding = None
+        self.initializations = {}
         for name in ('start', 'stop', 'log'):
             self.add_action(name, name.title())
         self.add_action('pause', 'Pause', checkable=True)
@@ -36,12 +37,12 @@ class Worker(ExtensionWorker):
 
     def start(self):  # the saver threads are not started here
         self._running = True
-        self.chart.start.emit()
+        self.chart.start()
         self.calls.append('start')
 
     def stop(self, msg=None):
         self._running = False
-        self.chart.stop.emit()
+        self.chart.stop()
         self.calls.append(('stop', msg))
 
     def _pause(self, do_pause=True):
@@ -51,7 +52,7 @@ class Worker(ExtensionWorker):
         pass
 
     def done(self):
-        self.chart.finished.emit()
+        self.chart.finish()
 
 
 @pytest.fixture
@@ -101,7 +102,7 @@ def test_the_actions_drive_the_worker_and_follow_its_chart(qtbot, bound):
 def test_an_unbound_worker_still_moves_its_chart(qtbot):
     worker = ExtensionWorker(SimpleNamespace(has_action=lambda name: False))
     wait(qtbot, worker, IDLE)
-    worker.chart.start.emit()
+    worker.chart.start()
     wait(qtbot, worker, RUNNING)
     worker.chart.machine.stop()
 

@@ -239,7 +239,7 @@ class ExtensionWorker(QObject):
             self.thread_manager.n_jobs[worker_name] = 0
 
         self._busy = True
-        self.chart.start.emit()
+        self.chart.start()
         if self._app.has_action('start'):  # at once, also when bound: the chart disables it at the next turn only
             self._app.set_action_enabled('start', False)
         try:
@@ -251,7 +251,7 @@ class ExtensionWorker(QObject):
             # nothing runs: the chart goes back to IDLE (finished is applied after the start emitted above)
             self._running = False
             self._busy = False
-            self.chart.finished.emit()
+            self.chart.finish()
             if self._app.has_action('start') and not self._actions_bound:
                 self._app.set_action_enabled('start', True)
             raise
@@ -261,7 +261,7 @@ class ExtensionWorker(QObject):
             self._running = False
         else:
             self._running = True
-        (self.chart.pause if do_pause else self.chart.resume).emit()
+        self.chart.pause() if do_pause else self.chart.resume()
 
         if do_pause:
             message = "Extension has been paused"
@@ -277,7 +277,7 @@ class ExtensionWorker(QObject):
 
     def stop(self, msg: str = None):
         self._running = False
-        self.chart.stop.emit()  # first: what follows may already finish it (terminate_workers)
+        self.chart.stop()  # first: what follows may already finish it (terminate_workers)
 
         try:  # 0 give the controls of the modules back to the user as soon as the stop is fired
             self.modules_manager.enable_modules(True)
@@ -386,7 +386,7 @@ class ExtensionWorker(QObject):
         self._end_saving(snapshot_path, saving_id)
 
         # 5 updating GUI info
-        self.chart.finished.emit()
+        self.chart.finish()
         if self._app.has_action(WorkFlowActions.START) and not self._actions_bound:
             self._app.set_action_enabled(WorkFlowActions.START, True)
         self.settings[SaverWorker.worker_setting_name, 'worker_running'] = False

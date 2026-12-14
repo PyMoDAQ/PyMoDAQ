@@ -46,16 +46,23 @@ class WorkflowStatus(QtWidgets.QWidget):
 
     def set_chart(self, chart: WorkflowChart) -> None:
         if self._chart is not None:
-            try:
-                self._chart.state_changed.disconnect(self._update)
-            except (TypeError, RuntimeError):
-                pass
+            for signal in self._signals(self._chart):
+                try:
+                    signal.disconnect(self._update)
+                except (TypeError, RuntimeError):
+                    pass
         self._chart = chart
-        chart.state_changed.connect(self._update)
+        for signal in self._signals(chart):
+            signal.connect(self._update)
         self._update()
+
+    @staticmethod
+    def _signals(chart: WorkflowChart) -> list:
+        """Its states, and those of the initializations it requires (they tell whether it is ready)"""
+        requirements_changed = getattr(chart, 'requirements_changed', None)
+        return [chart.state_changed] + ([requirements_changed] if requirements_changed is not None else [])
 
     def _update(self, _state: Optional[str] = None) -> None:
         chart = self._chart
-        state = chart.state
-        self.led.set_state(chart.STATUS.get(state, Status.RUNNING))
+        self.led.set_state(chart.status())
         self.label.setText(chart.label())

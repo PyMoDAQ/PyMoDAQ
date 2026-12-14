@@ -334,7 +334,8 @@ keeps them right by itself: never enable them by hand. The lifecycle is a ``Work
      - Enabled in
      - A click
    * - Start (filled while a run is on: RUNNING, PAUSED, STOPPING)
-     - IDLE, when every start guard returns True
+     - IDLE, when every initialization is done (see :ref:`custom_app_workflow_init`) and every start guard
+       returns True
      - calls ``on_start()``, then emits ``start``
    * - Stop
      - RUNNING, PAUSED
@@ -376,17 +377,27 @@ give your own to check things first, ending up calling them:
 In a ``CustomExt``, Start also waits for an experiment to be applied in the Dashboard; pass
 ``needs_experiment=False`` for an extension without instruments.
 
+**From code**, mind that the chart moves at the event loop's next turn, not on the line that calls the transition:
+the actions, ``workflow_chart.state`` and the status bar follow it then. To know at once whether a worker's run is
+on, read ``worker.busy``: True from its ``start`` until the end of its saving. The worker also disables Start on the
+line that starts it. ``DAQScan.do_scan`` checks ``busy``, not the Start action, so a script can start the next scan from
+``scan_done_signal``. If the setup of a run raises in the worker's ``start`` (the file cannot be opened, for
+instance), the chart goes back to IDLE and the exception is raised again.
+
 A chart of your own
 +++++++++++++++++++
 
-A chart is declared, not coded. Subclass ``WorkflowChart``, add the transition signals, and extend ``STATES``,
-``TRANSITIONS`` (``(source, signal name, target)``) and, for sub-states, ``PARENTS`` (sub-state: parent). Every signal
-declared gets the same guarantees as the default ones: emitted back to back, or before the machine has started (it
-starts at the event loop's next turn), none is lost. Then bind actions of your own with ``rules``: an ``ActionRule``
-says in which states the action is enabled (``enabled_in``), checked (``checked_in``) and what a click calls (``slot``)
-and emits (``signal``); ``toggle=True`` makes it an on/off action like Pause (``slot(checking)``, then ``signal`` or
-``uncheck_signal``); ``filled_in`` shows its icon filled in some states. A dict changes only the fields it names in a
-default rule. In the status bar, a state of your own shows its name and a running LED, unless the chart's ``LABELS``
+A chart is declared, not coded. A state is what the chart *is* (an adjective: ``idle``, ``calibrating``); a transition
+is what moves it (a verb: ``start``, ``calibrate``), done by calling the chart's method of that name
+(``workflow_chart.calibrate()``). Subclass ``WorkflowChart``, declare a Qt signal ``_<transition>`` for each transition
+of yours (the machine listens to it, and the method is made for it), and extend ``STATES``, ``TRANSITIONS`` (``(source,
+transition, target)``) and, for sub-states, ``PARENTS`` (sub-state: parent). Every transition declared gets the same
+guarantees as the default ones: called back to back, or before the machine has started (it starts at the event loop's
+next turn), none is lost. Then bind actions of your own with ``rules``: an ``ActionRule`` says in which states the
+action is enabled (``enabled_in``), checked (``checked_in``) and what a click calls (``slot``) and takes
+(``transition``); ``toggle=True`` makes it an on/off action like Pause (``slot(checking)``, then ``transition`` or
+``uncheck_transition``); ``filled_in`` shows its icon filled in some states. A dict changes only the fields it names in
+a default rule. In the status bar, a state of your own shows its name and a running LED, unless the chart's ``LABELS``
 and ``STATUS`` say otherwise.
 
 .. code-block:: python
@@ -395,11 +406,11 @@ and ``STATUS`` say otherwise.
     from pymodaq_gui.managers.workflow_chart import ActionRule, WorkflowChart
 
     class CalibratedChart(WorkflowChart):
-        calibrate = Signal()
-        calibrated = Signal()
+        _calibrate = Signal()  # a signal _<transition> for each transition: the method calibrate() is made for it
+        _end_calibration = Signal()
         STATES = (*WorkflowChart.STATES, 'calibrating')
         TRANSITIONS = (*WorkflowChart.TRANSITIONS,
-                       ('idle', 'calibrate', 'calibrating'), ('calibrating', 'calibrated', 'idle'))
+                       ('idle', 'calibrate', 'calibrating'), ('calibrating', 'end_calibration', 'idle'))
 
     class MyApp(CustomApp):
         show_workflow_actions = True
@@ -410,14 +421,100 @@ and ``STATUS`` say otherwise.
         def connect_things(self):
             self.bind_workflow_actions(
                 on_start=self.start_acquisition, on_stop=self.stop_acquisition, chart=CalibratedChart(),
-                rules={'calibrate': ActionRule(enabled_in=('idle',), signal='calibrate', slot=self.calibrate)})
+                rules={'calibrate': ActionRule(enabled_in=('idle',), transition='calibrate', slot=self.calibrate)})
 
         def calibrate(self):
-            ...  # once done: self.workflow_chart.calibrated.emit()
+            ...  # once done: self.workflow_chart.end_calibration()
 
 A state no rule names enables none of the actions bound: above, all are disabled while calibrating. Sub-states split a
 state without changing what the actions see: with ``PARENTS = {'moving': 'running', 'acquiring': 'running'}`` the
-actions still follow RUNNING, ``workflow_chart.substate`` tells which phase it is in.
+actions still follow RUNNING, ``workflow_chart.substate`` tells which phase it is in, and the status bar shows it
+(*Running: moving*).
+
+.. _custom_app_workflow_init:
+
+Initializations before running
+++++++++++++++++++++++++++++++
+
+Above, the calibration is optional: Start is enabled in IDLE, calibrated or not. When a run needs initializations
+first (calibrations, a model...), add each with ``add_initialization``: Start then waits for all of them. Each is an
+``InitChart``, a small chart of its own beside the workflow's (``self.initializations[name]``), rather than more
+states in the workflow's chart: two independent calibrations would otherwise need a state for each combination of
+them:
+
+.. code-block:: text
+
+    UNINITIALIZED, FAILED --initialize--> INITIALIZING (NEW)
+    INITIALIZED --initialize--> INITIALIZING (REDO)   the previous one still holds meanwhile
+    INITIALIZING --succeed--> INITIALIZED
+    INITIALIZING --fail--> FAILED                  fail(message): nothing valid is left
+    REDO --cancel--> INITIALIZED         cancelled, or fail(message, keep_previous=True): the
+                                                   previous one is still valid
+    INITIALIZING, INITIALIZED, FAILED --deinitialize--> UNINITIALIZED   lost (a setting it needs changed, an
+                                                   instrument disconnected), or cleared
+
+NEW and REDO are the two sub-states of INITIALIZING: ``is_in('initializing')`` is True in both, and
+``is_in('redo')`` tells there is a previous initialization to go back to (what ``cancel()`` and ``keep_previous``
+need: from NEW, the chart refuses them).
+
+``add_initialization(name, title, on_initialize, requires=())`` creates the action *name* before Start (unless the app
+has one of that name already; ``icon_name`` and ``icon_color`` choose its icon, ``tune`` by default) and the workflow
+requires the initialization (``workflow_chart.requires``; it can be called before or after ``bind_workflow_actions``).
+The action is enabled when the run is IDLE, the initializations it *requires* are done, and it is not initializing;
+clicked once initialized, it initializes again, or, with ``toggle=True``, it deinitializes (an instrument: connect,
+disconnect). ``on_initialize()`` is called once the initialization's chart is in NEW or REDO (it can read
+which one); right away or later, it tells the outcome on that chart: ``succeed()``, ``fail(message)`` (nothing valid is
+left, the run is blocked) or ``cancel()`` (from REDO: cancelled, the previous one still holds). A failed
+re-initialization blocks the run too, unless the app says the previous one still holds: ``fail(message,
+keep_previous=True)``, as only the app knows whether a failed attempt has overwritten it. The run is then allowed, shown
+as a warning, yellow (*Ready, init model: last attempt failed (message)*), until it is initialized again. A failure is
+shown as an error, orange (*an operation failed, it may recover*: red is for unrecoverable faults), with its message
+(``error``), and the action tries again. Call ``deinitialize()`` when the initialization is lost; ``on_deinitialize()``,
+if given, is then called (from the action too): close what was opened.
+
+An initialization that requires others is initialized after them, and is lost with them: when one of them is
+deinitialized, fails, or succeeds again (what it was initialized from has changed; not when cancelled), it is
+deinitialized.
+
+.. code-block:: python
+
+    class MyApp(CustomApp):
+        show_workflow_actions = True
+
+        def connect_things(self):
+            self.bind_workflow_actions(on_start=self.start_acquisition, on_stop=self.stop_acquisition)
+            self.add_initialization('ini_model', 'Init model', on_initialize=self.ini_model)
+            self.add_initialization('ini_runner', 'Init runner', on_initialize=self.ini_runner,
+                                    requires=['ini_model'])
+
+        def ini_model(self):
+            model = self.initializations['ini_model']
+            try:
+                ...  # initialize the model
+            except Exception as error:
+                model.fail(str(error), keep_previous=self.previous_model_still_valid())
+            else:
+                model.succeed()
+
+The action shows the initialization's state: checked, its icon green, while there is a valid one (initialized, or
+initialized again with the previous one still holding), its icon filled while initializing, and the state at the end of
+its tooltip. No initialization is started during a run. Start stays disabled until all are INITIALIZED (not while one is
+initialized again: the run waits for the outcome), and the status bar tells what is missing (*Not ready: init model
+failed (no file), init runner*), what is going on (*Init model: initializing…*), then *Idle* with a green LED (ready).
+With an ``ExtensionWorker`` it is the same: the initializations are the app's, beside the worker's chart. Outside a
+``CustomApp``, ``InitChart``, ``WorkflowChart(requires=...)`` and ``bind_init_action`` do the same.
+
+The icons are Material Symbols (`Google Fonts icons <https://fonts.google.com/icons>`_), those bundled with
+PyMoDAQ: listed in ``pymodaq_gui/resources/icons.toml`` (add one there, then run
+``python -m pymodaq_gui.resources.check_icons_dev``),
+or give the path of an image. The workflow actions' icons can be changed too, with the class attribute
+``workflow_icons`` (``workflow_icons = {'start': 'experiment'}``; the defaults are ``WORKFLOW_ICONS``).
+
+A runnable example of all this, two calibrations required before running, one requiring the other, and a run in
+two phases, is ``pymodaq_gui.examples.workflow_chart_example``
+(``python -m pymodaq_gui.examples.workflow_chart_example``). Opened in a ``SharedUI`` window, as every Dashboard
+extension is, it has the *Application help* action of the Help menu, which shows the app's ``get_help_markdown()``:
+here ``workflow_chart_example.help.md``, next to the module.
 
 .. _custom_app_threads:
 

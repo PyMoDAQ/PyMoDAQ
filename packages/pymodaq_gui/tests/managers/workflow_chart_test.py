@@ -28,9 +28,10 @@ def actions(qtbot):
     return manager
 
 
-def move(qtbot, chart, signal, state):
-    signal.emit()
-    qtbot.waitUntil(lambda: chart.state == state, timeout=2000)
+def move(qtbot, chart, transition, state):
+    """Take *transition* and wait for *state*: the top-level state, or a sub-state"""
+    transition()
+    qtbot.waitUntil(lambda: state in (chart.state, chart.substate), timeout=2000)
 
 
 def enabled(actions):
@@ -43,18 +44,18 @@ class TestWorkflowChart:
         move(qtbot, chart, chart.pause, PAUSED)
         move(qtbot, chart, chart.resume, RUNNING)
         move(qtbot, chart, chart.stop, STOPPING)
-        move(qtbot, chart, chart.finished, IDLE)
+        move(qtbot, chart, chart.finish, IDLE)
 
     @pytest.mark.parametrize('before', [RUNNING, PAUSED])
     def test_finished_goes_back_to_idle_without_stopping(self, qtbot, chart, before):
         move(qtbot, chart, chart.start, RUNNING)
         if before == PAUSED:
             move(qtbot, chart, chart.pause, PAUSED)
-        move(qtbot, chart, chart.finished, IDLE)
+        move(qtbot, chart, chart.finish, IDLE)
 
     def test_a_transition_not_allowed_does_nothing(self, qtbot, chart):
-        chart.pause.emit()
-        chart.stop.emit()
+        chart.pause()
+        chart.stop()
         qtbot.wait(20)
         assert chart.state == IDLE
 
@@ -65,8 +66,8 @@ class TestWorkflowChart:
 
     def test_a_transition_emitted_before_the_machine_started_is_applied(self, qtbot):
         chart = WorkflowChart()
-        chart.start.emit()
-        chart.pause.emit()
+        chart.start()
+        chart.pause()
         qtbot.waitUntil(lambda: chart.state == PAUSED, timeout=2000)
         chart.machine.stop()
 
@@ -77,8 +78,8 @@ class TestWorkflowChart:
         chart.machine.stop()
 
     def test_transitions_emitted_back_to_back_are_all_applied(self, qtbot, chart):
-        chart.start.emit()
-        chart.pause.emit()  # still IDLE: start is not processed yet
+        chart.start()
+        chart.pause()  # still IDLE: start is not processed yet
         qtbot.waitUntil(lambda: chart.state == PAUSED, timeout=2000)
 
     def test_state_changed_tells_each_state_entered(self, qtbot, chart):
@@ -99,7 +100,7 @@ class TestBindWorkflowActions:
         assert enabled(actions) == {'stop', 'pause'} and actions.is_action_checked('pause')
         move(qtbot, chart, chart.stop, STOPPING)
         assert enabled(actions) == set() and not actions.is_action_checked('pause')
-        move(qtbot, chart, chart.finished, IDLE)
+        move(qtbot, chart, chart.finish, IDLE)
         assert enabled(actions) == {'start', 'log'}
 
     def test_clicks_call_the_slots_then_move_the_chart(self, qtbot, chart, actions):
@@ -135,7 +136,7 @@ class TestBindWorkflowActions:
         for signal, state in ((chart.start, RUNNING), (chart.pause, PAUSED), (chart.stop, STOPPING)):
             move(qtbot, chart, signal, state)
             assert start.is_filled(), state
-        move(qtbot, chart, chart.finished, IDLE)
+        move(qtbot, chart, chart.finish, IDLE)
         assert not start.is_filled()
 
     def test_checked_in_makes_the_action_checkable(self, qtbot, chart, actions):
@@ -168,7 +169,7 @@ class TestBindWorkflowActions:
         assert not manager.is_action_enabled('start')
 
     def test_without_move_chart_a_click_only_calls_the_slot(self, qtbot, chart, actions):
-        bind_workflow_actions(actions, chart, on_start=lambda: chart.start.emit(), on_stop=lambda: None,
+        bind_workflow_actions(actions, chart, on_start=lambda: chart.start(), on_stop=lambda: None,
                               move_chart=False)
         actions.get_action('start').trigger()
         qtbot.waitUntil(lambda: chart.state == RUNNING, timeout=2000)
@@ -179,19 +180,19 @@ class TestBindWorkflowActions:
 
 class CalibratedChart(WorkflowChart):
     """A chart of one's own: one more state and its two transitions"""
-    calibrate = Signal()
-    calibrated = Signal()
+    _calibrate = Signal()
+    _end_calibration = Signal()
     STATES = (*WorkflowChart.STATES, 'calibrating')
     TRANSITIONS = (*WorkflowChart.TRANSITIONS,
-                   (IDLE, 'calibrate', 'calibrating'), ('calibrating', 'calibrated', IDLE))
+                   (IDLE, 'calibrate', 'calibrating'), ('calibrating', 'end_calibration', IDLE))
 
 
 class PhasedChart(WorkflowChart):
     """RUNNING split into sub-states: the transitions declared on RUNNING apply from either"""
-    moved = Signal()
+    _acquire = Signal()
     STATES = (*WorkflowChart.STATES, 'moving', 'acquiring')
     PARENTS = {'moving': RUNNING, 'acquiring': RUNNING}
-    TRANSITIONS = (*WorkflowChart.TRANSITIONS, ('moving', 'moved', 'acquiring'))
+    TRANSITIONS = (*WorkflowChart.TRANSITIONS, ('moving', 'acquire', 'acquiring'))
 
 
 def make(qtbot, chart_class):
@@ -204,15 +205,15 @@ class TestChartsOfOnesOwn:
     def test_a_new_state_and_its_transitions(self, qtbot):
         chart = make(qtbot, CalibratedChart)
         move(qtbot, chart, chart.calibrate, 'calibrating')
-        chart.start.emit()  # not allowed from calibrating
-        move(qtbot, chart, chart.calibrated, IDLE)
+        chart.start()  # not allowed from calibrating
+        move(qtbot, chart, chart.end_calibration, IDLE)
         chart.machine.stop()
 
     def test_new_transitions_back_to_back_and_before_start_are_all_applied(self, qtbot):
         chart = CalibratedChart()
-        chart.calibrate.emit()
-        chart.calibrated.emit()
-        chart.start.emit()
+        chart.calibrate()
+        chart.end_calibration()
+        chart.start()
         qtbot.waitUntil(lambda: chart.state == RUNNING, timeout=2000)
         chart.machine.stop()
 
@@ -220,7 +221,7 @@ class TestChartsOfOnesOwn:
         chart = make(qtbot, PhasedChart)
         move(qtbot, chart, chart.start, RUNNING)
         assert chart.substate == 'moving' and chart.is_in(RUNNING, 'nothing')
-        chart.moved.emit()
+        chart.acquire()
         qtbot.waitUntil(lambda: chart.substate == 'acquiring', timeout=2000)
         assert chart.state == RUNNING
         move(qtbot, chart, chart.pause, PAUSED)  # declared on RUNNING
@@ -256,7 +257,8 @@ class TestRules:
         actions.add_action('calibrate', 'Calibrate')
         calls = []
         bind_workflow_actions(actions, chart, rules={
-            'calibrate': ActionRule(enabled_in=(IDLE,), signal='calibrate', slot=lambda: calls.append('calibrate'))})
+            'calibrate': ActionRule(enabled_in=(IDLE,), transition='calibrate',
+                                    slot=lambda: calls.append('calibrate'))})
         assert actions.is_action_enabled('calibrate')
         actions.get_action('calibrate').trigger()
         qtbot.waitUntil(lambda: chart.state == 'calibrating', timeout=2000)
@@ -276,14 +278,268 @@ class TestRules:
 
     def test_a_rule_on_a_transition_the_chart_lacks_is_refused(self, qtbot, chart, actions):
         with pytest.raises(ValueError):
-            bind_workflow_actions(actions, chart, rules={'log': dict(signal='calibrate')})
+            bind_workflow_actions(actions, chart, rules={'log': dict(transition='calibrate')})
 
     def test_without_move_chart_the_rules_given_still_move_it(self, qtbot, actions):
         chart = make(qtbot, CalibratedChart)
         actions.add_action('calibrate', 'Calibrate')
         bind_workflow_actions(actions, chart, move_chart=False,
-                              rules={'calibrate': dict(enabled_in=(IDLE,), signal='calibrate')})
+                              rules={'calibrate': dict(enabled_in=(IDLE,), transition='calibrate')})
         actions.get_action('start').trigger()
         actions.get_action('calibrate').trigger()
         qtbot.waitUntil(lambda: chart.state == 'calibrating', timeout=2000)
         chart.machine.stop()
+
+
+from pymodaq_gui.managers.workflow_chart import InitChart, InitStates, bind_init_action  # noqa: E402
+
+UNINITIALIZED, INITIALIZING, NEW, REDO, INITIALIZED, FAILED = (
+    InitStates.UNINITIALIZED, InitStates.INITIALIZING, InitStates.NEW, InitStates.REDO,
+    InitStates.INITIALIZED, InitStates.FAILED)
+
+
+@pytest.fixture
+def init(qtbot):
+    chart = InitChart('Dark calibration')
+    qtbot.waitUntil(lambda: chart.state == UNINITIALIZED, timeout=2000)
+    yield chart
+    chart.machine.stop()
+
+
+def initialize(qtbot, chart):
+    move(qtbot, chart, chart.initialize, INITIALIZING)
+    move(qtbot, chart, chart.succeed, INITIALIZED)
+
+
+class TestInitChart:
+    def test_reinitializing_is_a_sub_state_of_initializing(self, qtbot, init):
+        move(qtbot, init, init.initialize, NEW)
+        assert init.state == INITIALIZING and init.label() == 'Initializing…'
+        move(qtbot, init, init.succeed, INITIALIZED)
+        move(qtbot, init, init.initialize, REDO)
+        assert init.state == INITIALIZING and init.is_in(INITIALIZING, 'nothing')
+        assert init.label() == 'Reinitializing…'
+
+    def test_a_transition_is_a_method(self, qtbot, init):
+        assert init.transition_names == ('initialize', 'succeed', 'fail', 'cancel', 'deinitialize')
+        with pytest.raises(ValueError):
+            init.trigger('finish')
+
+
+    def test_initialized_then_again(self, qtbot, init):
+        initialize(qtbot, init)
+        move(qtbot, init, init.initialize, REDO)
+        move(qtbot, init, init.succeed, INITIALIZED)
+        move(qtbot, init, init.deinitialize, UNINITIALIZED)
+
+    def test_a_failed_first_initialization_leaves_nothing(self, qtbot, init):
+        move(qtbot, init, init.initialize, INITIALIZING)
+        init.cancel()  # nothing to go back to: cancel does nothing
+        qtbot.wait(20)
+        assert init.state == INITIALIZING
+        init.fail('no lamp')
+        qtbot.waitUntil(lambda: init.state == FAILED, timeout=2000)
+        assert init.label() == 'Failed (no lamp)' and init.status() == 'error' and not init.is_initialized
+
+    def test_a_failed_reinitialization_can_keep_the_previous_one(self, qtbot, init):
+        initialize(qtbot, init)
+        move(qtbot, init, init.initialize, REDO)
+        init.fail('drift', keep_previous=True)
+        qtbot.waitUntil(lambda: init.state == INITIALIZED, timeout=2000)
+        assert init.is_initialized and init.last_attempt_failed and init.status() == 'warning'
+        assert init.label() == 'Initialized, last attempt failed (drift)'
+        move(qtbot, init, init.initialize, REDO)
+        assert not init.last_attempt_failed  # a new attempt
+        move(qtbot, init, init.succeed, INITIALIZED)
+        assert init.status() == 'idle'
+
+    def test_keep_previous_needs_a_previous_one(self, qtbot, init):
+        move(qtbot, init, init.initialize, INITIALIZING)
+        init.fail('no lamp', keep_previous=True)
+        qtbot.waitUntil(lambda: init.state == FAILED, timeout=2000)
+
+    def test_failed_it_can_be_tried_again_or_cleared(self, qtbot, init):
+        move(qtbot, init, init.initialize, INITIALIZING)
+        move(qtbot, init, init.fail, FAILED)
+        assert init.label() == 'Failed'
+        move(qtbot, init, init.initialize, INITIALIZING)
+        move(qtbot, init, init.fail, FAILED)
+        move(qtbot, init, init.deinitialize, UNINITIALIZED)
+
+    def test_a_failed_reinitialization_is_failed(self, qtbot, init):
+        initialize(qtbot, init)
+        move(qtbot, init, init.initialize, REDO)
+        init.fail('overwritten')
+        qtbot.waitUntil(lambda: init.state == FAILED, timeout=2000)
+        initialize(qtbot, init)
+        assert init.error == ''
+
+    def test_a_cancelled_reinitialization_keeps_the_previous_one(self, qtbot, init):
+        initialize(qtbot, init)
+        move(qtbot, init, init.initialize, REDO)
+        assert not init.is_initialized  # a run waits for the outcome
+        move(qtbot, init, init.cancel, INITIALIZED)
+        assert init.is_initialized
+
+    def test_a_failed_reinitialization_leaves_nothing(self, qtbot, init):
+        initialize(qtbot, init)
+        move(qtbot, init, init.initialize, REDO)
+        move(qtbot, init, init.deinitialize, UNINITIALIZED)
+
+
+class TestRequirements:
+    @pytest.fixture
+    def charts(self, qtbot, init):
+        wavelength = InitChart('Wavelength calibration', requires=[init])
+        workflow = WorkflowChart(requires=[init, wavelength])
+        qtbot.waitUntil(lambda: wavelength.state == UNINITIALIZED and workflow.state == IDLE, timeout=2000)
+        yield init, wavelength, workflow
+        wavelength.machine.stop()
+        workflow.machine.stop()
+
+    def test_ready_once_all_are_initialized(self, qtbot, charts):
+        dark, wavelength, workflow = charts
+        assert not workflow.ready and workflow.missing() == [dark, wavelength]
+        assert workflow.label() == 'Not ready: dark calibration, wavelength calibration' and workflow.status() == 'off'
+        initialize(qtbot, dark)
+        assert workflow.missing() == [wavelength] and wavelength.ready
+        move(qtbot, wavelength, wavelength.initialize, INITIALIZING)
+        assert workflow.label() == 'Wavelength calibration: initializing…' and workflow.status() == 'warning'
+        move(qtbot, wavelength, wavelength.succeed, INITIALIZED)
+        assert workflow.ready and workflow.label() == 'Idle' and workflow.status() == 'idle'
+
+    def test_a_failed_requirement_shows_and_deinitializes_what_needs_it(self, qtbot, charts):
+        dark, wavelength, workflow = charts
+        initialize(qtbot, dark)
+        initialize(qtbot, wavelength)
+        move(qtbot, dark, dark.initialize, REDO)
+        dark.fail('no lamp')
+        qtbot.waitUntil(lambda: wavelength.state == UNINITIALIZED, timeout=2000)
+        assert workflow.status() == 'error'
+        assert workflow.label() == 'Not ready: dark calibration failed (no lamp), wavelength calibration'
+
+    def test_a_kept_requirement_is_a_warning(self, qtbot, charts):
+        dark, wavelength, workflow = charts
+        initialize(qtbot, dark)
+        initialize(qtbot, wavelength)
+        move(qtbot, dark, dark.initialize, REDO)
+        dark.fail('drift', keep_previous=True)
+        qtbot.waitUntil(lambda: dark.state == INITIALIZED, timeout=2000)
+        qtbot.wait(20)
+        assert wavelength.is_initialized and workflow.ready and workflow.status() == 'warning'
+        assert workflow.label() == 'Ready, dark calibration: last attempt failed (drift)'
+
+    def test_a_lost_requirement_deinitializes_what_needs_it(self, qtbot, charts):
+        dark, wavelength, workflow = charts
+        initialize(qtbot, dark)
+        initialize(qtbot, wavelength)
+        move(qtbot, dark, dark.deinitialize, UNINITIALIZED)
+        qtbot.waitUntil(lambda: wavelength.state == UNINITIALIZED, timeout=2000)
+        assert not workflow.ready
+
+    def test_a_requirement_initialized_again_deinitializes_what_needs_it(self, qtbot, charts):
+        dark, wavelength, _ = charts
+        initialize(qtbot, dark)
+        initialize(qtbot, wavelength)
+        move(qtbot, dark, dark.initialize, REDO)
+        assert wavelength.state == INITIALIZED  # not yet: the outcome is not known
+        move(qtbot, dark, dark.cancel, INITIALIZED)
+        qtbot.wait(20)
+        assert wavelength.state == INITIALIZED  # cancelled: the previous dark calibration is still the one
+        move(qtbot, dark, dark.initialize, REDO)
+        move(qtbot, dark, dark.succeed, INITIALIZED)
+        qtbot.waitUntil(lambda: wavelength.state == UNINITIALIZED, timeout=2000)  # a new one: to redo
+
+    def test_start_waits_for_the_requirements(self, qtbot, charts, actions):
+        dark, wavelength, workflow = charts
+        bind_workflow_actions(actions, workflow)
+        assert enabled(actions) == {'log'}
+        initialize(qtbot, dark)
+        initialize(qtbot, wavelength)
+        assert enabled(actions) == {'start', 'log'}
+        move(qtbot, dark, dark.deinitialize, UNINITIALIZED)
+        qtbot.waitUntil(lambda: not actions.is_action_enabled('start'), timeout=2000)
+
+
+class TestInitAction:
+    @pytest.fixture
+    def bound(self, qtbot, init, actions):
+        actions.add_action('dark', 'Dark')
+        workflow = WorkflowChart(requires=[init])
+        qtbot.waitUntil(lambda: workflow.state == IDLE, timeout=2000)
+        calls = []
+        bind_workflow_actions(actions, workflow)
+        bind_init_action(actions, init, 'dark', on_initialize=lambda: calls.append(init.substate), workflow=workflow)
+        yield init, workflow, calls
+        workflow.machine.stop()
+
+    def test_the_action_initializes_and_initializes_again(self, qtbot, actions, bound):
+        init, _, calls = bound
+        assert actions.is_action_enabled('dark')
+        actions.get_action('dark').trigger()
+        qtbot.waitUntil(lambda: calls == [NEW], timeout=2000)  # called in the sub-state
+        assert not actions.is_action_enabled('dark')
+        assert not actions.is_action_checked('dark') and actions.get_action('dark').toolTip().endswith('initializing…)')
+        move(qtbot, init, init.succeed, INITIALIZED)
+        assert actions.is_action_enabled('dark') and actions.is_action_enabled('start')
+        assert actions.is_action_checked('dark')  # it shows it is initialized
+        actions.get_action('dark').trigger()
+        qtbot.waitUntil(lambda: calls == [NEW, REDO], timeout=2000)
+        assert not actions.is_action_enabled('start')  # waiting for the outcome
+        assert actions.is_action_checked('dark')  # the previous one still holds
+        move(qtbot, init, init.deinitialize, UNINITIALIZED)
+        assert not actions.is_action_checked('dark')
+
+    def test_toggle_a_click_deinitializes(self, qtbot, actions):
+        init = InitChart('Camera')
+        actions.add_action('camera', 'Camera')
+        closed = []
+        bind_init_action(actions, init, 'camera', on_initialize=init.succeed, toggle=True,
+                         on_deinitialize=lambda: closed.append(init.state))
+        qtbot.waitUntil(lambda: init.state == UNINITIALIZED, timeout=2000)
+        actions.get_action('camera').trigger()  # connect
+        qtbot.waitUntil(lambda: init.is_initialized, timeout=2000)
+        assert actions.is_action_checked('camera') and actions.is_action_enabled('camera')
+        actions.get_action('camera').trigger()  # disconnect
+        qtbot.waitUntil(lambda: init.state == UNINITIALIZED, timeout=2000)
+        assert closed == [UNINITIALIZED] and not actions.is_action_checked('camera')
+        init.machine.stop()
+
+    def test_failed_the_action_tries_again(self, qtbot, actions, bound):
+        init, _, calls = bound
+        actions.get_action('dark').trigger()
+        qtbot.waitUntil(lambda: init.state == INITIALIZING, timeout=2000)
+        init.fail('no lamp')
+        qtbot.waitUntil(lambda: init.state == FAILED, timeout=2000)
+        assert actions.is_action_enabled('dark') and not actions.is_action_checked('dark')
+        assert actions.get_action('dark').toolTip().endswith('(failed (no lamp))')
+        actions.get_action('dark').trigger()
+        qtbot.waitUntil(lambda: calls == [NEW, NEW], timeout=2000)
+
+    def test_no_initialization_during_a_run(self, qtbot, actions, bound):
+        init, workflow, _ = bound
+        initialize(qtbot, init)
+        move(qtbot, workflow, workflow.start, RUNNING)
+        assert not actions.is_action_enabled('dark')
+        move(qtbot, workflow, workflow.finish, IDLE)
+        assert actions.is_action_enabled('dark')
+
+    def test_an_initialization_done_at_once_is_applied(self, qtbot, init, actions):
+        actions.add_action('dark', 'Dark')
+        bind_init_action(actions, init, 'dark', on_initialize=init.succeed)
+        actions.get_action('dark').trigger()
+        qtbot.waitUntil(lambda: init.state == INITIALIZED, timeout=2000)
+
+    def test_it_waits_for_what_it_requires(self, qtbot, init, actions):
+        wavelength = InitChart('Wavelength', requires=[init])
+        actions.add_action('wavelength', 'Wavelength')
+        bind_init_action(actions, wavelength, 'wavelength')
+        qtbot.waitUntil(lambda: wavelength.state == UNINITIALIZED, timeout=2000)
+        assert not actions.is_action_enabled('wavelength')
+        initialize(qtbot, init)
+        assert actions.is_action_enabled('wavelength')
+        wavelength.machine.stop()
+
+
+def test_a_workflow_without_requirements_is_ready(chart):
+    assert chart.ready and chart.label() == 'Idle' and chart.status() == 'off'

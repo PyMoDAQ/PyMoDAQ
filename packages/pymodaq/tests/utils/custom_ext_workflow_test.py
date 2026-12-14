@@ -30,6 +30,7 @@ class Extension(CustomExt):
         QtCore.QObject.__init__(self)
         ActionManager.__init__(self, toolbar=QtWidgets.QToolBar(), menu=QtWidgets.QMenu())
         self.workflow_chart = self.workflow_binding = None
+        self.initializations = {}
         for name in ('start', 'stop', 'log'):
             self.add_action(name, name.title())
         self.add_action('pause', 'Pause', checkable=True)

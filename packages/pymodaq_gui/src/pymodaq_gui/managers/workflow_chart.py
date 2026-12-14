@@ -1,30 +1,54 @@
 """The lifecycle of a workflow (a scan, a sequence, an optimization...) as a QStateMachine, and actions bound to it
 
-The default :class:`WorkflowChart` has four states::
+A state is what a chart *is* (an adjective: IDLE, RUNNING, INITIALIZED...); a transition is what moves it (a verb:
+start, finish, succeed...), done by calling the chart's method of that name: ``chart.start()``. The default
+:class:`WorkflowChart` has four states::
 
     IDLE --start--> RUNNING --pause--> PAUSED --resume--> RUNNING
-    RUNNING, PAUSED --stop--> STOPPING --finished--> IDLE
-    RUNNING, PAUSED --finished--> IDLE          (ended, or stopped with nothing left to wait for)
+    RUNNING, PAUSED --stop--> STOPPING --finish--> IDLE
+    RUNNING, PAUSED --finish--> IDLE            (ended, or stopped with nothing left to wait for)
 
-A chart is declared, not coded: a subclass adds its transition signals and extends :attr:`WorkflowChart.STATES`,
+A chart is declared, not coded: a subclass declares a Qt signal ``_<transition>`` for each transition of its own (the
+machine listens to it; the method ``<transition>()`` is made for it) and extends :attr:`WorkflowChart.STATES`,
 :attr:`WorkflowChart.TRANSITIONS` and :attr:`WorkflowChart.PARENTS` (sub-states)::
 
     class CalibratedChart(WorkflowChart):
-        calibrate = Signal()
-        calibrated = Signal()
+        _calibrate = Signal()
+        _end_calibration = Signal()
         STATES = (*WorkflowChart.STATES, 'calibrating')
         TRANSITIONS = (*WorkflowChart.TRANSITIONS,
-                       ('idle', 'calibrate', 'calibrating'), ('calibrating', 'calibrated', 'idle'))
+                       ('idle', 'calibrate', 'calibrating'), ('calibrating', 'end_calibration', 'idle'))
+
+    chart.calibrate()
+
+A run that needs initializations first (calibrations, a model...) requires them: each is an :class:`InitChart` of
+its own, a small chart beside the workflow's, and the workflow is *ready* (Start enabled) once every one it requires
+is initialized (:attr:`WorkflowChart.requires`). An initialization can require others too: it is initialized after
+them, and is lost with them::
+
+    UNINITIALIZED, FAILED --initialize--> INITIALIZING (NEW)
+    INITIALIZED --initialize--> INITIALIZING (REDO: the previous one still holds)
+    INITIALIZING --succeed--> INITIALIZED
+    INITIALIZING --fail--> FAILED                  (nothing valid is left)
+    REDO --cancel--> INITIALIZED         (cancelled, or failed keeping the previous one)
+    INITIALIZING, INITIALIZED, FAILED --deinitialize--> UNINITIALIZED   (lost, or cleared)
+
+    dark = InitChart('Dark calibration')
+    wavelength = InitChart('Wavelength calibration', requires=[dark])
+    workflow = WorkflowChart(requires=[dark, wavelength])
+
+The charts are stacked rather than merged in one: N initializations would otherwise need a state for each
+combination of them. :class:`StateChart` is the machinery they share.
 
 :func:`bind_workflow_actions` binds actions to a chart from :class:`ActionRule` s: the default ones for the actions
 :meth:`CustomApp.setup_workflow_actions` creates (see :class:`~pymodaq_gui.utils.custom_app.WorkFlowActions`), plus
 any an app adds. Each action is enabled, and checked, from the chart's state, never by hand; a click calls the app's
 slot, which may refuse, then moves the chart.
 
-Transitions are processed by the Qt event loop: the state changes once control returns to it, not on the line that
-emits. Reading the state (:attr:`WorkflowChart.state`) is always current. The machine itself starts at the event loop's
-next turn: until then the chart is in its initial state, and a transition emitted meanwhile is applied once it has
-started.
+Transitions are processed by the Qt event loop: the state changes once control returns to it, not on the line that calls
+the transition. Reading the state (:attr:`WorkflowChart.state`) is always current. The machine itself starts at the
+event loop's next turn: until then the chart is in its initial state, and a transition called meanwhile is applied once
+it has started.
 """
 from __future__ import annotations
 
@@ -37,71 +61,87 @@ from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.utils.qt_statemachine import QSignalTransition, QState, QStateMachine
 from pymodaq_utils.enums import StrEnum
 
-__all__ = ['ActionRule', 'WorkflowBinding', 'WorkflowChart', 'WorkflowStates', 'bind_workflow_actions',
-           'workflow_rules']
+__all__ = ['ActionRule', 'InitChart', 'InitStates', 'StateChart', 'WorkflowBinding', 'WorkflowChart',
+           'WorkflowStates', 'bind_init_action', 'bind_workflow_actions', 'workflow_rules']
 
 Guards = Union[Callable[[], bool], Iterable[Callable[[], bool]], None]
 
 
 class WorkflowStates(StrEnum):
-    IDLE = 'idle'
+    IDLE = 'idle'  #: no run: Start is enabled if the workflow is ready (see WorkflowChart.ready)
     RUNNING = 'running'
     PAUSED = 'paused'
     STOPPING = 'stopping'
 
 
+class InitStates(StrEnum):
+    UNINITIALIZED = 'uninitialized'
+    INITIALIZING = 'initializing'  #: in one of its two sub-states:
+    NEW = 'new'  #: initializing with nothing valid before (never done, or failed)
+    REDO = 'redo'  #: initializing again, the previous initialization still holds meanwhile
+    INITIALIZED = 'initialized'
+    FAILED = 'failed'  #: the last initialization failed, nothing valid is left: it can be tried again
+
+
 IDLE, RUNNING, PAUSED, STOPPING = WorkflowStates.IDLE, WorkflowStates.RUNNING, WorkflowStates.PAUSED, \
     WorkflowStates.STOPPING
+UNINITIALIZED, INITIALIZING, NEW, REDO, INITIALIZED, FAILED = (
+    InitStates.UNINITIALIZED, InitStates.INITIALIZING, InitStates.NEW, InitStates.REDO,
+    InitStates.INITIALIZED, InitStates.FAILED)
 
 
-class WorkflowChart(QObject):
-    """A state machine declared by :attr:`STATES`, :attr:`TRANSITIONS` and :attr:`PARENTS`; emit a transition signal
-    to move it
+def _transition_method(name: str) -> Callable[['StateChart'], None]:
+    def transition(self: 'StateChart') -> None:
+        self.trigger(name)
+    transition.__name__ = name
+    transition.__doc__ = f'Take the transition {name!r} (see :meth:`StateChart.trigger`)'
+    return transition
+
+
+class StateChart(QObject):
+    """A state machine declared by :attr:`STATES`, :attr:`TRANSITIONS` and :attr:`PARENTS`; call a transition's
+    method to move it (``chart.start()``). A transition not allowed from the current state does nothing.
+
+    Each transition *name* needs a Qt signal ``_<name>``, declared on the class: the machine listens to it. A method
+    *name* emitting it is made for each transition the class does not define a method for (see :meth:`trigger`).
 
     Signals
     -------
-    start, pause, resume, stop, finished
-        The default transitions; one not allowed from the current state does nothing. A subclass adds its own.
     state_changed(str)
         The name of each state entered (a sub-state's parent first).
+    transition_taken(str, str, str)
+        Each transition taken: its source state, name and target state (a declared one, not one ignored).
     """
-
-    start = Signal()
-    pause = Signal()
-    resume = Signal()
-    stop = Signal()
-    finished = Signal()
     state_changed = Signal(str)
+    transition_taken = Signal(str, str, str)
 
     #: every state, by name
-    STATES: tuple[str, ...] = tuple(WorkflowStates)
+    STATES: tuple[str, ...] = ()
     #: the state the chart starts in
-    INITIAL: str = IDLE
-    #: (source state, transition signal name, target state)
-    TRANSITIONS: tuple[tuple[str, str, str], ...] = (
-        (IDLE, 'start', RUNNING),
-        (RUNNING, 'pause', PAUSED),
-        (PAUSED, 'resume', RUNNING),
-        (RUNNING, 'stop', STOPPING),
-        (PAUSED, 'stop', STOPPING),
-        (RUNNING, 'finished', IDLE),
-        (PAUSED, 'finished', IDLE),
-        (STOPPING, 'finished', IDLE),
-    )
+    INITIAL: str = ''
+    #: (source state, transition name, target state)
+    TRANSITIONS: tuple[tuple[str, str, str], ...] = ()
     #: sub-state: its parent state. Entering a parent enters its first sub-state (in STATES order); a transition
     #: declared on a parent applies from any of its sub-states
     PARENTS: Mapping[str, str] = {}
     #: state: the status it shows (a :class:`~pymodaq_gui.utils.status_palette.Status` value: its colour in the
     #: status bar); a state not listed shows 'running'
-    STATUS: Mapping[str, str] = {IDLE: 'off', RUNNING: 'running', PAUSED: 'warning', STOPPING: 'warning'}
+    STATUS: Mapping[str, str] = {}
     #: state: its label in the status bar; a state not listed shows its name, capitalized
-    LABELS: Mapping[str, str] = {STOPPING: 'Stopping…'}
+    LABELS: Mapping[str, str] = {}
+
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        for name in dict.fromkeys(name for _, name, _ in cls.TRANSITIONS):
+            if not any(name in klass.__dict__ for klass in cls.__mro__ if issubclass(klass, StateChart)):
+                setattr(cls, name, _transition_method(name))
 
     def __init__(self, parent: Optional[QObject] = None) -> None:
         super().__init__(parent)
         self._check_declaration()
-        self.signal_names: tuple[str, ...] = tuple(dict.fromkeys(name for _, name, _ in self.TRANSITIONS))
-        signals = [getattr(self, name) for name in self.signal_names]
+        #: the names of its transitions
+        self.transition_names: tuple[str, ...] = tuple(dict.fromkeys(name for _, name, _ in self.TRANSITIONS))
+        signals = [self._signal(name) for name in self.transition_names]
 
         self.machine = QStateMachine(self)
         # the states sit in one that is always active, with a transition doing nothing on each signal: the machine
@@ -124,8 +164,10 @@ class WorkflowChart(QObject):
             children = self.children_of(name)
             if children:
                 self.states[name].setInitialState(self.states[children[0]])
-        for source, signal_name, target in self.TRANSITIONS:
-            self.states[source].addTransition(getattr(self, signal_name), self.states[target])
+        for source, name, target in self.TRANSITIONS:
+            transition = self.states[source].addTransition(self._signal(name), self.states[target])
+            transition.triggered.connect(lambda declared=(source, name, target):
+                                         self.transition_taken.emit(*declared))
         self._root.setInitialState(self.states[self.INITIAL])
 
         # the machine starts at the event loop's next turn and ignores the signals emitted before: keep them for then
@@ -143,8 +185,18 @@ class WorkflowChart(QObject):
         if unknown:
             raise ValueError(f'{type(self).__name__}: states not in STATES: {sorted(unknown)}')
         for _, name, _ in self.TRANSITIONS:
-            if not hasattr(getattr(self, name, None), 'emit'):
-                raise ValueError(f'{type(self).__name__}: no transition signal named {name!r}')
+            if not hasattr(getattr(self, f'_{name}', None), 'emit'):
+                raise ValueError(f'{type(self).__name__}: no signal _{name} for the transition {name!r}')
+
+    def _signal(self, name: str):
+        return getattr(self, f'_{name}')
+
+    def trigger(self, name: str) -> None:
+        """Take the transition *name* (what its method does): applied at the event loop's next turn, if allowed from
+        the state the chart is then in"""
+        if name not in self.transition_names:
+            raise ValueError(f'{type(self).__name__} has no transition {name!r}')
+        self._signal(name).emit()
 
     def _make_state(self, name: str) -> QState:
         if name not in self.states:
@@ -212,6 +264,217 @@ class WorkflowChart(QObject):
         """True if any of *states* is active (a parent is active with any of its sub-states)"""
         return bool(self.active_states().intersection(states))
 
+    def status(self) -> str:
+        """The status of the current state (:attr:`STATUS`)"""
+        return self.STATUS.get(self.state, 'running')
+
+
+class WorkflowChart(StateChart):
+    """The lifecycle of a workflow: IDLE, RUNNING, PAUSED, STOPPING; a subclass adds states and transitions
+
+    Its transitions are :meth:`start`, :meth:`pause`, :meth:`resume`, :meth:`stop` and :meth:`finish`; a subclass
+    adds its own.
+
+    Signals
+    -------
+    state_changed(str)
+        The name of each state entered (a sub-state's parent first).
+    requirements_changed(str)
+        The name of each state entered by one of the initializations it :attr:`requires`.
+    """
+
+    _start = Signal()
+    _pause = Signal()
+    _resume = Signal()
+    _stop = Signal()
+    _finish = Signal()
+    requirements_changed = Signal(str)
+
+    STATES = (IDLE, RUNNING, PAUSED, STOPPING)
+    INITIAL = IDLE
+    TRANSITIONS = (
+        (IDLE, 'start', RUNNING),
+        (RUNNING, 'pause', PAUSED),
+        (PAUSED, 'resume', RUNNING),
+        (RUNNING, 'stop', STOPPING),
+        (PAUSED, 'stop', STOPPING),
+        (RUNNING, 'finish', IDLE),
+        (PAUSED, 'finish', IDLE),
+        (STOPPING, 'finish', IDLE),
+    )
+    STATUS = {IDLE: 'off', RUNNING: 'running', PAUSED: 'warning', STOPPING: 'warning'}
+    LABELS = {STOPPING: 'Stopping…'}
+
+    def __init__(self, parent: Optional[QObject] = None, requires: Iterable['InitChart'] = ()) -> None:
+        super().__init__(parent)
+        self._requires: list[InitChart] = []
+        self.requires = requires
+
+    @property
+    def requires(self) -> list['InitChart']:
+        """The initializations a run needs: Start is enabled once they are all initialized (:attr:`ready`)"""
+        return list(self._requires)
+
+    @requires.setter
+    def requires(self, charts: Iterable['InitChart']) -> None:
+        for chart in self._requires:
+            try:
+                chart.state_changed.disconnect(self.requirements_changed)
+            except (TypeError, RuntimeError):
+                pass
+        self._requires = list(charts)
+        for chart in self._requires:
+            chart.state_changed.connect(self.requirements_changed)
+        self.requirements_changed.emit('')
+
+    def require(self, chart: 'InitChart') -> None:
+        """Add an initialization to :attr:`requires`"""
+        if chart not in self._requires:
+            self.requires = [*self._requires, chart]
+
+    @property
+    def ready(self) -> bool:
+        """Every initialization it requires is initialized (True if it requires none)"""
+        return all(chart.is_initialized for chart in self._requires)
+
+    def missing(self) -> list['InitChart']:
+        """The initializations it requires that are not initialized"""
+        return [chart for chart in self._requires if not chart.is_initialized]
+
+    def status(self) -> str:
+        """The status shown. In IDLE with requirements: 'error' (orange) if one failed, 'warning' if one is
+        initializing or kept after a failed attempt, 'off' if one is missing, else 'idle' (green: ready). Else the
+        state's (:attr:`STATUS`)"""
+        if self.state == IDLE and self._requires:
+            if any(chart.is_in(FAILED) for chart in self._requires):
+                return 'error'
+            if any(chart.is_in(INITIALIZING) or chart.last_attempt_failed
+                   for chart in self._requires):
+                return 'warning'
+            return 'idle' if self.ready else 'off'
+        return super().status()
+
+    def label(self, state: Optional[str] = None) -> str:
+        """The label of *state* (by default the current one, with its sub-state if any). In IDLE, by default, it
+        tells an initialization in progress or the ones missing (*Not ready: dark calibration failed (no lamp),
+        wavelength calibration*)"""
+        if state is None and self.state == IDLE and self._requires:
+            busy = [chart for chart in self._requires if chart.is_in(INITIALIZING)]
+            if busy:
+                return f'{busy[0].title}: {busy[0].label().lower()}'
+            missing = self.missing()
+            if missing:
+                return 'Not ready: ' + ', '.join(chart.title.lower() + (f' {chart.label().lower()}'
+                                                                       if chart.is_in(FAILED) else '')
+                                                 for chart in missing)
+            stale = [chart for chart in self._requires if chart.last_attempt_failed]
+            if stale:
+                return 'Ready, ' + ', '.join(f'{chart.title.lower()}: last attempt failed ({chart.error})'
+                                             for chart in stale)
+        return super().label(state)
+
+
+class InitChart(StateChart):
+    """An initialization a workflow needs before running (a calibration, a model, an instrument...), beside its chart
+
+    It starts UNINITIALIZED. :meth:`initialize` goes to INITIALIZING, in its sub-state NEW, or REDO when it
+    was INITIALIZED: initialized again, the previous initialization still holds meanwhile. The app then tells the
+    outcome:
+
+    - :meth:`succeed`: INITIALIZED;
+    - :meth:`fail`: it failed and nothing valid is left, FAILED: shown as an error (orange), with the message; it can
+      be tried again. With ``keep_previous`` (in REDO), the previous initialization still holds:
+      INITIALIZED, the run allowed, shown as a warning with the message;
+    - :meth:`cancel`: in REDO, cancelled: the previous initialization still holds, INITIALIZED.
+
+    :meth:`deinitialize` goes back to UNINITIALIZED: the initialization is lost (a setting it needs changed, an
+    instrument disconnected) or cleared.
+
+    With *requires*, it can be initialized only once they all are, and it is deinitialized when one of them is
+    deinitialized, fails, or succeeds again (what it was initialized from has changed; not when cancelled).
+    Bind an action to it with :func:`bind_init_action` (``CustomApp.add_initialization``), and require it in the
+    workflow's chart.
+    """
+    _initialize = Signal()
+    _succeed = Signal()
+    _fail = Signal()
+    _cancel = Signal()
+    _deinitialize = Signal()
+
+    STATES = tuple(InitStates)
+    INITIAL = UNINITIALIZED
+    PARENTS = {NEW: INITIALIZING, REDO: INITIALIZING}  # entering INITIALIZING enters NEW
+    TRANSITIONS = ((UNINITIALIZED, 'initialize', INITIALIZING), (FAILED, 'initialize', INITIALIZING),
+                   (INITIALIZED, 'initialize', REDO),
+                   # on each sub-state, not on INITIALIZING: what requires it tells a first success from a new one
+                   (NEW, 'succeed', INITIALIZED), (REDO, 'succeed', INITIALIZED),
+                   (INITIALIZING, 'fail', FAILED), (REDO, 'cancel', INITIALIZED),
+                   (INITIALIZING, 'deinitialize', UNINITIALIZED), (INITIALIZED, 'deinitialize', UNINITIALIZED),
+                   (FAILED, 'deinitialize', UNINITIALIZED))
+    #: a failure is an error (orange: an operation failed, it may recover), not critical (red)
+    STATUS = {UNINITIALIZED: 'off', INITIALIZING: 'warning', INITIALIZED: 'idle', FAILED: 'error'}
+    LABELS = {UNINITIALIZED: 'Not initialized', INITIALIZING: 'Initializing…', REDO: 'Reinitializing…'}
+
+    def __init__(self, title: str = 'Initialization', requires: Iterable['InitChart'] = (),
+                 parent: Optional[QObject] = None) -> None:
+        super().__init__(parent)
+        #: its name, in the status bar
+        self.title = title
+        #: the message of the last failure (see :meth:`fail`), '' from the next attempt or once deinitialized
+        self.error = ''
+        self.state_changed.connect(self._clear_error)
+        self.requires: list[InitChart] = list(requires)
+        for chart in self.requires:
+            chart.transition_taken.connect(self._on_required_transition)
+
+    @property
+    def is_initialized(self) -> bool:
+        """It is initialized (not while it is initialized again: a run waits for the outcome)"""
+        return self.is_in(INITIALIZED)
+
+    @property
+    def ready(self) -> bool:
+        """Every initialization it requires is initialized: it can be initialized"""
+        return all(chart.is_in(INITIALIZED) for chart in self.requires)
+
+    def fail(self, message: str = '', keep_previous: bool = False) -> None:
+        """The initialization failed, with *message* (its label, the status bar).
+
+        By default nothing valid is left: FAILED, and the workflow cannot run. With *keep_previous*, in
+        REDO, the app tells the previous initialization still holds: back to INITIALIZED, the run allowed,
+        but shown as a warning (*Initialized, last attempt failed (message)*) until it is initialized again.
+        """
+        self.error = message
+        self.trigger('cancel' if keep_previous and self.is_in(REDO) else 'fail')
+
+    @property
+    def last_attempt_failed(self) -> bool:
+        """INITIALIZED, but the last attempt to initialize it again failed (see :meth:`fail`)"""
+        return self.is_in(INITIALIZED) and bool(self.error)
+
+    def _clear_error(self, state: str) -> None:
+        if state in (INITIALIZING, UNINITIALIZED):  # a new attempt, or nothing left
+            self.error = ''
+
+    def status(self) -> str:
+        """The state's status (:attr:`STATUS`), 'warning' when INITIALIZED after a failed attempt"""
+        return 'warning' if self.last_attempt_failed else super().status()
+
+    def label(self, state: Optional[str] = None) -> str:
+        """The label of *state* (by default the current one: *Initializing…* or *Reinitializing…* while
+        initializing), with the message of :meth:`fail`"""
+        if state is None:
+            if self.last_attempt_failed:
+                return f'Initialized, last attempt failed ({self.error})'
+            state = REDO if self.is_in(REDO) else self.state
+        if state == FAILED:
+            return f'Failed ({self.error})' if self.error else 'Failed'
+        return super().label(INITIALIZING if state == NEW else state)
+
+    def _on_required_transition(self, source: str, name: str, _target: str) -> None:
+        if name in ('deinitialize', 'fail') or (source == REDO and name == 'succeed'):
+            self.deinitialize()  # what it was initialized from is lost, or has changed (not if cancelled)
+
 
 @dataclass(frozen=True)
 class ActionRule:
@@ -220,22 +483,22 @@ class ActionRule:
     Attributes
     ----------
     enabled_in: the states in which the action is enabled (and every *guards* returns True)
-    signal: the chart's transition signal a click emits, after *slot*; None: the click moves nothing
-    slot: called on a click, before *signal*; returning False refuses the click
+    transition: the chart's transition a click takes, after *slot*; None: the click moves nothing
+    slot: called on a click, before *transition*; returning False refuses the click
     checked_in: the states in which the action is checked (it is made checkable when bound)
     toggle: a click checks or unchecks (Pause): it calls ``slot(checking)``, checking when the chart is not in
-        *checked_in*, and emits *signal* when checking, *uncheck_signal* when unchecking
-    uncheck_signal: see *toggle*
+        *checked_in*, and takes *transition* when checking, *uncheck_transition* when unchecking
+    uncheck_transition: see *toggle*
     filled_in: the states in which the action's icon is shown filled, in its colour even when disabled: its work is
         on (see :meth:`~pymodaq_gui.managers.action_manager.QAction.set_filled`)
     guards: callables that must all return True for the action to be enabled
     """
     enabled_in: tuple[str, ...] = ()
-    signal: Optional[str] = None
+    transition: Optional[str] = None
     slot: Optional[Callable[..., Optional[bool]]] = None
     checked_in: tuple[str, ...] = ()
     toggle: bool = False
-    uncheck_signal: Optional[str] = None
+    uncheck_transition: Optional[str] = None
     filled_in: tuple[str, ...] = ()
     guards: Guards = None
 
@@ -252,13 +515,15 @@ def workflow_rules(on_start: Optional[Callable[[], Optional[bool]]] = None,
     - pause: enabled in RUNNING and PAUSED, checked in PAUSED; a click calls *on_pause(pausing)* then emits ``pause``
       or ``resume``.
     - log: enabled in IDLE only.
+
+    :func:`bind_workflow_actions` adds to Start's guards that the chart is ready (:attr:`WorkflowChart.ready`).
     """
     return {
-        'start': ActionRule(enabled_in=(IDLE,), signal='start', slot=on_start, guards=start_guards,
+        'start': ActionRule(enabled_in=(IDLE,), transition='start', slot=on_start, guards=start_guards,
                             filled_in=(RUNNING, PAUSED, STOPPING)),
-        'stop': ActionRule(enabled_in=(RUNNING, PAUSED), signal='stop', slot=on_stop),
-        'pause': ActionRule(enabled_in=(RUNNING, PAUSED), signal='pause', slot=on_pause, checked_in=(PAUSED,),
-                            toggle=True, uncheck_signal='resume'),
+        'stop': ActionRule(enabled_in=(RUNNING, PAUSED), transition='stop', slot=on_stop),
+        'pause': ActionRule(enabled_in=(RUNNING, PAUSED), transition='pause', slot=on_pause, checked_in=(PAUSED,),
+                            toggle=True, uncheck_transition='resume'),
         'log': ActionRule(enabled_in=(IDLE,)),
     }
 
@@ -327,21 +592,27 @@ def bind_workflow_actions(actions: ActionManager, chart: WorkflowChart,
     """Bind the actions of *actions* to *chart*
 
     The workflow actions follow :func:`workflow_rules` (built from *on_start*, *on_stop*, *on_pause* and
-    *start_guards*). *rules* adds or changes some, by key: an :class:`ActionRule` replaces the rule, a dict changes
-    only the fields it names (``{'start': dict(enabled_in=('idle', 'calibrated'))}``), None drops it. An action
+    *start_guards*); a :class:`WorkflowChart` adds to Start's guards that it is ready (every initialization it
+    requires is initialized), and the actions follow its requirements too.
+
+    *rules* adds or changes some, by key: an :class:`ActionRule` replaces the rule, a dict changes
+    only the fields it names (``{'start': dict(enabled_in=('idle', 'calibrating'))}``), None drops it. An action
     *actions* lacks is skipped; *names* maps a key to another action name.
 
     With *move_chart* False, a click on Start, Stop or Pause only calls the slot, which moves the chart itself (a
-    worker running the lifecycle); the rules given in *rules* still emit their signal.
+    worker running the lifecycle); the rules given in *rules* still take their transition.
     """
+    if isinstance(chart, WorkflowChart):
+        guards = [] if start_guards is None else [start_guards] if callable(start_guards) else list(start_guards)
+        start_guards = [lambda: chart.ready, *guards]
     defaults = workflow_rules(on_start, on_stop, on_pause, start_guards)
     if not move_chart:
-        defaults = {key: replace(rule, signal=None, uncheck_signal=None) for key, rule in defaults.items()}
+        defaults = {key: replace(rule, transition=None, uncheck_transition=None) for key, rule in defaults.items()}
     rules = _merge_rules(defaults, rules)
     for key, rule in rules.items():
-        for signal_name in (rule.signal, rule.uncheck_signal):
-            if signal_name is not None and signal_name not in chart.signal_names:
-                raise ValueError(f'rule {key!r}: {type(chart).__name__} has no transition {signal_name!r}')
+        for name in (rule.transition, rule.uncheck_transition):
+            if name is not None and name not in chart.transition_names:
+                raise ValueError(f'rule {key!r}: {type(chart).__name__} has no transition {name!r}')
     names = {key: names[key] if names and key in names else key for key in rules}
     bound = {key: rule for key, rule in rules.items() if actions.has_action(names[key])}
     for key, rule in bound.items():
@@ -363,17 +634,77 @@ def bind_workflow_actions(actions: ActionManager, chart: WorkflowChart,
     def clicked(rule: ActionRule) -> None:
         if rule.toggle:
             checking = not chart.is_in(*rule.checked_in)
-            args, signal_name = (checking,), rule.signal if checking else rule.uncheck_signal
+            args, transition = (checking,), rule.transition if checking else rule.uncheck_transition
         else:
-            args, signal_name = (), rule.signal
+            args, transition = (), rule.transition
         if rule.slot is not None and rule.slot(*args) is False:
             sync()  # refused: show the chart's state again (a checkable action already toggled)
             return
-        if signal_name is not None:
-            getattr(chart, signal_name).emit()
+        if transition is not None:
+            chart.trigger(transition)
 
     for key, rule in bound.items():
         binding.connect(actions.get_action(names[key]).triggered, lambda *_, rule=rule: clicked(rule))
     binding.connect(chart.state_changed, lambda _state: sync())
+    if isinstance(chart, WorkflowChart):
+        binding.connect(chart.requirements_changed, lambda _state: sync())
+    sync()
+    return binding
+
+
+def bind_init_action(actions: ActionManager, init: InitChart, action_name: str,
+                     on_initialize: Optional[Callable[[], object]] = None,
+                     workflow: Optional[StateChart] = None, toggle: bool = False,
+                     on_deinitialize: Optional[Callable[[], object]] = None) -> WorkflowBinding:
+    """Bind the action *action_name* of *actions* to the initialization *init*
+
+    The action is enabled when *init* is not initialized, failed (to try again) or initialized, every initialization it
+    requires is initialized, and *workflow* (the chart of the run, if given) is IDLE: no initialization during a run.
+    Clicked once initialized, it initializes again (a calibration), or, with *toggle*, it deinitializes (an instrument:
+    connect, disconnect). It shows the initialization's state: checked (made checkable) while there is a valid one
+    (INITIALIZED, or REDO: the previous one still holds), its icon filled while initializing, and its tooltip
+    ends with the state's label. *on_initialize()* is called once *init* has entered NEW or REDO (from the
+    action or not), so the outcome it tells is applied after: it can read which one it is in, and call ``succeed()``,
+    ``fail(message)`` or ``cancel()`` on *init*, right away or later. *on_deinitialize()* is called once *init* has left
+    INITIALIZED for UNINITIALIZED (from the action, the app, or a required initialization lost): close what was opened.
+    """
+    action = actions.get_action(action_name)
+    action.setCheckable(True)
+    tip = action.toolTip()
+
+    def sync() -> None:
+        actions.set_action_enabled(action_name, init.is_in(UNINITIALIZED, FAILED, INITIALIZED) and init.ready
+                                   and (workflow is None or workflow.is_in(IDLE)))
+        actions.set_action_checked(action_name, init.is_in(INITIALIZED, REDO))
+        if hasattr(action, 'set_filled'):
+            action.set_filled(init.is_in(INITIALIZING))
+        action.setToolTip(f'{tip} ({init.label().lower()})' if tip else init.label())
+
+    def clicked() -> None:
+        sync()  # a click toggled the check: the state shows it, not the click
+        init.deinitialize() if toggle and init.is_in(INITIALIZED) else init.initialize()
+
+    binding = WorkflowBinding(sync)
+    binding.connect(action.triggered, lambda *_: clicked())
+    for chart in (init, *init.requires, *([workflow] if workflow is not None else [])):
+        binding.connect(chart.state_changed, lambda _state: sync())
+    if on_initialize is not None:
+        # once in the sub-state, not on the click: the outcome it tells is applied after the initialize transition
+        binding.connect(init.state_changed,
+                        lambda state: on_initialize() if state in (NEW, REDO) else None)
+    if on_deinitialize is not None:
+        lost = []  # the transition is taken before the state is entered: called once in UNINITIALIZED
+
+        def taken(source: str, _signal: str, target: str) -> None:
+            if source == INITIALIZED and target == UNINITIALIZED:
+                lost.append(True)
+
+        def entered(state: str) -> None:
+            if state == UNINITIALIZED and lost:
+                lost.clear()
+                on_deinitialize()
+
+        binding.connect(init.transition_taken, taken)
+        binding.connect(init.state_changed, entered)
     sync()
     return binding
