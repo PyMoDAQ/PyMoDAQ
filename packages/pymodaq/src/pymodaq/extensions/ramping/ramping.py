@@ -214,7 +214,11 @@ class RampExtension(CustomExt):
         self.display_control_modules()
         self._module_and_data_saver = RampSaver(self)
 
-        self.enable_workflow_actions(True, other_actions='ini_positions')
+        self._experiment_set = True
+        self.set_action_enabled('ini_positions', True)
+        binding = getattr(self, '_workflow_binding', None)  # None before connect_things
+        if binding is not None:
+            binding.resync()
 
     def display_control_modules(self):
         selected = self.settings['detectors']['selected']
@@ -237,7 +241,6 @@ class RampExtension(CustomExt):
 
     def do_things_after_ui_setup(self):
         self.create_dashboard_toolbar(add_break=False)
-        self.enable_workflow_actions(False)  # enabled once an experiment is applied
 
     def setup_actions(self):
         """Method where to create actions to be subclassed. Mandatory
@@ -256,9 +259,9 @@ class RampExtension(CustomExt):
 
     def connect_things(self):
         """Connect actions and/or other widgets signal to methods"""
-        self.connect_action(WorkFlowActions.START, self.ramping_worker.start)
-        self.connect_action(WorkFlowActions.STOP, self.ramping_worker.stop)
-        self.connect_action(WorkFlowActions.PAUSE, self.ramping_worker.pause)
+        # Start once an experiment is applied
+        self._workflow_binding = self.ramping_worker.bind_workflow_actions(
+            start_guards=lambda: getattr(self, '_experiment_set', False))
 
         self.connect_action('ini_positions', self.ramping_worker.go_to_ini_ramp)
         self.connect_action('update_histogram', self.h5_histogrammer.update_histogramer)
@@ -589,12 +592,6 @@ class RampingWorker(ExtensionWorker):
                 ThreadCommand(ControlToHardwareMove.MOVE_ABS, [actuator_value, False]))
 
             self.total_ramp_timer.start()
-
-
-
-        self.app.enable_workflow_actions(False, excepted=(WorkFlowActions.PAUSE,
-                                                          WorkFlowActions.STOP,
-                                                          WorkFlowActions.LOG))
 
     def update_ramp(self):
         if self._start_time is None:

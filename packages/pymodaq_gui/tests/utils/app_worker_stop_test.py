@@ -3,6 +3,7 @@ from unittest.mock import MagicMock
 
 from qtpy import QtCore
 
+from pymodaq_gui.managers.workflow_chart import WorkflowChart
 from pymodaq_gui.utils.app_worker import ExtensionWorker
 from pymodaq_gui.utils.custom_app import WorkFlowActions
 
@@ -14,6 +15,8 @@ def _worker_with_calls():
     manager = MagicMock()
     manager.enable_modules.side_effect = lambda enable: calls.append(('enable_modules', enable))
     worker._app = MagicMock()
+    worker.chart = WorkflowChart(worker)
+    worker._workflow_binding = None
     worker._app.modules_manager = manager
     worker._app.settings.__getitem__.return_value = 0
     worker.saver_worker = None
