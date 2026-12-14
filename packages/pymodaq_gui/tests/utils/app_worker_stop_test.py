@@ -16,7 +16,7 @@ def _worker_with_calls():
     manager.enable_modules.side_effect = lambda enable: calls.append(('enable_modules', enable))
     worker._app = MagicMock()
     worker.chart = WorkflowChart(worker)
-    worker._workflow_binding = None
+    worker.workflow_binding = None
     worker._app.modules_manager = manager
     worker._app.settings.__getitem__.return_value = 0
     worker.saver_worker = None

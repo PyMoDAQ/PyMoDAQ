@@ -1,6 +1,6 @@
 import inspect
 from pathlib import Path
-from typing import Any, Union, TYPE_CHECKING, Dict, List, Optional, Iterable
+from typing import Any, Callable, Union, TYPE_CHECKING, Dict, List, Optional, Iterable
 
 import qt_themes
 from qt_themes import Theme
@@ -25,6 +25,11 @@ from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.parameter import ParameterTree
 from pymodaq_gui.utils.splash import get_splash_sc
 from pymodaq_gui.utils.styling import ThemeColor
+from pymodaq_gui.managers.workflow_chart import (Guards, RuleUpdate, WorkflowBinding, WorkflowChart,
+                                                 bind_workflow_actions)
+
+if TYPE_CHECKING:
+    from pymodaq_gui.utils.app_worker import ExtensionWorker
 
 logger = set_logger(get_module_name(__file__))
 config = Config()
@@ -195,6 +200,10 @@ class CustomApp(QObject, ActionManager, ParameterManager):
 
         self._h5_manager = H5Manager(self, show_not=h5_actions_not)
         self._worker_thread_manager = WorkerThreadManager(parent=self)
+
+        #: the workflow's lifecycle and the actions bound to it, see bind_workflow_actions
+        self.workflow_chart: Optional[WorkflowChart] = None
+        self.workflow_binding: Optional[WorkflowBinding] = None
 
     def get_help_markdown(self) -> str:
         """Markdown text describing how to use this application, shown by the Help action
@@ -519,12 +528,67 @@ class CustomApp(QObject, ActionManager, ParameterManager):
                         checked=True)
         self.toolbar.addSeparator()
 
+    def bind_workflow_actions(self, worker: Optional['ExtensionWorker'] = None,
+                              on_start: Optional[Callable[[], Optional[bool]]] = None,
+                              on_stop: Optional[Callable[[], Optional[bool]]] = None,
+                              on_pause: Optional[Callable[[bool], Optional[bool]]] = None,
+                              start_guards: Guards = None,
+                              chart: Optional[WorkflowChart] = None,
+                              rules: Optional[Dict[str, RuleUpdate]] = None) -> WorkflowBinding:
+        """Bind the workflow actions (see :meth:`setup_workflow_actions`) to the workflow's lifecycle, a
+        :class:`~pymodaq_gui.managers.workflow_chart.WorkflowChart`. Call it in :meth:`connect_things`.
+
+        Start is then enabled in IDLE (when every *start_guards* returns True), Stop and Pause while running or
+        paused, Pause checked while paused, Log only in IDLE; never by hand. A click calls *on_start()*, *on_stop()*
+        or *on_pause(pausing)*, which may refuse it by returning False, then moves the chart. Call
+        ``self.workflow_binding.resync()`` when the input of a start guard changes.
+
+        With a *worker* (an :class:`~pymodaq_gui.utils.app_worker.ExtensionWorker`), the worker runs the lifecycle:
+        the slots default to its start, stop and pause methods, which move its chart, and the end of its saving
+        finishes it. Without one, the app owns the chart: call :meth:`end_workflow` once the work is over (it ended,
+        or a stop has been carried out).
+
+        *chart* replaces the default chart by one with more states or transitions (a WorkflowChart subclass), and
+        *rules* binds more actions to it or changes the rule of one, see
+        :func:`~pymodaq_gui.managers.workflow_chart.bind_workflow_actions`.
+        """
+        if self.workflow_binding is not None:
+            self.workflow_binding.unbind()
+        if worker is not None:
+            if chart is not None and chart is not worker.chart:
+                worker.chart.machine.stop()
+                worker.chart = chart
+            chart = worker.chart
+            on_start = on_start or worker.start
+            on_stop = on_stop or worker.stop
+            on_pause = on_pause or worker.pause
+        elif chart is None:
+            chart = WorkflowChart(self)
+        self.workflow_chart = chart
+        self.workflow_binding = bind_workflow_actions(self, chart, on_start=on_start, on_stop=on_stop,
+                                                      on_pause=on_pause, start_guards=start_guards,
+                                                      move_chart=worker is None, rules=rules)
+        if worker is not None:
+            worker.workflow_binding = self.workflow_binding
+        return self.workflow_binding
+
+    def end_workflow(self) -> None:
+        """The workflow is over (it ended, or a stop has been carried out): its chart goes back to IDLE
+
+        Only for an app owning its chart (:meth:`bind_workflow_actions` without a worker): a worker ends its own.
+        """
+        if self.workflow_chart is not None:
+            self.workflow_chart.finished.emit()
+
     def enable_workflow_actions(self,
                                 enable: bool = True,
                                 excepted: Iterable[str | WorkFlowActions] = (),
                                 opposite: Iterable[str | WorkFlowActions] = (),
                                 other_actions: Iterable[str | WorkFlowActions] = ()) -> None:
         """ Enable/Disable workflow actions (start, stop, pause) + other specified ones
+
+        Legacy: prefer :meth:`bind_workflow_actions`, which enables them from the workflow's state; once bound, do
+        not call this one.
 
         if an action is specified in excepted, nothing is done on it
         if an action is specified in opposite, the opposite boolean is applied to its enabled status

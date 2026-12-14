@@ -1,4 +1,4 @@
-"""ExtensionWorker moves its workflow chart; bound, the app's workflow actions follow it"""
+"""ExtensionWorker moves its workflow chart; bound by the app, the app's workflow actions follow it"""
 from types import SimpleNamespace
 
 import pytest
@@ -7,14 +7,19 @@ from qtpy import QtWidgets
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.managers.workflow_chart import WorkflowStates
 from pymodaq_gui.utils.app_worker import ExtensionWorker
+from pymodaq_gui.utils.custom_app import CustomApp
 
 IDLE, RUNNING, PAUSED, STOPPING = (WorkflowStates.IDLE, WorkflowStates.RUNNING, WorkflowStates.PAUSED,
                                    WorkflowStates.STOPPING)
 
 
 class App(ActionManager):
+    """The part of a CustomApp the binding uses: its actions"""
+    bind_workflow_actions = CustomApp.bind_workflow_actions
+
     def __init__(self):
         super().__init__(toolbar=QtWidgets.QToolBar(), menu=QtWidgets.QMenu())
+        self.workflow_chart = self.workflow_binding = None
         for name in ('start', 'stop', 'log'):
             self.add_action(name, name.title())
         self.add_action('pause', 'Pause', checkable=True)
@@ -54,7 +59,7 @@ def bound(qtbot):
     qtbot.addWidget(app.toolbar)
     worker = Worker(app)
     ready = []
-    binding = worker.bind_workflow_actions(start_guards=lambda: bool(ready), on_stop=lambda: worker.stop('by the user'))
+    binding = app.bind_workflow_actions(worker, start_guards=lambda: bool(ready), on_stop=lambda: worker.stop('by the user'))
     qtbot.waitUntil(lambda: worker.chart.state == IDLE, timeout=2000)
     yield app, worker, binding, ready
     worker.chart.machine.stop()
@@ -98,3 +103,8 @@ def test_an_unbound_worker_still_moves_its_chart(qtbot):
     worker.chart.start.emit()
     wait(qtbot, worker, RUNNING)
     worker.chart.machine.stop()
+
+
+def test_the_app_shares_the_worker_chart_and_the_worker_knows_it_is_bound(qtbot, bound):
+    app, worker, binding, _ = bound
+    assert app.workflow_chart is worker.chart and worker.workflow_binding is binding

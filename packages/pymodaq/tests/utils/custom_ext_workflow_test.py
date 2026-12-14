@@ -1,4 +1,6 @@
 """CustomExt.bind_workflow_actions: Start waits for an applied experiment, the actions follow the worker"""
+from types import SimpleNamespace
+
 import pytest
 from qtpy import QtCore, QtWidgets
 
@@ -21,17 +23,17 @@ class ExperimentManager(QtCore.QObject):
         self.applied_entry.emit('experiment')
 
 
-class Extension(ActionManager):
-    """The part of a CustomExt the binding uses: its actions and its experiment manager"""
-    bind_workflow_actions = CustomExt.bind_workflow_actions
-    _experiment_applied = CustomExt._experiment_applied
+class Extension(CustomExt):
+    """A CustomExt built only as far as the binding needs: its actions and its experiment manager"""
 
     def __init__(self):
-        super().__init__(toolbar=QtWidgets.QToolBar(), menu=QtWidgets.QMenu())
+        QtCore.QObject.__init__(self)
+        ActionManager.__init__(self, toolbar=QtWidgets.QToolBar(), menu=QtWidgets.QMenu())
+        self.workflow_chart = self.workflow_binding = None
         for name in ('start', 'stop', 'log'):
             self.add_action(name, name.title())
         self.add_action('pause', 'Pause', checkable=True)
-        self.experiment_manager = ExperimentManager()
+        self.dashboard = SimpleNamespace(experiment_manager=ExperimentManager())
 
 
 @pytest.fixture

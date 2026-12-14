@@ -292,13 +292,14 @@ Lifecycle
    * - 4
      - ``setup_workflow_actions``
      - Automatic if ``show_workflow_actions`` is True: start, stop, pause and log actions
-       (``WorkFlowActions``).
+       (``WorkFlowActions``). They follow the workflow once bound in step 6 (see :ref:`custom_app_workflow`).
    * - 5
      - ``setup_actions``
      - Create the actions with ``add_action``.
    * - 6
      - ``connect_things``
-     - Connect actions and widget signals to your methods.
+     - Connect actions and widget signals to your methods. With workflow actions, call
+       ``self.bind_workflow_actions(...)`` here.
    * - 7
      - ``do_things_after_ui_setup``
      - Optional last touches. The window is then resized to ``_size_hint``.
@@ -309,6 +310,109 @@ Lifecycle
      - ``quit_fun`` (``CustomExt``: ``_quit_fun``)
      - Clean up. ``CustomApp.quit_fun`` exits the worker threads, closes the main window and disconnects the tree.
        In a ``CustomExt``, return False from ``_quit_fun`` to refuse quitting.
+
+.. _custom_app_workflow:
+
+Workflow actions
+----------------
+
+An app that runs something (a scan, an acquisition, a timer...) sets ``show_workflow_actions = True`` and gets
+Start, Stop, Pause and Log (``WorkFlowActions``). Binding them to the workflow's lifecycle, in ``connect_things``,
+keeps them right by itself: never enable them by hand. The lifecycle is a ``WorkflowChart``
+(``pymodaq_gui.managers.workflow_chart``), a Qt state machine:
+
+.. code-block:: text
+
+    IDLE --start--> RUNNING --pause--> PAUSED --resume--> RUNNING
+    RUNNING, PAUSED --stop--> STOPPING --finished--> IDLE
+    RUNNING, PAUSED --finished--> IDLE
+
+.. list-table::
+   :header-rows: 1
+
+   * - Action
+     - Enabled in
+     - A click
+   * - Start
+     - IDLE, when every start guard returns True
+     - calls ``on_start()``, then emits ``start``
+   * - Stop
+     - RUNNING, PAUSED
+     - calls ``on_stop()``, then emits ``stop``
+   * - Pause (checked in PAUSED)
+     - RUNNING, PAUSED
+     - calls ``on_pause(pausing)``, then emits ``pause`` or ``resume``
+   * - Log
+     - IDLE
+     - nothing more (it is read when starting)
+
+A slot returning ``False`` refuses the click: the chart does not move. ``self.workflow_chart`` is the chart and
+``self.workflow_binding`` the binding: call ``self.workflow_binding.resync()`` when the input of a start guard changes
+(nothing else would tell the actions).
+
+**With an ExtensionWorker** (it saves the data in its own threads), the worker runs the lifecycle: its ``start``,
+``pause`` and ``stop`` move the chart, and the end of its saving finishes it. The slots default to these methods;
+give your own to check things first, ending up calling them:
+
+.. code-block:: python
+
+    def connect_things(self):
+        self.bind_workflow_actions(self.worker, start_guards=self.settings_are_valid)
+
+**Without a worker**, the app owns the chart: a click calls your slot then moves the chart, and you call
+``self.end_workflow()`` once the work is over (it ended by itself, or a stop has been carried out):
+
+.. code-block:: python
+
+    def connect_things(self):
+        self.bind_workflow_actions(on_start=self.timer.start, on_stop=self.stop_timer)
+
+    def stop_timer(self):
+        self.timer.stop()
+        self.end_workflow()  # nothing to wait for: STOPPING then IDLE at once
+
+In a ``CustomExt``, Start also waits for an experiment to be applied in the Dashboard; pass
+``needs_experiment=False`` for an extension without instruments.
+
+A chart of your own
++++++++++++++++++++
+
+A chart is declared, not coded. Subclass ``WorkflowChart``, add the transition signals, and extend ``STATES``,
+``TRANSITIONS`` (``(source, signal name, target)``) and, for sub-states, ``PARENTS`` (sub-state: parent). Every signal
+declared gets the same guarantees as the default ones: emitted back to back, or before the machine has started (it
+starts at the event loop's next turn), none is lost. Then bind actions of your own with ``rules``: an ``ActionRule``
+says in which states the action is enabled (``enabled_in``), checked (``checked_in``) and what a click calls (``slot``)
+and emits (``signal``); a dict changes only the fields it names in a default rule.
+
+.. code-block:: python
+
+    from qtpy.QtCore import Signal
+    from pymodaq_gui.managers.workflow_chart import ActionRule, WorkflowChart
+
+    class CalibratedChart(WorkflowChart):
+        calibrate = Signal()
+        calibrated = Signal()
+        STATES = (*WorkflowChart.STATES, 'calibrating')
+        TRANSITIONS = (*WorkflowChart.TRANSITIONS,
+                       ('idle', 'calibrate', 'calibrating'), ('calibrating', 'calibrated', 'idle'))
+
+    class MyApp(CustomApp):
+        show_workflow_actions = True
+
+        def setup_actions(self):
+            self.add_action('calibrate', 'Calibrate')
+
+        def connect_things(self):
+            self.bind_workflow_actions(
+                on_start=self.start_acquisition, on_stop=self.stop_acquisition, chart=CalibratedChart(),
+                rules={'calibrate': ActionRule(enabled_in=('idle',), signal='calibrate', slot=self.calibrate)})
+
+        def calibrate(self):
+            ...  # once done: self.workflow_chart.calibrated.emit()
+
+A state no rule names enables none of the actions bound: above, all are disabled while calibrating. Sub-states split a
+state without changing what the actions see: with ``PARENTS = {'moving': 'running', 'acquiring': 'running'}`` the
+actions still follow RUNNING, ``workflow_chart.substate`` tells which phase it is in.
 
 .. _custom_app_threads:
 

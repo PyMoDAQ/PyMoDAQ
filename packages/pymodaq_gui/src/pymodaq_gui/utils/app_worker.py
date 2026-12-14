@@ -10,7 +10,7 @@ from pymodaq_data.h5modules.data_saving import DataLoader, DataBundle, DataToExp
     DataToExportEnlargeableSaver, DataToExportTimedSaver
 from pymodaq_gui.h5modules.saving import H5Saver
 from pymodaq_gui.managers.h5manager import H5Manager
-from pymodaq_gui.managers.workflow_chart import WorkflowBinding, WorkflowChart, bind_workflow_actions
+from pymodaq_gui.managers.workflow_chart import WorkflowBinding, WorkflowChart
 
 from pymodaq_gui.managers.runner_thread_manager import WorkerThreadManager, ThreadWorker, DataForProcessor, \
     get_thread_params
@@ -136,7 +136,8 @@ class ExtensionWorker(QObject):
 
         #: the worker's lifecycle: start, pause / resume and stop move it, the end of the saving finishes it
         self.chart = WorkflowChart(self)
-        self._workflow_binding: Optional[WorkflowBinding] = None
+        #: set by CustomApp.bind_workflow_actions: the app's actions then follow the chart, the worker leaves them be
+        self.workflow_binding: Optional[WorkflowBinding] = None
 
     @property
     def processor_worker(self) -> ProcessorWorker:
@@ -146,26 +147,9 @@ class ExtensionWorker(QObject):
     def is_running(self) -> bool:
         return self._running
 
-    def bind_workflow_actions(self, on_start: Optional[Callable] = None, on_stop: Optional[Callable] = None,
-                              on_pause: Optional[Callable[[bool], object]] = None,
-                              start_guards=None) -> WorkflowBinding:
-        """Bind the app's workflow actions (see CustomApp.setup_workflow_actions) to this worker
-
-        A click on Start, Pause or Stop calls *on_start*, *on_pause* or *on_stop*, by default :meth:`start`,
-        :meth:`pause` or :meth:`stop` (an app checking things first gives its own, which ends up calling them; one
-        returning False refuses the click). The worker's methods move :attr:`chart`, and the actions are enabled, and
-        Pause checked, from it: Start once the last saving is over and every *start_guards* returns True (call
-        ``resync()`` on the returned binding when their input changes), Log only while idle. The worker then no longer
-        enables the actions itself.
-        """
-        self._workflow_binding = bind_workflow_actions(
-            self._app, self.chart, on_start=on_start or self.start, on_stop=on_stop or self.stop,
-            on_pause=on_pause or self.pause, start_guards=start_guards, move_chart=False)
-        return self._workflow_binding
-
     @property
     def _actions_bound(self) -> bool:
-        return self._workflow_binding is not None and self._workflow_binding.bound
+        return self.workflow_binding is not None and self.workflow_binding.bound
 
     @property
     def h5_manager(self) -> H5Manager:

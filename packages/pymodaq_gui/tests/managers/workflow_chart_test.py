@@ -1,8 +1,9 @@
 import pytest
 from qtpy import QtWidgets
+from qtpy.QtCore import Signal
 
 from pymodaq_gui.managers.action_manager import ActionManager
-from pymodaq_gui.managers.workflow_chart import WorkflowChart, WorkflowStates, bind_workflow_actions
+from pymodaq_gui.managers.workflow_chart import ActionRule, WorkflowChart, WorkflowStates, bind_workflow_actions
 
 IDLE, RUNNING, PAUSED, STOPPING = (WorkflowStates.IDLE, WorkflowStates.RUNNING, WorkflowStates.PAUSED,
                                    WorkflowStates.STOPPING)
@@ -154,3 +155,106 @@ class TestBindWorkflowActions:
         actions.get_action('stop').trigger()  # its slot does not move the chart
         qtbot.wait(20)
         assert chart.state == RUNNING
+
+
+class CalibratedChart(WorkflowChart):
+    """A chart of one's own: one more state and its two transitions"""
+    calibrate = Signal()
+    calibrated = Signal()
+    STATES = (*WorkflowChart.STATES, 'calibrating')
+    TRANSITIONS = (*WorkflowChart.TRANSITIONS,
+                   (IDLE, 'calibrate', 'calibrating'), ('calibrating', 'calibrated', IDLE))
+
+
+class PhasedChart(WorkflowChart):
+    """RUNNING split into sub-states: the transitions declared on RUNNING apply from either"""
+    moved = Signal()
+    STATES = (*WorkflowChart.STATES, 'moving', 'acquiring')
+    PARENTS = {'moving': RUNNING, 'acquiring': RUNNING}
+    TRANSITIONS = (*WorkflowChart.TRANSITIONS, ('moving', 'moved', 'acquiring'))
+
+
+def make(qtbot, chart_class):
+    chart = chart_class()
+    qtbot.waitUntil(lambda: chart._started, timeout=2000)
+    return chart
+
+
+class TestChartsOfOnesOwn:
+    def test_a_new_state_and_its_transitions(self, qtbot):
+        chart = make(qtbot, CalibratedChart)
+        move(qtbot, chart, chart.calibrate, 'calibrating')
+        chart.start.emit()  # not allowed from calibrating
+        move(qtbot, chart, chart.calibrated, IDLE)
+        chart.machine.stop()
+
+    def test_new_transitions_back_to_back_and_before_start_are_all_applied(self, qtbot):
+        chart = CalibratedChart()
+        chart.calibrate.emit()
+        chart.calibrated.emit()
+        chart.start.emit()
+        qtbot.waitUntil(lambda: chart.state == RUNNING, timeout=2000)
+        chart.machine.stop()
+
+    def test_sub_states(self, qtbot):
+        chart = make(qtbot, PhasedChart)
+        move(qtbot, chart, chart.start, RUNNING)
+        assert chart.substate == 'moving' and chart.is_in(RUNNING, 'nothing')
+        chart.moved.emit()
+        qtbot.waitUntil(lambda: chart.substate == 'acquiring', timeout=2000)
+        assert chart.state == RUNNING
+        move(qtbot, chart, chart.pause, PAUSED)  # declared on RUNNING
+        assert chart.substate == PAUSED
+        chart.machine.stop()
+
+    def test_the_actions_see_running_in_a_sub_state(self, qtbot, actions):
+        chart = make(qtbot, PhasedChart)
+        bind_workflow_actions(actions, chart)
+        move(qtbot, chart, chart.start, RUNNING)
+        assert enabled(actions) == {'stop', 'pause'}
+        chart.machine.stop()
+
+    @pytest.mark.parametrize('declaration', [dict(STATES=('idle',)),
+                                             dict(TRANSITIONS=(('idle', 'nope', 'idle'),))])
+    def test_a_wrong_declaration_is_refused(self, qtbot, declaration):
+        with pytest.raises(ValueError):
+            type('Wrong', (WorkflowChart,), declaration)()
+
+
+class TestRules:
+    def test_an_action_of_ones_own(self, qtbot, actions):
+        chart = make(qtbot, CalibratedChart)
+        actions.add_action('calibrate', 'Calibrate')
+        calls = []
+        bind_workflow_actions(actions, chart, rules={
+            'calibrate': ActionRule(enabled_in=(IDLE,), signal='calibrate', slot=lambda: calls.append('calibrate'))})
+        assert actions.is_action_enabled('calibrate')
+        actions.get_action('calibrate').trigger()
+        qtbot.waitUntil(lambda: chart.state == 'calibrating', timeout=2000)
+        assert calls == ['calibrate'] and enabled(actions) == set()
+        assert not actions.is_action_enabled('calibrate')
+        chart.machine.stop()
+
+    def test_a_dict_changes_only_the_fields_it_names(self, qtbot, chart, actions):
+        calls = []
+        bind_workflow_actions(actions, chart, on_start=lambda: calls.append('start'),
+                              rules={'log': dict(enabled_in=(IDLE, RUNNING)), 'stop': None})
+        actions.get_action('start').trigger()
+        qtbot.waitUntil(lambda: chart.state == RUNNING, timeout=2000)
+        assert calls == ['start']
+        assert actions.is_action_enabled('log')
+        assert actions.is_action_enabled('stop')  # dropped: no longer bound, left as it was
+
+    def test_a_rule_on_a_transition_the_chart_lacks_is_refused(self, qtbot, chart, actions):
+        with pytest.raises(ValueError):
+            bind_workflow_actions(actions, chart, rules={'log': dict(signal='calibrate')})
+
+    def test_without_move_chart_the_rules_given_still_move_it(self, qtbot, actions):
+        chart = make(qtbot, CalibratedChart)
+        actions.add_action('calibrate', 'Calibrate')
+        bind_workflow_actions(actions, chart, move_chart=False,
+                              rules={'calibrate': dict(enabled_in=(IDLE,), signal='calibrate')})
+        actions.get_action('start').trigger()
+        actions.get_action('calibrate').trigger()
+        qtbot.waitUntil(lambda: chart.state == 'calibrating', timeout=2000)
+        chart.machine.stop()

@@ -194,7 +194,7 @@ class MySaverLoader(CustomApp):
 
     def connect_things(self):
         """Connect actions and/or other widgets signal to methods"""
-        self.worker.bind_workflow_actions()  # Start, Stop and Pause drive the worker and follow its lifecycle
+        self.bind_workflow_actions(self.worker)  # Start, Stop and Pause drive the worker and follow its lifecycle
 
 
         self.connect_action(WorkFlowActions.LOG, lambda show: self.saving_dock.setVisible(show))
