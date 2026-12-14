@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Tests for pymodaq.extensions.scan.daq_scan"""
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import numpy as np
 from dataclasses import dataclass
@@ -95,6 +95,13 @@ class TestMoveFailed:
         scan_acquisition.modules_manager.move_failed_signal.emit('X_axis', 'the board refused the position')
 
         assert not scan_acquisition.app.batch_started
+
+    def test_a_step_failure_ends_the_batch(self, qtbot, scan_acquisition):
+        scan_acquisition._running = True
+        scan_acquisition.app.batch_started = True
+        scan_acquisition._on_scan_step_failed(Exception('the detector did not answer'))
+
+        assert not scan_acquisition.app.batch_started and not scan_acquisition.is_running
 
 
 @pytest.mark.skip
@@ -286,6 +293,42 @@ class TestDoScan:
     def test_stop(self, scan):
         DAQScan.do_scan(scan, False)
         self.actions[self.workflow.STOP].trigger.assert_called_once()
+
+
+class TestBatch:
+    @pytest.fixture
+    def scan(self):
+        scan = MagicMock()
+        scan.batcher.scans_names = ['first', 'second']
+        scan.batcher.get_act_dets.return_value = ({name: ['X'] for name in ('first', 'second')},
+                                                  {name: ['det'] for name in ('first', 'second')})
+        scan.batch_started = True
+        scan.end_scan_batch.side_effect = lambda: DAQScan.end_scan_batch(scan)
+        return scan
+
+    def test_a_refused_scan_ends_the_batch(self, scan):
+        scan.ind_batch = 0
+        scan.start_scan.return_value = False
+        DAQScan.loop_scan_batch(scan)
+        assert not scan.batch_started
+        scan.workflow_binding.resync.assert_called_once()  # Start enabled again
+
+    def test_a_started_scan_goes_on_with_the_batch(self, scan):
+        scan.ind_batch = 0
+        scan.start_scan.return_value = True
+        DAQScan.loop_scan_batch(scan)
+        assert scan.batch_started
+
+    def test_the_batch_ends_after_its_last_scan_without_stopping_again(self, scan):
+        scan.ind_batch = 2
+        DAQScan.loop_scan_batch(scan)
+        assert not scan.batch_started
+        scan.start_scan.assert_not_called()
+        scan.stop_scan.assert_not_called()  # the last scan has already stopped
+
+    def test_a_stop_ends_the_batch(self, scan):
+        DAQScan.stop_scan(scan)
+        assert not scan.batch_started
 
 
 class TestSaveMetadata:

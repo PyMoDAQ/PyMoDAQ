@@ -601,16 +601,20 @@ class DAQScan(CustomExt):
         self.loop_scan_batch()
 
     def loop_scan_batch(self):
-        if self.ind_batch >= len(self.batcher.scans_names):
-            self.stop_scan()
-            self.batch_started = False
-            self.workflow_binding.resync()  # Start again
-            return
-        self.scanner = self.batcher.get_scan(self.batcher.scans_names[self.ind_batch])
-        actuators, detectors = self.batcher.get_act_dets()
-        self.set_scan_batch(actuators[self.batcher.scans_names[self.ind_batch]],
-                            detectors[self.batcher.scans_names[self.ind_batch]])
-        self.start_scan()
+        """Start the batch scan of index ind_batch; the batch ends when none is left or the scan is refused"""
+        if self.ind_batch < len(self.batcher.scans_names):
+            scan_name = self.batcher.scans_names[self.ind_batch]
+            self.scanner = self.batcher.get_scan(scan_name)
+            actuators, detectors = self.batcher.get_act_dets()
+            self.set_scan_batch(actuators[scan_name], detectors[scan_name])
+            if self.start_scan():
+                return
+        self.end_scan_batch()
+
+    def end_scan_batch(self):
+        """No more scan of the batch is started (the one running, if any, goes on until it is done)"""
+        self.batch_started = False
+        self.workflow_binding.resync()  # Start again
 
     def set_scan_batch(self, actuators, detectors):
         self.modules_manager.selected_detectors_name = detectors
@@ -1104,6 +1108,9 @@ class DAQScan(CustomExt):
                 except Exception:
                     pass
 
+            if self.batch_started:  # the next scan of the batch, if any (else the batch ends here)
+                self.ind_batch += 1
+                self.loop_scan_batch()
             if not self.batch_started:
                 if self.settings['scan_options', 'go_to_ini_positions']:
                     self.set_ini_positions()
@@ -1115,9 +1122,6 @@ class DAQScan(CustomExt):
                     remote_manager.activate_all(True)
                 if self.navigator is not None:
                     self.navigator.list_2D_scans()
-            else:
-                self.ind_batch += 1
-                self.loop_scan_batch()
 
         elif status.command == "Timeout":
             self.status_manager.set_permanent_status(status.attribute or 'Timeout occurred')
@@ -1394,6 +1398,7 @@ class DAQScan(CustomExt):
             set_ini_positions
         """
         self.status_manager.set_permanent_status('Stoping acquisition')
+        self.batch_started = False  # a stop ends the whole batch, not only the current scan
         self.modules_manager.enable_modules(True)  # the controls are given back as soon as the stop is fired
         self.command_daq_signal.emit(utils.ThreadCommand("stop_acquisition"))
 
@@ -1753,6 +1758,7 @@ class DAQScanAcquisition(ExtensionWorker):
         self._app.status_sig.emit(utils.ThreadCommand("Timeout", attribute=msg))
         logger.warning(msg)
         if self.settings['scan_options', 'stop_on_timeout']:
+            self.app.batch_started = False  # as move_failed: the whole batch is stopped
             self.stop(msg=f'Scan stopped due to a Timeout')
         else:
             self.advance()
@@ -1767,6 +1773,7 @@ class DAQScanAcquisition(ExtensionWorker):
 
     def _on_scan_step_failed(self, exception: ScanStepError):
         logger.warning(exception)
+        self.app.batch_started = False  # as move_failed: the whole batch is stopped
         self.stop(msg=f'Scan stopped due to a failure during a step')
 
 
