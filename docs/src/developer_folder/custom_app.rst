@@ -319,7 +319,29 @@ Workflow actions
 An app that runs something (a scan, an acquisition, a timer...) sets ``show_workflow_actions = True`` and gets
 Start, Stop, Pause and Log (``WorkFlowActions``). Binding them to the workflow's lifecycle, in ``connect_things``,
 keeps them right by itself: never enable them by hand. The lifecycle is a ``WorkflowChart``
-(``pymodaq_gui.managers.workflow_chart``), a Qt state machine:
+(``pymodaq_gui.managers.workflow_chart``), a Qt state machine; a transition is a method of the chart, its colour
+the LED of the status bar:
+
+.. graphviz::
+   :caption: The lifecycle of a workflow: the states of a WorkflowChart and its transitions
+
+   digraph workflow {
+     rankdir=LR; node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10];
+     edge [fontname="Helvetica", fontsize=9];
+     IDLE [label="IDLE\nStart enabled when ready,\nLog enabled", fillcolor="#e8e8e8"];
+     RUNNING [label="RUNNING\nStop, Pause enabled", fillcolor="#d6e8f7"];
+     PAUSED [label="PAUSED\nPause checked", fillcolor="#f5ecc2"];
+     STOPPING [label="STOPPING\nthe data being saved", fillcolor="#f5ecc2"];
+     IDLE -> RUNNING [label="start()"];
+     RUNNING -> PAUSED [label="pause()"];
+     PAUSED -> RUNNING [label="resume()"];
+     RUNNING -> STOPPING [label="stop()"];
+     PAUSED -> STOPPING [label="stop()"];
+     STOPPING -> IDLE [label="finish()"];
+     RUNNING -> IDLE [label="finish()\n(ended, or nothing\nleft to wait for)", style=dashed];
+   }
+
+Text version of the diagram:
 
 .. code-block:: text
 
@@ -440,7 +462,57 @@ Above, the calibration is optional: Start is enabled in IDLE, calibrated or not.
 first (calibrations, a model...), add each with ``add_initialization``: Start then waits for all of them. Each is an
 ``InitChart``, a small chart of its own beside the workflow's (``self.initializations[name]``), rather than more
 states in the workflow's chart: two independent calibrations would otherwise need a state for each combination of
-them:
+them. The charts are stacked:
+
+.. graphviz::
+   :caption: Stacked charts: the workflow requires two calibrations, the second one requires the first
+
+   digraph stacked {
+     rankdir=LR; node [shape=box, style="rounded,filled", fillcolor="#ffffff", fontname="Helvetica", fontsize=10];
+     edge [fontname="Helvetica", fontsize=9];
+     dark [label="InitChart\nDark calibration"];
+     wavelength [label="InitChart\nWavelength calibration"];
+     workflow [label="WorkflowChart\nStart enabled once\nall it requires are INITIALIZED"];
+     workflow -> wavelength [label="requires"];
+     workflow -> dark [label="requires"];
+     wavelength -> dark [label="requires"];
+     dark -> wavelength [label="lost, failed or redone:\ndeinitializes it", style=dashed, constraint=false];
+   }
+
+Text version of the diagram:
+
+* The ``WorkflowChart`` requires the dark and the wavelength calibrations: Start is enabled once both are INITIALIZED.
+* The wavelength calibration requires the dark one: it can be started once the dark one is INITIALIZED, and it is
+  deinitialized when the dark one is lost, fails or succeeds again.
+
+Each initialization's own chart, coloured as its LED in the status bar (yellow while initializing, green once
+initialized, orange when it failed):
+
+.. graphviz::
+   :caption: The states of an InitChart: INITIALIZING holds two sub-states, NEW and REDO
+
+   digraph init {
+     rankdir=LR; compound=true; newrank=true;
+     node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10];
+     edge [fontname="Helvetica", fontsize=9];
+     UNINITIALIZED [label="UNINITIALIZED\nNot initialized", fillcolor="#e8e8e8"];
+     subgraph cluster_initializing {
+       label="INITIALIZING"; fontname="Helvetica"; fontsize=10; style="rounded,filled"; fillcolor="#f5ecc2";
+       NEW [label="NEW\nnothing valid before", fillcolor="#ffffff"];
+       REDO [label="REDO\nthe previous one\nstill holds", fillcolor="#ffffff"];
+     }
+     INITIALIZED [label="INITIALIZED", fillcolor="#d9f2d9"];
+     FAILED [label="FAILED\nFailed (message)", fillcolor="#f8dcc8"];
+     UNINITIALIZED -> NEW [label="initialize()"];
+     FAILED -> NEW [label="initialize()\n(try again)"];
+     INITIALIZED -> REDO [label="initialize()"];
+     NEW -> INITIALIZED [label="succeed()"];
+     REDO -> INITIALIZED [label="succeed()\ncancel()\nfail(keep_previous=True)"];
+     NEW -> FAILED [label="fail()", ltail=cluster_initializing];
+     INITIALIZED -> UNINITIALIZED [label="deinitialize()\n(from any state)", style=dashed];
+   }
+
+Text version of the diagram:
 
 .. code-block:: text
 
