@@ -21,6 +21,7 @@ from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.parameter.utils import tree_change_blocker
 from pymodaq_gui.plotting.data_viewers import ViewerDispatcher
 from pymodaq_gui.utils import Dock, QSpinBox_ro
+from pymodaq_gui.managers.workflow_chart import WorkflowStates
 from pymodaq_gui.utils.custom_app import WorkFlowActions
 from pymodaq_gui.utils.shared_ui import MenuToolbarNames
 
@@ -255,7 +256,10 @@ class RampExtension(CustomExt):
 
     def connect_things(self):
         """Connect actions and/or other widgets signal to methods"""
-        self.bind_workflow_actions(self.ramping_worker)
+        # Log can be changed during a ramp: it is read for each data point and shows the histogram docks
+        self.bind_workflow_actions(self.ramping_worker,
+                                   rules={'log': dict(enabled_in=(WorkflowStates.IDLE, WorkflowStates.RUNNING,
+                                                                  WorkflowStates.PAUSED))})
 
         self.connect_action('ini_positions', self.ramping_worker.go_to_ini_ramp)
         self.connect_action('update_histogram', self.h5_histogrammer.update_histogramer)

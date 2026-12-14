@@ -255,7 +255,8 @@ class ExtensionWorker(QObject):
             self._start()
         except Exception as error:
             # nothing runs: what was set up is undone and the chart goes back to IDLE (finish is applied after the
-            # start above)
+            # start above). Not raised again: start runs in a slot, where PyQt aborts the application on an exception
+            logger.exception(f'The run could not start: {error}')
             self._abort_start()
             self._running = False
             self._busy = False
@@ -263,7 +264,6 @@ class ExtensionWorker(QObject):
             if self._app.has_action('start') and not self._actions_bound:
                 self._app.set_action_enabled('start', True)
             self.start_failed.emit(str(error))
-            raise
 
     def _abort_start(self) -> None:
         """Undo what a failed :meth:`start` set up: the saver and processor threads, the file"""

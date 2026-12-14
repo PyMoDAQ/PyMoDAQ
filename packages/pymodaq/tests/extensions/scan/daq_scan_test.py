@@ -300,9 +300,14 @@ class TestDoScan:
         DAQScan.do_scan(scan, True)
         scan.start_scan.assert_not_called()
 
-    def test_stop(self, scan):
+    def test_stop_at_once_not_through_the_action(self, scan):
+        scan.scan_acquisition.busy = True  # started on this very turn: the Stop action is not enabled yet
         DAQScan.do_scan(scan, False)
-        self.actions[self.workflow.STOP].trigger.assert_called_once()
+        scan.stop_scan.assert_called_once()
+
+    def test_stop_with_no_scan_running_does_nothing(self, scan):
+        DAQScan.do_scan(scan, False)
+        scan.stop_scan.assert_not_called()
 
 
 class TestBatch:
@@ -351,6 +356,35 @@ class TestBatch:
             'The scan could not start: the file cannot be opened')
 
 
+class TestScanDone:
+    def test_scan_done_signal_comes_after_the_end_of_the_scan(self):
+        """A script may start the next scan from it: nothing of this scan's end must come after"""
+        scan = MagicMock()
+        scan.batch_started = False
+        DAQScan.thread_status(scan, ThreadCommand('Scan_done'))
+        names = [call[0] for call in scan.mock_calls]
+        assert names.index('scan_done_signal.emit') > names.index('_give_controls_back')
+        assert names.index('scan_done_signal.emit') > names.index('h5_manager.close_file')
+
+
+class TestStartScan:
+    @pytest.fixture
+    def scan(self):
+        scan = MagicMock()
+        scan.scan_acquisition.busy = False
+        scan.settings = {('scan_options', 'scan_average'): 1}
+        return scan
+
+    def test_a_scan_the_worker_could_not_start_is_not_started(self, scan):
+        assert DAQScan.start_scan(scan) is False  # the worker stayed not busy: start_failed told the rest
+        scan.status_manager.set_permanent_status.assert_not_called()
+
+    def test_a_started_scan(self, scan):
+        scan.command_daq_signal.emit.side_effect = lambda command: setattr(scan.scan_acquisition, 'busy', True)
+        assert DAQScan.start_scan(scan) is True
+        scan.status_manager.set_permanent_status.assert_called_once_with('Running acquisition')
+
+
 class TestFailedStart:
     def test_the_run_signals_and_timers_are_undone(self, qtbot, scan_acquisition):
         scan_acquisition._step_timer.start(10_000)
@@ -361,8 +395,7 @@ class TestFailedStart:
         with qtbot.waitSignal(scan_acquisition.start_failed, timeout=1000) as blocker:
             scan_acquisition._start = lambda: (_ for _ in ()).throw(OSError('the file cannot be opened'))
             scan_acquisition._init_saver_worker_and_start_it = lambda: None
-            with pytest.raises(OSError):
-                scan_acquisition.start()
+            scan_acquisition.start()
         assert blocker.args == ['the file cannot be opened'] and not scan_acquisition.busy
 
 

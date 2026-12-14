@@ -525,6 +525,20 @@ class TestInitAction:
         assert closed == [UNINITIALIZED]
         init.machine.stop()
 
+    def test_a_failed_redo_closes_the_previous_one(self, qtbot, actions):
+        init = InitChart('Camera')
+        actions.add_action('camera', 'Camera')
+        closed = []
+        bind_init_action(actions, init, 'camera', toggle=True, on_deinitialize=lambda: closed.append(init.state))
+        initialize(qtbot, init)
+        move(qtbot, init, init.initialize, REDO)
+        init.fail('timeout')  # the previous connection is lost too
+        qtbot.waitUntil(lambda: init.state == FAILED, timeout=2000)
+        assert closed == [FAILED]
+        move(qtbot, init, init.deinitialize, UNINITIALIZED)  # already closed
+        assert closed == [FAILED]
+        init.machine.stop()
+
     def test_failed_the_action_tries_again(self, qtbot, actions, bound):
         init, _, calls = bound
         actions.get_action('dark').trigger()

@@ -1096,7 +1096,6 @@ class DAQScan(CustomExt):
             self.modules_manager.reset_signals()
             self.status_manager.set_scan_done()
             self._set_selection_enabled(True)
-            self.scan_done_signal.emit()
             try:
                 self.module_and_data_saver.flush()
                 if self.h5saver.settings['close_after_scan']:
@@ -1115,6 +1114,8 @@ class DAQScan(CustomExt):
                 if self.settings['scan_options', 'go_to_ini_positions']:
                     self.set_ini_positions()
                 self._give_controls_back()
+            # last: a script may start the next scan from it, nothing of this scan's end must come after
+            self.scan_done_signal.emit()
 
         elif status.command == "Timeout":
             self.status_manager.set_permanent_status(status.attribute or 'Timeout occurred')
@@ -1317,6 +1318,8 @@ class DAQScan(CustomExt):
 
         self.status_manager.set_scan_done(False)
         self.command_daq_signal.emit(utils.ThreadCommand('start_acquisition'))
+        if not self.scan_acquisition.busy:  # the worker could not set the run up (see _on_scan_start_failed)
+            return False
         self.status_manager.set_permanent_status('Running acquisition')
         logger.info('Running acquisition')
         return True
@@ -1454,8 +1457,8 @@ class DAQScan(CustomExt):
                 logger.warning('Cannot start a scan: a scan is running or no experiment is applied')
                 return
             self.start_scan()
-        else:
-            self.get_action(WorkFlowActions.STOP).trigger()
+        elif self.scan_acquisition.busy:  # not through the Stop action: enabled only at the chart's next turn
+            self.stop_scan()
 
 
 class DAQScanAcquisition(ExtensionWorker):

@@ -1,4 +1,5 @@
 """CustomApp.bind_workflow_actions without a worker: the app owns the chart, a chart of its own included"""
+import pytest
 import qt_themes
 from qtpy import QtGui, QtWidgets
 from qtpy.QtCore import Signal
@@ -185,5 +186,25 @@ def test_the_workflow_icons_can_be_replaced(qtbot, monkeypatch):
     app = Experiment(parent=main_window, title='Icons')
     assert icons['start'] == 'experiment' and icons['stop'] == 'stop_circle'
     assert icons['dark'] == 'tune'  # the default icon of an initialization
+    for chart in (*app.initializations.values(), app.workflow_chart):
+        chart.machine.stop()
+
+
+def test_an_initialization_bound_again_keeps_one_state_in_its_tooltip(qtbot):
+    main_window = QtWidgets.QMainWindow()
+    qtbot.addWidget(main_window)
+    app = InitApp(parent=main_window, title='Init')  # 'dark' added before bind_workflow_actions: bound twice
+    wait(qtbot, app, IDLE)
+    assert app.get_action('dark').toolTip().count('(not initialized)') == 1
+    for chart in (*app.initializations.values(), app.workflow_chart):
+        chart.machine.stop()
+
+
+def test_an_initialization_name_is_added_once(qtbot):
+    main_window = QtWidgets.QMainWindow()
+    qtbot.addWidget(main_window)
+    app = InitApp(parent=main_window, title='Init')
+    with pytest.raises(ValueError):
+        app.add_initialization('dark', 'Dark calibration again')
     for chart in (*app.initializations.values(), app.workflow_chart):
         chart.machine.stop()

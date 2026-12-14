@@ -14,6 +14,7 @@ from pymodaq.extensions.sequencer.utilities.sequencer.sequence import Sequence
 from qtpy import QtWidgets, QtCore
 
 from pymodaq_gui import utils as gutils
+from pymodaq_gui.managers.workflow_chart import WorkflowStates
 from pymodaq_gui.utils.custom_app import WorkFlowActions
 from pymodaq_gui.utils.enums import MenuToolbarNames
 
@@ -220,7 +221,10 @@ class Sequencer(CustomExt):
         self.connect_action('load_sequence', lambda: self.load_sequence())
         self.connect_action('save_sequence', lambda: self.save_sequence())
 
-        self.bind_workflow_actions(self.sequence_worker, needs_experiment=False)
+        # Log can be changed during a run, as before the workflow chart
+        self.bind_workflow_actions(self.sequence_worker, needs_experiment=False,
+                                   rules={'log': dict(enabled_in=(WorkflowStates.IDLE, WorkflowStates.RUNNING,
+                                                                  WorkflowStates.PAUSED))})
 
         self.h5_manager.connect_action(FileAction.SHOW_SETTINGS, self.show_settings)
 

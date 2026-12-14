@@ -128,8 +128,7 @@ def test_a_failed_start_goes_back_to_idle(qtbot):
     worker = FailingStartWorker(app)
     app.bind_workflow_actions(worker)
     wait(qtbot, worker, IDLE)
-    with pytest.raises(OSError):
-        worker.start()
+    worker.start()  # logged, not raised: start runs in a slot, where PyQt aborts on an exception
     assert not worker.busy
     qtbot.wait(50)  # start then finished applied
     assert worker.chart.state == IDLE and app.is_action_enabled('start')
@@ -162,8 +161,7 @@ def test_a_failed_start_undoes_its_setup_and_tells_it(qtbot):
     worker.start_failed.connect(failures.append)
     app.bind_workflow_actions(worker)
     wait(qtbot, worker, IDLE)
-    with pytest.raises(RuntimeError):
-        worker.start()
+    worker.start()
     assert SaverWorker.name in exited and closed == [True]  # no saver thread nor file left behind
     assert failures == ['no initial position'] and not worker.busy
     wait(qtbot, worker, IDLE)

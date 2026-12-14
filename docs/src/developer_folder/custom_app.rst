@@ -404,7 +404,8 @@ the actions, ``workflow_chart.state`` and the status bar follow it then. To know
 on, read ``worker.busy``: True from its ``start`` until the end of its saving. The worker also disables Start on the
 line that starts it. ``DAQScan.do_scan`` checks ``busy``, not the Start action, so a script can start the next scan from
 ``scan_done_signal``. If the setup of a run raises in the worker's ``start`` (the file cannot be opened, for
-instance), the chart goes back to IDLE and the exception is raised again.
+instance), what was set up is undone, the chart goes back to IDLE, the exception is logged and the worker emits
+``start_failed(message)`` (``busy`` is then False).
 
 A chart of your own
 +++++++++++++++++++
@@ -543,7 +544,8 @@ keep_previous=True)``, as only the app knows whether a failed attempt has overwr
 as a warning, yellow (*Ready, init model: last attempt failed (message)*), until it is initialized again. A failure is
 shown as an error, orange (*an operation failed, it may recover*: red is for unrecoverable faults), with its message
 (``error``), and the action tries again. Call ``deinitialize()`` when the initialization is lost; ``on_deinitialize()``,
-if given, is then called (from the action too): close what was opened.
+if given, is then called (from the action too), and also when a redo fails without keeping the previous one: close
+what was opened.
 
 An initialization that requires others is initialized after them, and is lost with them: when one of them is
 deinitialized, fails, or succeeds again (what it was initialized from has changed; not when cancelled), it is

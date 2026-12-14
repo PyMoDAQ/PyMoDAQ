@@ -607,21 +607,23 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         """Add an initialization a run needs (a calibration, a model...): Start waits for it
 
         It is an :class:`~pymodaq_gui.managers.workflow_chart.InitChart` (``self.initializations[name]``), and the
-        action *name* starts it: created before Start, in the Actions menu if there is one (labelled *title*, its
-        icon *icon_name*: a Material Symbol bundled with PyMoDAQ, ``tune`` by default, or a path, coloured
-        *icon_color* if given), unless the app already has an action of that name. The action is enabled when the run
-        is IDLE, the initializations it *requires* (names or charts) are initialized, and it is not initializing.
-        Clicked once initialized, it initializes again (a calibration), or with *toggle* it deinitializes (an
-        instrument: connect, disconnect). *on_initialize()* is called once the chart is INITIALIZING, in its
-        sub-state NEW or REDO; it tells the outcome on the chart, right away or later: ``succeed()``,
-        ``fail(message)`` (nothing valid is left; with ``keep_previous`` the previous one still holds) or
-        ``cancel()``. Call ``deinitialize()`` when it is lost (a setting it needs changed, the instrument disconnected);
-        *on_deinitialize()* is called once it is (from the action too): close what was opened. The action shows the
+        action *name* starts it: created before Start, in the Actions menu if there is one (labelled *title*, its icon
+        *icon_name*: a Material Symbol bundled with PyMoDAQ, ``tune`` by default, or a path, coloured *icon_color* if
+        given), unless the app already has an action of that name. The action is enabled when the run is IDLE, the
+        initializations it *requires* (names or charts) are initialized, and it is not initializing. Clicked once
+        initialized, it initializes again (a calibration), or with *toggle* it deinitializes (an instrument: connect,
+        disconnect). *on_initialize()* is called once the chart is INITIALIZING, in its sub-state NEW or REDO; it tells
+        the outcome on the chart, right away or later: ``succeed()``, ``fail(message)`` (nothing valid is left; with
+        ``keep_previous`` the previous one still holds) or ``cancel()``. Call ``deinitialize()`` when it is lost (a
+        setting it needs changed, the instrument disconnected); *on_deinitialize()* is called once it is (from the
+        action too), or once a redo failed without keeping the previous one: close what was opened. The action shows the
         state: checked (green) once initialized, filled while initializing, the state in its tooltip.
 
-        It can be called before or after :meth:`bind_workflow_actions`. The initializations it requires are lost with
-        it: re-initialized or deinitialized, they deinitialize it.
+        It can be called before or after :meth:`bind_workflow_actions`, once per *name* (ValueError otherwise). The
+        initializations it requires are lost with it: re-initialized or deinitialized, they deinitialize it.
         """
+        if name in self.initializations:
+            raise ValueError(f'{type(self).__name__} already has an initialization named {name!r}')
         requires = [self.initializations[item] if isinstance(item, str) else item for item in requires]
         init = InitChart(title, requires=requires, parent=self)
         self.initializations[name] = init

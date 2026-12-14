@@ -670,11 +670,14 @@ def bind_init_action(actions: ActionManager, init: InitChart, action_name: str,
     action or not), so the outcome it tells is applied after: it can read which one it is in, and call ``succeed()``,
     ``fail(message)`` or ``cancel()`` on *init*, right away or later. *on_deinitialize()* is called once *init* has left
     a valid initialization (INITIALIZED, or the previous one in REDO) for UNINITIALIZED (from the action, the app, or
-    a required initialization lost): close what was opened.
+    a required initialization lost) or FAILED (a redo failed without keeping the previous one): close what was opened.
     """
     action = actions.get_action(action_name)
     action.setCheckable(True)
-    tip = action.toolTip()
+    tip = action.property('init_base_tooltip')  # bound again (a new workflow chart): not the tooltip with its state
+    if tip is None:
+        tip = action.toolTip()
+        action.setProperty('init_base_tooltip', tip)
 
     def sync() -> None:
         actions.set_action_enabled(action_name, init.is_in(UNINITIALIZED, FAILED, INITIALIZED) and init.ready
@@ -700,8 +703,8 @@ def bind_init_action(actions: ActionManager, init: InitChart, action_name: str,
         held = [init.is_in(INITIALIZED, REDO)]  # an initialization holds: INITIALIZED, or in REDO the previous one
 
         def entered(state: str) -> None:
-            if state == UNINITIALIZED and held[0]:
-                on_deinitialize()  # once in UNINITIALIZED, as on_initialize once in its sub-state
+            if state in (UNINITIALIZED, FAILED) and held[0]:
+                on_deinitialize()  # once in the state, as on_initialize once in its sub-state
             if state in (INITIALIZED, REDO):
                 held[0] = True
             elif state in (UNINITIALIZED, NEW, FAILED):
