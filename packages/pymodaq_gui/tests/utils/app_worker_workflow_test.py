@@ -109,3 +109,40 @@ def test_an_unbound_worker_still_moves_its_chart(qtbot):
 def test_the_app_shares_the_worker_chart_and_the_worker_knows_it_is_bound(qtbot, bound):
     app, worker, binding, _ = bound
     assert app.workflow_chart is worker.chart and worker.workflow_binding is binding
+
+
+class FailingStartWorker(ExtensionWorker):
+    """Its saving cannot start (the h5 file cannot be opened, say)"""
+
+    def _init_saver_worker_and_start_it(self):
+        raise OSError('the file cannot be opened')
+
+    def _update_status(self, msg):
+        pass
+
+
+def test_a_failed_start_goes_back_to_idle(qtbot):
+    app = App()
+    qtbot.addWidget(app.toolbar)
+    worker = FailingStartWorker(app)
+    app.bind_workflow_actions(worker)
+    wait(qtbot, worker, IDLE)
+    with pytest.raises(OSError):
+        worker.start()
+    assert not worker.busy
+    qtbot.wait(50)  # start then finished applied
+    assert worker.chart.state == IDLE and app.is_action_enabled('start')
+    worker.chart.machine.stop()
+
+
+def test_start_is_disabled_on_the_line_that_starts_the_worker(qtbot):
+    app = App()
+    qtbot.addWidget(app.toolbar)
+    worker = ExtensionWorker(app)
+    worker._init_saver_worker_and_start_it = lambda: None
+    worker._start = lambda: None
+    app.bind_workflow_actions(worker)
+    wait(qtbot, worker, IDLE)
+    worker.start()
+    assert worker.busy and not app.is_action_enabled('start')  # before the chart has moved
+    worker.chart.machine.stop()

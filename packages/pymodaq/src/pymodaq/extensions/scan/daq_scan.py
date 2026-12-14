@@ -1283,6 +1283,8 @@ class DAQScan(CustomExt):
             --------
             set_scan
         """
+        if self.scan_acquisition.busy:  # Start clicked again before the chart disabled it
+            return False
         self.update_status('Starting acquisition')
         self.update_average_option()  # settings may have been changed (loaded) since the scanner was set
         #deactivate double_clicked
@@ -1427,14 +1429,20 @@ class DAQScan(CustomExt):
         Parameters
         ----------
         start_scan: bool
-            If True, trigger the START action. If the START action is disabled (a scan is already running), nothing
-            is done and a warning is logged. If False, trigger the STOP action.
+            If True, start a scan as the START action does. If a scan is still running or saving its data, a batch is
+            running or no experiment is applied, nothing is done and a warning is logged. If False, trigger the STOP
+            action.
+
+        Notes
+        -----
+        It checks the scan worker rather than the START action, whose state follows the workflow chart at the event
+        loop's next turn only: a scan can be started right after the previous one ended (from ``scan_done_signal``).
         """
         if start_scan:
-            if not self.is_action_enabled(WorkFlowActions.START):
-                logger.warning('Cannot start a scan: the start action is disabled (a scan is probably running)')
+            if self.scan_acquisition.busy or self.batch_started or not self._experiment_applied():
+                logger.warning('Cannot start a scan: a scan is running or no experiment is applied')
                 return
-            self.get_action(WorkFlowActions.START).trigger()
+            self.start_scan()
         else:
             self.get_action(WorkFlowActions.STOP).trigger()
 

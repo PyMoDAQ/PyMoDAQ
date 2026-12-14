@@ -371,7 +371,7 @@ give your own to check things first, ending up calling them:
 
     def stop_timer(self):
         self.timer.stop()
-        self.end_workflow()  # nothing to wait for: STOPPING then IDLE at once
+        self.end_workflow()  # nothing to wait for: the chart goes back to IDLE, without STOPPING
 
 In a ``CustomExt``, Start also waits for an experiment to be applied in the Dashboard; pass
 ``needs_experiment=False`` for an extension without instruments.

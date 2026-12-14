@@ -266,12 +266,17 @@ class TestScannerProcessData:
 
 
 class TestDoScan:
-    """do_scan must not raise whatever the state of the START action (issue #1503)"""
+    """do_scan must not raise whatever the state of the scan (issue #1503), and reads the worker, not the START
+    action, which follows the workflow chart at the event loop's next turn only"""
 
     @pytest.fixture
     def scan(self):
         scan = Mock()
         scan.get_action.side_effect = lambda name: self.actions[name]
+        scan.scan_acquisition.busy = False
+        scan.batch_started = False
+        scan._experiment_applied.return_value = True
+        scan.is_action_enabled.return_value = False  # e.g. the previous scan has just ended: not re-enabled yet
         return scan
 
     @pytest.fixture(autouse=True)
@@ -280,15 +285,20 @@ class TestDoScan:
         self.actions = {WorkFlowActions.START: Mock(), WorkFlowActions.STOP: Mock()}
         self.workflow = WorkFlowActions
 
-    def test_start_when_enabled(self, scan):
-        scan.is_action_enabled.return_value = True
+    def test_starts_once_the_previous_scan_is_saved(self, scan):
         DAQScan.do_scan(scan, True)
-        self.actions[self.workflow.START].trigger.assert_called_once()
+        scan.start_scan.assert_called_once()
 
-    def test_start_when_disabled_does_nothing(self, scan):
-        scan.is_action_enabled.return_value = False
+    @pytest.mark.parametrize('refusal', ['busy', 'batch', 'no experiment'])
+    def test_does_nothing_while_it_cannot_start(self, scan, refusal):
+        if refusal == 'busy':
+            scan.scan_acquisition.busy = True
+        elif refusal == 'batch':
+            scan.batch_started = True
+        else:
+            scan._experiment_applied.return_value = False
         DAQScan.do_scan(scan, True)
-        self.actions[self.workflow.START].trigger.assert_not_called()
+        scan.start_scan.assert_not_called()
 
     def test_stop(self, scan):
         DAQScan.do_scan(scan, False)

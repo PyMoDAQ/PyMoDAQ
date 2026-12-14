@@ -132,6 +132,7 @@ class ExtensionWorker(QObject):
         self._data_preparers: list[Callable[[DataBundle], DataBundle | None]] = []
 
         self._running = False
+        self._busy = False
         self.workers_terminated.connect(self._on_workers_terminated)
 
         #: the worker's lifecycle: start, pause / resume and stop move it, the end of the saving finishes it
@@ -146,6 +147,15 @@ class ExtensionWorker(QObject):
     @property
     def is_running(self) -> bool:
         return self._running
+
+    @property
+    def busy(self) -> bool:
+        """True from :meth:`start` until the end of the saving (:meth:`terminate_workers`), paused or not
+
+        Unlike the chart, whose transitions are applied at the event loop's next turn, it is current on the line
+        that starts or ends the run: check it before starting the worker from code.
+        """
+        return self._busy
 
     @property
     def _actions_bound(self) -> bool:
@@ -228,13 +238,23 @@ class ExtensionWorker(QObject):
         for worker_name in self.thread_manager.n_jobs:
             self.thread_manager.n_jobs[worker_name] = 0
 
+        self._busy = True
         self.chart.start.emit()
-        if self._app.has_action('start') and not self._actions_bound:
+        if self._app.has_action('start'):  # at once, also when bound: the chart disables it at the next turn only
             self._app.set_action_enabled('start', False)
-        self._init_saver_worker_and_start_it()
-        if self.has_data_processor:
-            self._init_processor_worker_and_start_it()
-        self._start()
+        try:
+            self._init_saver_worker_and_start_it()
+            if self.has_data_processor:
+                self._init_processor_worker_and_start_it()
+            self._start()
+        except Exception:
+            # nothing runs: the chart goes back to IDLE (finished is applied after the start emitted above)
+            self._running = False
+            self._busy = False
+            self.chart.finished.emit()
+            if self._app.has_action('start') and not self._actions_bound:
+                self._app.set_action_enabled('start', True)
+            raise
 
     def pause(self, do_pause: bool = True):
         if do_pause:
@@ -373,6 +393,7 @@ class ExtensionWorker(QObject):
         if self.has_data_processor:
             self.settings[self._processor_worker_class.worker_setting_name, 'worker_running'] = False
 
+        self._busy = False
         self.workers_terminated.emit()
 
     def _current_saving_id(self) -> Optional[str]:
