@@ -118,7 +118,8 @@ class TestSWMRBackend:
         assert arr[0] == 99.0
 
     def test_earray_append_skips_attrs_in_swmr(self, h5_swmr):
-        """EARRAY.append() should skip attrs['shape'] update in SWMR mode."""
+        """EARRAY.append() doesn't write the shape attribute in SWMR mode, but reading
+        attrs['shape'] gives the shape of the data anyway (for readers during a scan)."""
         arr = h5_swmr.create_earray(h5_swmr.root(), 'test_earray',
                                     dtype=np.float64, data_shape=(3,))
         h5_swmr.flush()
@@ -132,14 +133,14 @@ class TestSWMRBackend:
         # Append data in SWMR mode
         arr.append(np.array([1.0, 2.0, 3.0]))
 
-        # Shape attr should NOT be updated (still (0, 3)) because SWMR forbids attr writes
-        assert arr.attrs['shape'] == (0, 3)
-
-        # But the actual data should be there (the dataset itself was resized)
-        assert arr.node.shape[0] == 1
+        # The stored attribute is NOT written (still (0, 3)): SWMR forbids attr writes
+        assert backends.get_attr(arr.node, 'shape', 'h5py') == (0, 3)
+        # but reading it gives the shape of the data, which was resized
+        assert arr.attrs['shape'] == arr.node.shape == (1, 3)
 
     def test_vlarray_append_skips_attrs_in_swmr(self, h5_swmr):
-        """VLARRAY.append() should skip attrs['shape'] update in SWMR mode."""
+        """VLARRAY.append() doesn't write the shape attribute in SWMR mode, but reading
+        attrs['shape'] gives the shape of the data anyway."""
         arr = h5_swmr.create_vlarray(h5_swmr.root(), 'test_vlarray',
                                      dtype=np.float64)
         h5_swmr.flush()
@@ -152,11 +153,10 @@ class TestSWMRBackend:
         # Append data in SWMR mode
         arr.append(np.array([1.0, 2.0, 3.0]))
 
-        # Shape attr should NOT be updated
-        assert arr.attrs['shape'] == (0,)
-
-        # But the actual data should be there
-        assert arr.node.shape[0] == 1
+        # The stored attribute is NOT written
+        assert backends.get_attr(arr.node, 'shape', 'h5py') == (0,)
+        # but reading it gives the shape of the data
+        assert arr.attrs['shape'] == arr.node.shape == (1,)
 
     def test_reconcile_swmr_attrs(self, tmp_path):
         """reconcile_swmr_attrs() should fix deferred shape attrs after SWMR ends."""
@@ -1618,10 +1618,10 @@ class TestSWMRReconciliation:
         earr3.append(np.array([3.0, 4.0]))
         earr3.append(np.array([5.0, 6.0]))  # 3 rows
 
-        # Shapes should be stale during SWMR
-        assert earr1.attrs['shape'] == (0, 3)
-        assert earr2.attrs['shape'] == (0, 5)
-        assert earr3.attrs['shape'] == (0, 2)
+        # Stored shapes are stale during SWMR (reading attrs['shape'] gives the data's)
+        assert backends.get_attr(earr1.node, 'shape', 'h5py') == (0, 3)
+        assert backends.get_attr(earr2.node, 'shape', 'h5py') == (0, 5)
+        assert backends.get_attr(earr3.node, 'shape', 'h5py') == (0, 2)
 
         # Finalize and reconcile
         saver.finalize_swmr()
@@ -1655,8 +1655,8 @@ class TestSWMRReconciliation:
         vlarr.append(np.array([3.0, 4.0, 5.0, 6.0]))
         vlarr.append(np.array([7.0]))
 
-        # Shape should be stale
-        assert vlarr.attrs['shape'] == (0,)
+        # Stored shape is stale
+        assert backends.get_attr(vlarr.node, 'shape', 'h5py') == (0,)
 
         saver.finalize_swmr()
 
@@ -2021,6 +2021,81 @@ class TestSWMRUtilities:
         assert cache['/data'].shape[0] == 2
 
         reader.close()
+        saver.close_file()
+
+
+class TestLiveShapeWhileWriting:
+    """A file read while it is still written (during a scan or a continuous save) must
+    describe its data right: SWMR defers the stored 'shape' and 'size' attributes to the
+    file's closing, so reading them gives the shape of the data instead."""
+
+    def _write(self, saver, group, timed_saver, n_steps, start=0):
+        from pymodaq_data.data import DataToExport, DataRaw
+        for step in range(start, start + n_steps):
+            timed_saver.add_data(group, DataToExport('dte', data=[
+                DataRaw('spectrum', data=[np.full(16, float(step))]),
+                DataRaw('value', data=[np.array([float(step)])])]))
+        saver.flush()
+
+    def test_reader_sees_shape_and_axis_size_during_writing(self, tmp_path):
+        from pymodaq_data.h5modules.saving import H5SaverLowLevel
+        from pymodaq_data.h5modules.data_saving import DataToExportTimedSaver, DataLoader
+
+        saver = H5SaverLowLevel(backend='h5py')
+        filepath = tmp_path / 'live_shape.h5'
+        saver.init_file(file_name=filepath, swmr_mode=True)
+        group = saver.get_set_group(saver.raw_group, 'Detector')
+        timed_saver = DataToExportTimedSaver(saver)
+        self._write(saver, group, timed_saver, 4)
+        assert saver.is_swmr_active
+
+        from pymodaq_data.h5modules.browsing import H5BrowserUtil
+        reader = H5BrowserUtil(backend='h5py')  # what the H5Browser opens files with
+        reader.open_file(filepath, 'r', swmr_mode=True)
+        spectrum = reader.get_node('/RawData/Detector/Data1D/CH00/EnlData00')
+        value = reader.get_node('/RawData/Detector/Data0D/CH00/EnlData00')
+        time_axis = reader.get_node('/RawData/Detector/NavAxes/Axis00')
+        # stored attributes stay at the first step, while SWMR is active
+        assert backends.get_attr(spectrum.node, 'shape', 'h5py') == (1, 16)
+        assert backends.get_attr(time_axis.node, 'size', 'h5py') == 1
+
+        assert spectrum.attrs['shape'] == (4, 16)
+        assert value.attrs['shape'] == (4, 1)
+        assert time_axis.attrs['shape'] == (4,)
+        assert time_axis.attrs['size'] == 4
+        assert spectrum.attrs.to_dict()['shape'] == (4, 16)  # as the H5Browser shows them
+        assert DataLoader(reader).load_data(spectrum).shape == (4, 16)
+
+        self._write(saver, group, timed_saver, 3, start=4)
+        for node in (spectrum, value, time_axis):
+            node.node.id.refresh()  # what the H5Browser Refresh does for an SWMR reader
+        assert spectrum.attrs['shape'] == (7, 16)
+        assert time_axis.attrs['size'] == 7
+
+        reader.close_file()
+        saver.close_file()
+
+    @pytest.mark.parametrize('backend', ['h5py', pytest.param('tables', marks=pytest.mark.skipif(
+        not is_tables, reason='tables not available'))])
+    def test_stored_attrs_match_data_without_swmr(self, tmp_path, backend):
+        """Without SWMR the stored attributes are written at each append, so tools reading
+        the file directly (HDFView, plain h5py) see them right too. The axis of a
+        DataEnlargeableSaver used to count from the 2 values of its placeholder."""
+        from pymodaq_data.h5modules.saving import H5SaverLowLevel
+        from pymodaq_data.h5modules.data_saving import DataEnlargeableSaver
+        from pymodaq_data.data import DataRaw
+
+        saver = H5SaverLowLevel(backend=backend)
+        saver.init_file(file_name=tmp_path / 'stored_attrs.h5', new_file=True)
+        data_saver = DataEnlargeableSaver(saver, enl_axis_names=('x',), enl_axis_units=('',))
+        for step in range(4):
+            data_saver.add_data(saver.raw_group, DataRaw('data', data=[np.random.rand(8)]),
+                                axis_values=[float(step)])
+        data = saver.get_node('/RawData/EnlData00')
+        axis = saver.get_node('/RawData/Axis00')
+        assert backends.get_attr(data.node, 'shape', backend) == (4, 8)
+        assert backends.get_attr(axis.node, 'shape', backend) == (4,)
+        assert backends.get_attr(axis.node, 'size', backend) == 4
         saver.close_file()
 
 
