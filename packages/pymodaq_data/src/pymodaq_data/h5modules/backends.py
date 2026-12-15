@@ -998,7 +998,8 @@ class H5Backend:
         elif klass == 'EARRAY':
             return EARRAY(node, self.backend)
         elif klass == 'VLARRAY':
-            if self.get_attr(node, 'subdtype') == 'string':
+            names = node._v_attrs._v_attrnames if self.backend == 'tables' else node.attrs.keys()
+            if 'subdtype' in names and self.get_attr(node, 'subdtype') == 'string':
                 return StringARRAY(node, self.backend)
             else:
                 return VLARRAY(node, self.backend)
@@ -1280,6 +1281,8 @@ class H5Backend:
                 array = VLARRAY(self._h5file.create_vlarray(where, name, atom, title=title,
                                                             filters=self.compression), self.backend)
         else:
+            if '\x00' in title:
+                raise ValueError(f"Node '{name}': HDF5 string attributes cannot hold NUL characters")
             maxshape = (None,)
             if self.backend == 'h5py':
                 dt = self.h5_library.vlen_dtype(dtype)
