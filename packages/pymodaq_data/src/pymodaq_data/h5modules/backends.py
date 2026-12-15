@@ -721,7 +721,7 @@ class H5Backend:
                     kwargs['libver'] = 'latest'
                 elif mode == 'r':
                     kwargs['swmr'] = True
-            self._h5file = self.h5_library.File(str(fullpathname), mode=mode, **kwargs)
+            self._h5file = self._open_h5py_file(fullpathname, mode, **kwargs)
 
             if mode == 'w':
                 self.root().attrs['TITLE'] = title
@@ -733,6 +733,31 @@ class H5Backend:
                 if swmr_mode:
                     self.root().attrs['swmr_compatible'] = True
             return self._h5file
+
+    def _open_h5py_file(self, fullpathname, mode, **kwargs):
+        """Open the file, with other locking settings if it is already open in this process with other ones
+
+        HDF5 opens a file only once per process: a second open (an H5Browser reading the file a module of the
+        same process is writing, for instance) must give the locking settings of the first one, else it fails
+        with "file locking flag values don't match". These settings only matter between processes, and there
+        the ones of the first open apply anyway.
+        """
+        try:
+            return self.h5_library.File(str(fullpathname), mode=mode, **kwargs)
+        except OSError as error:
+            if 'locking' not in str(error):
+                raise
+            asked = kwargs.pop('locking', None)
+            for locking in (None, False, 'best-effort', True):
+                if locking == asked:
+                    continue
+                options = kwargs if locking is None else dict(kwargs, locking=locking)
+                try:
+                    return self.h5_library.File(str(fullpathname), mode=mode, **options)
+                except OSError as other_error:
+                    if 'locking' not in str(other_error):
+                        raise
+            raise error
 
     def save_file_as(self, filenamepath='h5copy.txt'):
         if self.backend == 'tables':

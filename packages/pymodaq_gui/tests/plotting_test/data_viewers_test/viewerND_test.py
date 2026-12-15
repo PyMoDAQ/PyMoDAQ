@@ -38,6 +38,22 @@ class TestSpread:
 
         pass
 
+    def test_navigator_of_spread_images(self, init_viewernd):
+        """Images saved one after the other (continuous saving) are spread along their navigation axis: the
+        navigator shows the signal ROI's mean at each point as soon as the data are shown"""
+        viewer = init_viewernd
+        n_steps = 5
+        axes = [data_mod.Axis('time', 's', data=np.linspace(10., 14., n_steps), index=0, spread_order=0),
+                data_mod.Axis('y', data=np.arange(8.), index=1),
+                data_mod.Axis('x', data=np.arange(16.), index=2)]
+        data = data_mod.DataRaw('images', data=[np.stack([np.full((8, 16), float(step)) for step in range(n_steps)])],
+                                axes=axes, nav_indexes=(0,), distribution='spread')
+        viewer.show_data(data)
+
+        navigator_data = viewer.navigator1D._raw_data
+        assert navigator_data is not None
+        assert np.allclose(navigator_data.data[0], np.arange(n_steps))
+
     def test_2D_spread_1D_signal(self, init_viewernd):
         viewer = init_viewernd
 

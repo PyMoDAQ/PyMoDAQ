@@ -2099,6 +2099,39 @@ class TestLiveShapeWhileWriting:
         saver.close_file()
 
 
+class TestOpenWithOtherLocking:
+    """HDF5 opens a file once per process: opening it again (an H5Browser reading the file a module of the
+    same process writes) must not fail because the locking settings differ from the first open's"""
+
+    @pytest.mark.parametrize('swmr_mode', [True, False])
+    def test_reader_without_locking_while_writer_has_it(self, h5_swmr, swmr_mode):
+        h5_swmr.create_earray(h5_swmr.root(), 'data', dtype=np.float64, data_shape=(3,))
+        h5_swmr.flush()
+        reader = H5Backend('h5py')
+        reader.open_file(h5_swmr.file_path, 'r', swmr_mode=swmr_mode, locking=False)
+        try:
+            assert 'data' in reader.root().children_name()
+        finally:
+            reader.close_file()
+
+    def test_default_open_while_a_reader_has_no_locking(self, h5_no_swmr):
+        filepath = h5_no_swmr.file_path
+        h5_no_swmr.close_file()
+        first = H5Backend('h5py')
+        first.open_file(filepath, 'r', locking=False)
+        second = H5Backend('h5py')
+        try:
+            second.open_file(filepath, 'r')
+            assert second.isopen()
+        finally:
+            second.close_file()
+            first.close_file()
+
+    def test_other_errors_are_raised(self, tmp_path):
+        with pytest.raises(FileNotFoundError):
+            H5Backend('h5py').open_file(tmp_path / 'missing.h5', 'r', locking=False)
+
+
 class TestBackendsAvailable:
     """Tests for backend availability checking."""
 

@@ -99,6 +99,30 @@ class BaseDataDisplayer(QObject):
         """Init crosshairs and ROIs in viewers if needed"""
         ...
 
+    def init_sig_rois(self, sig_axis_limits: List[Tuple[float, float]]):
+        """Place the ROI of the signal viewer on the middle third of the signal axes
+
+        Moving it sets the limits the navigator data are computed from: the navigator of 2D signals stays
+        empty until it is placed.
+        """
+        if len(sig_axis_limits) == 1:
+            self._viewer1D.roi.setPos((float(np.mean(sig_axis_limits[0]) -
+                                             np.abs(np.diff(sig_axis_limits[0]))[0] / 3),
+                                       float(np.mean(sig_axis_limits[0]) +
+                                             np.abs(np.diff(sig_axis_limits[0]))[0] / 3)),
+                                      )
+        if len(sig_axis_limits) == 2:
+            scaled_axes = np.array(self._viewer2D.view.unscale_axis(np.array(sig_axis_limits[1]),
+                                                                    np.array(sig_axis_limits[0])))
+
+            self._viewer2D.roi.setSize(
+                float(np.diff(scaled_axes[0])[0]) / 3,
+                float(np.diff(scaled_axes[1])[0]) / 3)
+
+            self._viewer2D.roi.setPos(
+                float(np.mean(scaled_axes[0])) - float(np.diff(scaled_axes[0])[0]) / 6,
+                float(np.mean(scaled_axes[1])) - float(np.diff(scaled_axes[1])[0]) / 6)
+
     @abstractmethod
     def init(self):
         """init viewers or postprocessing once new data are loaded"""
@@ -227,23 +251,7 @@ class UniformDataDisplayer(BaseDataDisplayer):
                 *self._navigator2D.view.unscale_axis(np.mean(nav_axes_limits[1]),
                                                      np.mean(nav_axes_limits[0])),
             )
-        if len(sig_axis_limits) == 1:
-            self._viewer1D.roi.setPos((float(np.mean(sig_axis_limits[0]) -
-                                             np.abs(np.diff(sig_axis_limits[0]))[0] / 3),
-                                       float(np.mean(sig_axis_limits[0]) +
-                                             np.abs(np.diff(sig_axis_limits[0]))[0] / 3)),
-                                      )
-        if len(sig_axis_limits) == 2:
-            scaled_axes = np.array(self._viewer2D.view.unscale_axis(np.array(sig_axis_limits[1]),
-                                                                    np.array(sig_axis_limits[0])))
-
-            self._viewer2D.roi.setSize(
-                float(np.diff(scaled_axes[0])[0]) / 3,
-                float(np.diff(scaled_axes[1])[0]) / 3)
-
-            self._viewer2D.roi.setPos(
-                float(np.mean(scaled_axes[0])) - float(np.diff(scaled_axes[0])[0]) / 6,
-                float(np.mean(scaled_axes[1])) - float(np.diff(scaled_axes[1])[0]) / 6)
+        self.init_sig_rois(sig_axis_limits)
 
     def updated_nav_integration(self):
         """ Means the ROI select of the 2D viewer has been moved """
@@ -395,7 +403,7 @@ class SpreadDataDisplayer(BaseDataDisplayer):
 
     def init_rois(self, nav_axes_limits: List[Tuple[float, float]] = None,
                   sig_axis_limits: List[Tuple[float, float]] = None):
-        pass
+        self.init_sig_rois(sig_axis_limits)
 
     def update_viewer_data(self, posx=0, posy=0):
         """ Update the signal display depending on the position of the crosshair in the navigation panels
