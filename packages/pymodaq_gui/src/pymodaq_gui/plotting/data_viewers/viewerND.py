@@ -403,6 +403,10 @@ class SpreadDataDisplayer(BaseDataDisplayer):
 
     def init_rois(self, nav_axes_limits: List[Tuple[float, float]] = None,
                   sig_axis_limits: List[Tuple[float, float]] = None):
+        if len(nav_axes_limits) == 1:
+            # the navigator plots the data as a function of the navigation axis values (time stamps of a continuous
+            # save, for instance), far from the default position 0 of the crosshair
+            self._navigator1D.crosshair.set_crosshair_position(float(np.mean(nav_axes_limits[0])))
         self.init_sig_rois(sig_axis_limits)
 
     def update_viewer_data(self, posx=0, posy=0):

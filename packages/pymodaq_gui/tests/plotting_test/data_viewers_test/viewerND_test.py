@@ -53,6 +53,8 @@ class TestSpread:
         navigator_data = viewer.navigator1D._raw_data
         assert navigator_data is not None
         assert np.allclose(navigator_data.data[0], np.arange(n_steps))
+        # the crosshair of the navigator is on the data (time stamps), not at its default position 0
+        assert 10. <= viewer.navigator1D.crosshair.get_positions()[0] <= 14.
 
     def test_2D_spread_1D_signal(self, init_viewernd):
         viewer = init_viewernd

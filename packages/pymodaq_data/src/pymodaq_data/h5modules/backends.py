@@ -4,6 +4,7 @@ Created the 15/11/2022
 
 @author: Sebastien Weber
 """
+import os
 from typing import Union, Dict
 from enum import Enum
 from pathlib import Path
@@ -735,29 +736,34 @@ class H5Backend:
             return self._h5file
 
     def _open_h5py_file(self, fullpathname, mode, **kwargs):
-        """Open the file, with other locking settings if it is already open in this process with other ones
+        """Open the file, with the locking settings it already has if this process has it open
 
         HDF5 opens a file only once per process: a second open (an H5Browser reading the file a module of the
-        same process is writing, for instance) must give the locking settings of the first one, else it fails
+        same process writes, for instance) must give the locking settings of the first one, else it fails
         with "file locking flag values don't match". These settings only matter between processes, and there
         the ones of the first open apply anyway.
         """
-        try:
-            return self.h5_library.File(str(fullpathname), mode=mode, **kwargs)
-        except OSError as error:
-            if 'locking' not in str(error):
-                raise
-            asked = kwargs.pop('locking', None)
-            for locking in (None, False, 'best-effort', True):
-                if locking == asked:
-                    continue
-                options = kwargs if locking is None else dict(kwargs, locking=locking)
-                try:
-                    return self.h5_library.File(str(fullpathname), mode=mode, **options)
-                except OSError as other_error:
-                    if 'locking' not in str(other_error):
-                        raise
-            raise error
+        if self.backend == 'h5py':
+            locking = self._locking_of_open_file(fullpathname)
+            if locking is not None:
+                kwargs['locking'] = locking
+        return self.h5_library.File(str(fullpathname), mode=mode, **kwargs)
+
+    @staticmethod
+    def _locking_of_open_file(fullpathname) -> Union[bool, str, None]:
+        """The locking setting (as h5py.File takes it) this process opened the file with, None if not open"""
+        from h5py import h5f
+        for file_id in h5f.get_obj_ids(types=h5f.OBJ_FILE):
+            try:
+                same_file = os.path.samefile(file_id.name.decode(), fullpathname)
+            except OSError:
+                continue
+            if same_file:
+                use_locking, ignore_when_disabled = file_id.get_access_plist().get_file_locking()
+                if not use_locking:
+                    return False
+                return 'best-effort' if ignore_when_disabled else True
+        return None
 
     def save_file_as(self, filenamepath='h5copy.txt'):
         if self.backend == 'tables':
