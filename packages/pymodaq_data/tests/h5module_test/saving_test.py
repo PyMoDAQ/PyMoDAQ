@@ -155,6 +155,24 @@ class TestNotes:
     """The notes of the experimenter are written in the Logger array, with their time as an axis"""
 
     @pytest.mark.parametrize('backend', tested_backend)
+    def test_log_between_notes_keeps_the_time_axis_aligned(self, tmp_path, backend):
+        from pymodaq_data.h5modules.note_events import NoteInfo
+        h5saver = saving.H5SaverLowLevel(backend=backend)
+        h5saver.init_file(file_name=tmp_path.joinpath('h5file.h5'), new_file=True)
+        h5saver.get_set_logger()
+        note_a = NoteInfo('A', time='2026-12-10T14:00:00.000+01:00')
+        note_b = NoteInfo('B', time='2026-12-10T14:00:05.000+01:00')
+        h5saver.add_log('log 1')
+        h5saver.add_note(note_a)
+        h5saver.add_log('log 2')
+        h5saver.add_note(note_b)
+        times = np.squeeze(h5saver.get_set_logger_time().read())
+        assert len(h5saver.get_set_logger()) == len(times) == 4
+        assert np.isnan(times[0]) and np.isnan(times[2])
+        assert np.allclose(times[[1, 3]], [note_a.epoch, note_b.epoch])
+        h5saver.close_file()
+
+    @pytest.mark.parametrize('backend', tested_backend)
     def test_add_note(self, tmp_path, backend):
         from pymodaq_data.h5modules.note_events import NoteInfo
         h5saver = saving.H5SaverLowLevel(backend=backend)

@@ -288,6 +288,7 @@ class H5SaverLowLevel(H5Backend):
         if isinstance(where, Node):
             where = where.node
         logger = LOGGER_NAME
+        self._logger_where = where
         if logger not in list(self.get_children(where)):
             # check if logger node exist
             self._logger_array = self.add_string_array(where, logger)
@@ -297,7 +298,12 @@ class H5SaverLowLevel(H5Backend):
         return self._logger_array
 
     def add_log(self, msg):
+        """Append an ordinary log entry. If the logger has a time axis (see :meth:`get_set_logger_time`), the entry
+        gets NaN as time so the two arrays stay aligned"""
         self._logger_array.append(msg)
+        where = getattr(self, '_logger_where', None)
+        if where is not None and LOGGER_TIME_NAME in list(self.get_children(where)):
+            self.get_node(where, name=LOGGER_TIME_NAME).append(np.array([np.nan]))
 
     def get_set_logger_time(self, where: Node = None) -> EARRAY:
         """ Retrieve or create (if absent) the time axis of the logger array
