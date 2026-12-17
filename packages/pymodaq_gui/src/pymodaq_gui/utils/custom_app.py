@@ -363,6 +363,18 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         if h5saver is not None:
             h5saver.add_note(note)
 
+    def log_to_file(self, msg: str) -> None:
+        """Write a log entry, with its time, in the ``Logger`` array of the h5 file of the app (not to be mixed with the
+        python loggers nor with the journal of the notes)
+
+        Nothing is done if the file is not open (the app never opens or creates a file for it). The entry is written
+        directly, in the calling thread, not through the queue of the saver worker: call it from the thread of the user
+        interface, as the notes are written when no saver worker runs.
+        """
+        h5saver = self.h5_manager.opened_h5saver()
+        if h5saver is not None:
+            h5saver.add_log(msg)
+
     @property
     def saving_reporter(self) -> Optional[SavingEventsMixin]:
         """The saver of the app if it tells the saving events (see :class:`SavingEventsMixin`), else None"""

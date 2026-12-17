@@ -12,7 +12,7 @@ from dateutil import parser
 from numbers import Number
 import os
 from pathlib import Path
-from typing import Union, Iterable
+from typing import Union, Iterable, Optional
 
 
 import numpy as np
@@ -297,13 +297,24 @@ class H5SaverLowLevel(H5Backend):
             self._logger_array = self.get_node(where, name=logger)
         return self._logger_array
 
-    def add_log(self, msg):
-        """Append an ordinary log entry. If the logger has a time axis (see :meth:`get_set_logger_time`), the entry
-        gets NaN as time so the two arrays stay aligned"""
-        self._logger_array.append(msg)
+    def add_log(self, msg, time: Optional[float] = None):
+        """Append an ordinary log entry, with its time in the time axis of the logger (see
+        :meth:`get_set_logger_time`), so every entry of the logger has a time
+
+        Parameters
+        ----------
+        msg: str
+            The text of the log entry
+        time: float, optional
+            Time of the entry in seconds since the epoch (UTC), now by default
+        """
+        if time is None:
+            time = datetime.datetime.now(datetime.timezone.utc).timestamp()
         where = getattr(self, '_logger_where', None)
-        if where is not None and LOGGER_TIME_NAME in list(self.get_children(where)):
-            self.get_node(where, name=LOGGER_TIME_NAME).append(np.array([np.nan]))
+        logger_array = self.get_set_logger(where)
+        time_array = self.get_set_logger_time(where)
+        logger_array.append(msg)
+        time_array.append(np.array([time]))
 
     def get_set_logger_time(self, where: Node = None) -> EARRAY:
         """ Retrieve or create (if absent) the time axis of the logger array

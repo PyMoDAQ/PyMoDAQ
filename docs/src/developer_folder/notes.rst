@@ -37,8 +37,8 @@ thread of the sender.
 * Every ``CustomApp`` is a listener. If its h5 file is open, it writes the note in the ``/RawData/Logger`` string array
   of the file (:meth:`~pymodaq_data.h5modules.saving.H5SaverLowLevel.add_note`): one JSON text per note, with the time
   inside. The seconds since the epoch (UTC) are added at the same index in the ``Logger_time`` array, used as its time
-  axis. In an old file whose ``Logger`` has no such axis, the axis is created at the first note, with ``NaN`` for the
-  older entries. When the app has a saver thread (``ExtensionWorker``), the note goes through the queue of that thread so
+  axis. Every entry added with ``add_log`` (or ``CustomApp.log_to_file``) gets its time in the same way. In an old file whose
+  ``Logger`` has no such axis, the axis is created at the first entry, with ``NaN`` for the older entries. When the app has a saver thread (``ExtensionWorker``), the note goes through the queue of that thread so
   it never overlaps the writing of data. An app never opens or creates a file for a note, and a file only holds the
   notes typed while it was open.
 * :class:`~pymodaq_gui.h5modules.notes_file.NotesFile` writes one JSON line per note, always, in the file
