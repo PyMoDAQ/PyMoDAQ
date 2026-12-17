@@ -193,7 +193,7 @@ class H5Manager(QtCore.QObject, ActionManager):
 
     def _init_h5_saver(self) -> H5Saver:
         if self._h5saver is None:
-            self._h5saver = H5Saver()
+            self._h5saver = H5Saver(module_name=getattr(self._app, 'extension_name', None))
             self._h5saver.settings.child('do_save').hide()
             self._h5saver.settings.child('custom_name').hide()
             self._h5saver.settings['base_name'] = self._h5_base_group_name

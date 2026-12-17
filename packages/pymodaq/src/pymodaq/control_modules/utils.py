@@ -329,6 +329,19 @@ class ControlModule(QObject):
     def __repr__(self):
         return f'{self.__class__.__name__}: {self.title}'
 
+    def _plugin_suffix(self) -> str:
+        """The name of the selected plugin, the suffix of its class (Mock for DAQ_Move_Mock), empty if unknown"""
+        return ''
+
+    def _saving_module_name(self) -> str:
+        """Name of this module in the names of the files it saves: viewer-<plugin> or move-<plugin>
+
+        Not the title: a module used outside of a dashboard has no meaningful one.
+        """
+        kind = 'move' if getattr(self, '_continuous_save_type', '') == 'actuator' else 'viewer'
+        suffix = self._plugin_suffix()
+        return f'{kind}-{suffix}' if suffix else kind
+
     def get_color_from_status(self):
         if not self._controller_and_thread.initialized:
             return get_theme().text
@@ -345,8 +358,10 @@ class ControlModule(QObject):
     @property
     def h5saver(self):
         if self._h5saver is None:
-            self._h5saver = H5Saver(backend=config('data', 'data_saving', 'backend')[0])
+            self._h5saver = H5Saver(backend=config('data', 'data_saving', 'backend')[0],
+                                    module_name=self._saving_module_name())
         if self._h5saver.h5_file is None:
+            self._h5saver.module_name = self._saving_module_name()
             self._h5saver.init_file(update_h5=True)
         if not self._h5saver.isopen():
             self._h5saver.init_file(addhoc_file_path=self._h5saver.settings['current_h5_file'])
@@ -763,7 +778,8 @@ class ParameterControlModule(ParameterManager, LECOComponentMixin, ControlModule
     def setup_continuous_saving(self, init: bool = True):
         """Create the continuous-saving H5Saver the first time saving is enabled"""
         if init and self._h5saver_continuous is None:
-            self._h5saver_continuous = H5Saver(save_type=self._continuous_save_type)
+            self._h5saver_continuous = H5Saver(save_type=self._continuous_save_type,
+                                               module_name=self._saving_module_name())
             # connected once only: reconnecting on every enable stacked up connections,
             # each one opening its own file on the next enable
             self._h5saver_continuous.settings.child('do_save').sigValueChanged.connect(
@@ -785,6 +801,7 @@ class ParameterControlModule(ParameterManager, LECOComponentMixin, ControlModule
     def _open_continuous_save_file(self):
         h5saver = self._h5saver_continuous
         h5saver.close_file()
+        h5saver.module_name = self._saving_module_name()  # the plugin may have changed since its creation
         h5saver.init_file(update_h5=True)
         if h5saver.swmr_mode:
             # The flush_interval setting is never applied to the H5Saver by itself

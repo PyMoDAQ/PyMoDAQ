@@ -1,5 +1,6 @@
 import inspect
 from pathlib import Path
+import sys
 from typing import Any, Callable, Union, TYPE_CHECKING, Dict, List, Optional, Iterable
 import weakref
 
@@ -400,6 +401,16 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         """
         if self.saving_reporter is not None:
             self.notify_saving_end(self.take_saving_snapshot(saving_id), saving_id)
+
+    @property
+    def extension_name(self) -> str:
+        """The name of the app used in the names of the files it saves (see :mod:`pymodaq_data.h5modules.file_naming`)
+
+        The ``EXTENSION_NAME`` of the module defining the class of the app if there is one (the name shown in the
+        list of the extensions of the dashboard), else :attr:`h5_base_group_name`.
+        """
+        name = getattr(sys.modules.get(type(self).__module__), 'EXTENSION_NAME', None)
+        return name if isinstance(name, str) and name else self.h5_base_group_name
 
     def saving_payload(self) -> Dict[str, Any]:
         """Free information on the saving that starts, given to the actions listening to the saving events

@@ -39,6 +39,7 @@ from pymodaq_gui.config import get_set_layout_path
 from pymodaq_gui.utils.widgets.window import make_window
 from pymodaq_gui.utils.widgets.notes_widget import NotesWidget
 from pymodaq_gui.h5modules.notes_file import NotesFile
+from pymodaq_data.h5modules import file_naming
 
 from pymodaq.utils.managers.modules.modules_manager import ModulesManager
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
@@ -257,6 +258,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.experiment_manager.enable_actions(True)
 
     def do_things_after_experiment_set(self, experiment_name: str):
+        # names the folders and files of the data saved from now on (see pymodaq_data.h5modules.file_naming)
+        file_naming.CurrentExperiment.set(experiment_name)
 
         self.state_manager.update_menu(self.get_menu('state'))
         self.get_menu('state').setEnabled(True)
@@ -526,6 +529,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self.connect_leco(connect=False)
             self.remote_timer.stop()
             NotesFile.unregister()
+            file_naming.CurrentExperiment.clear()
             self.notes_widget.unregister()
 
             for mov in self.actuators_modules:

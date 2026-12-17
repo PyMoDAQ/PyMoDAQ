@@ -8,6 +8,7 @@ from pymodaq.control_modules.daq_viewer import DAQ_Viewer
 from pymodaq.control_modules.thread_commands import UiToMainSaving
 from pymodaq.utils.data import DataToExport
 from pymodaq_data.data import DataRaw
+from pymodaq_data.h5modules.file_naming import clean_name
 from pymodaq_utils.utils import ThreadCommand
 
 
@@ -65,7 +66,10 @@ def test_one_file_per_enable(module_saving_in_tmp_path, tmp_path):
     assert module._h5saver is None, "the generic scan-typed h5saver must never be created"
     assert module._h5saver_continuous.settings['save_type'] == module._continuous_save_type
     created = list(tmp_path.rglob('*.h5'))
-    assert created and all(path.name.startswith('Data_') for path in created)
+    # named after the module and its plugin (see pymodaq_data.h5modules.file_naming), one index per enable
+    module_field = clean_name(module._saving_module_name())
+    assert sorted(path.name.split('_')[1] for path in created) == [module_field] * 3
+    assert sorted(path.stem.split('_')[-1] for path in created) == ['000', '001', '002']
 
 
 def test_append_data(module_saving_in_tmp_path):

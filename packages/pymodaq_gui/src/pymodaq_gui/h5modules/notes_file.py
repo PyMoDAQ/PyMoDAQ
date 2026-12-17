@@ -6,29 +6,31 @@ from pathlib import Path
 from typing import Optional
 
 from pymodaq_utils.config import GlobalConfig as Config
+from pymodaq_data.h5modules import file_naming
 from pymodaq_data.h5modules.note_events import NoteEvents, NoteInfo
-from pymodaq_gui.h5modules.saving import H5SaverBase
 
 logger = logging.getLogger(__name__)
 config = Config()
 
 
 class NotesFile:
-    """Write each note as one JSON line in the file ``notes_YYYYMMDD.jsonl`` of the folder of the day
+    """Write each note as one JSON line in the notes file of the current experiment
 
-    The folder is given by :meth:`H5SaverBase.get_day_path` from the base saving path of the configuration, so
-    the notes follow any change of the way the saving folders are organised. Once :meth:`register` is called, every
-    note sent to :class:`~pymodaq_data.h5modules.note_events.NoteEvents` is written.
+    One file per experiment and per day, ``<experiment>_notes_<YYYYMMDD>.jsonl``, in the folder of the data of
+    this experiment and day (see :func:`pymodaq_data.h5modules.file_naming.notes_file_path`). The day is the one the
+    experiment was loaded in the dashboard, so that the notes of a night of measurements stay in one file. Once
+    :meth:`register` is called, every note sent to :class:`~pymodaq_data.h5modules.note_events.NoteEvents` is
+    written.
     """
     listener_name = 'NotesFile'
 
     @staticmethod
     def file_path(base_dir: Optional[Path] = None) -> Path:
-        """Path of the notes file of today, its folder is created if needed"""
+        """Path of the notes file of the current experiment, its folder is created if needed"""
         if base_dir is None:
             base_dir = config('data', 'data_saving', 'h5file', 'save_path')
-        day_path = H5SaverBase.get_day_path(base_dir)
-        return day_path / f'notes_{day_path.name}.jsonl'
+        return file_naming.notes_file_path(base_dir, file_naming.CurrentExperiment.name(),
+                                           file_naming.CurrentExperiment.date())
 
     @classmethod
     def write(cls, note: NoteInfo, base_dir: Optional[Path] = None) -> Path:
