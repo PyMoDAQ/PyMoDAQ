@@ -67,8 +67,7 @@ class TestH5Saver:
         assert h5saver.get_attr(h5saver.raw_group, 'attr1') == 'attr1'
         utils.check_vals_in_iterable(h5saver.get_attr(h5saver.raw_group, 'attr2'), (10, 2))
 
-    def test_init_file(self, h5saver_scan, tmp_path, monkeypatch):
-        monkeypatch.setattr(file_naming.CurrentExperiment, '_name', None)
+    def test_init_file(self, h5saver_scan, tmp_path, naming_defaults):
         h5saver = h5saver_scan
         today = datetime.now().date().strftime('%Y%m%d')
         base_path = tmp_path
@@ -98,7 +97,7 @@ class TestH5Saver:
         utils.check_vals_in_iterable(sorted(list(h5saver.get_children(h5saver.raw_group))),
                                      sorted(['Logger', 'Scan000', 'Scan001']))
 
-    def test_file_names_follow_experiment_and_module(self, tmp_path, monkeypatch, qtbot):
+    def test_file_names_follow_experiment_and_module(self, tmp_path, monkeypatch, qtbot, naming_defaults):
         monkeypatch.setattr(file_naming.CurrentExperiment, '_name', 'MOKE bench_2')
         today = datetime.now().date().strftime('%Y%m%d')
         saver = saving.H5Saver(save_type='logger', module_name='Data Mixer')
@@ -112,6 +111,26 @@ class TestH5Saver:
             assert saver.get_attr(saver.root(), 'module') == 'Data Mixer'
             saver.init_file(update_h5=True)
             assert Path(saver.settings['current_h5_file']).name == f'mokebench-2_datamixer_{today}_001.h5'
+        finally:
+            saver.close_file()
+
+    def test_new_file_when_experiment_changes(self, tmp_path, monkeypatch, qtbot, naming_defaults):
+        monkeypatch.setattr(file_naming.CurrentExperiment, '_name', 'A')
+        saver = saving.H5Saver(module_name='Scanner')
+        try:
+            assert not saver.experiment_changed()  # no file yet
+            saver.settings.child('base_path').setValue(str(tmp_path))
+            saver.init_file(update_h5=True)
+            assert not saver.experiment_changed()
+            saver.close_file()
+            monkeypatch.setattr(file_naming.CurrentExperiment, '_name', 'B')
+            assert saver.experiment_changed()  # even with the file closed
+            saver.init_file(update_h5=True)
+            assert not saver.experiment_changed()
+            assert Path(saver.settings['current_h5_file']).parent.parent.name == 'b'
+            saver.experiment_name = 'fixed'
+            monkeypatch.setattr(file_naming.CurrentExperiment, '_name', 'C')
+            assert not saver.experiment_changed()
         finally:
             saver.close_file()
 

@@ -46,7 +46,7 @@ def make_dte():
     return DataToExport('data', data=[DataRaw('ch0', data=[np.array([1., 2., 3.])])])
 
 
-def test_one_file_per_enable(module_saving_in_tmp_path, tmp_path):
+def test_one_file_per_enable(module_saving_in_tmp_path, tmp_path, naming_defaults):
     """Each enable opens exactly one file and disabling none, across several cycles.
 
     Previously DAQ_Viewer made a second, stray file on the first enable (the generic

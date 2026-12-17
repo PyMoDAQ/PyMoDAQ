@@ -87,7 +87,7 @@ class TestNotesWidget:
 
 
 class TestNotesFile:
-    def test_day_path_is_used(self, tmp_path, monkeypatch):
+    def test_day_path_is_used(self, tmp_path, monkeypatch, naming_defaults):
         monkeypatch.setattr(file_naming.CurrentExperiment, '_name', 'MOKE bench')
         monkeypatch.setattr(file_naming.CurrentExperiment, '_date', None)
         path = NotesFile.file_path(tmp_path)
@@ -95,17 +95,19 @@ class TestNotesFile:
         assert path.parent.parent.name == 'mokebench'
         assert path.name == f'mokebench_notes_{path.parent.name}.jsonl'
 
-    def test_day_of_the_experiment(self, tmp_path, monkeypatch):
+    def test_day_of_the_experiment(self, tmp_path, monkeypatch, naming_defaults):
         """The notes of a night stay in the file of the day the experiment was loaded"""
         monkeypatch.setattr(file_naming.CurrentExperiment, '_name', 'MOKE')
         monkeypatch.setattr(file_naming.CurrentExperiment, '_date', datetime.date(2026, 12, 17))
         assert NotesFile.file_path(tmp_path) == tmp_path / 'moke' / '20261217' / 'moke_notes_20261217.jsonl'
 
-    def test_write_lines(self, tmp_path):
+    def test_write_lines(self, tmp_path, monkeypatch, naming_defaults):
+        monkeypatch.setattr(file_naming.CurrentExperiment, '_name', 'MOKE bench')
         NotesFile.write(NoteInfo(text='one', tag='good'), tmp_path)
         path = NotesFile.write(NoteInfo(text='two\nlines'), tmp_path)
         lines = path.read_text(encoding='utf-8').splitlines()
         assert [json.loads(l)['text'] for l in lines] == ['one', 'two\nlines']
+        assert json.loads(lines[0])['experiment'] == 'MOKE bench'  # as typed, not cleaned
 
     def test_registered_listener(self, tmp_path, monkeypatch):
         monkeypatch.setattr(NotesFile, 'file_path', staticmethod(lambda base_dir=None: tmp_path / 'n.jsonl'))

@@ -349,7 +349,7 @@ def test_background_toolbar_group_structure(ini_daq_viewer_ui):
 
 
 def test_save_current_defaults_to_dated_folder_with_prefilled_name(
-        ini_daq_viewer_without_ui, tmp_path, monkeypatch, request):
+        ini_daq_viewer_without_ui, tmp_path, monkeypatch, request, naming_defaults):
     """save_current's dialog should default into the folder of the day of the experiment (not the bare
     base path), with the name of the next file of this viewer filled in and the extension enforced."""
     prog, qtbot = ini_daq_viewer_without_ui
@@ -371,8 +371,6 @@ def test_save_current_defaults_to_dated_folder_with_prefilled_name(
         return ''  # simulate the user cancelling, so no actual save/grab is attempted
 
     monkeypatch.setattr(daqvm, 'select_file', fake_select_file)
-    monkeypatch.setattr(file_naming.CurrentExperiment, '_name', None)
-
     prog.save_current()
 
     today = datetime.date.today().strftime('%Y%m%d')

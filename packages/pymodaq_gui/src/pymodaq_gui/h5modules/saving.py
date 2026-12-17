@@ -206,6 +206,8 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         self.current_scan_name = None
         self._module_name = module_name
         self._experiment_name = experiment_name
+        self._file_opened = False
+        self._experiment_at_open = None  # experiment loaded in the dashboard when the current file was opened
 
         self.settings.child('save_type').setValue(self.save_type.name)
 
@@ -242,6 +244,17 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
     @experiment_name.setter
     def experiment_name(self, name: str):
         self._experiment_name = name
+
+    def experiment_changed(self) -> bool:
+        """True if another experiment was loaded in the dashboard since the current file was opened
+
+        Then the next automatic file should be a new one, in the folder of the new experiment. Always False when
+        the experiment was given to this saver (``experiment_name``) or when no file was opened yet. The file may be
+        closed meanwhile (closed after a scan for instance): it must then not be reopened.
+        """
+        if self._experiment_name or not self._file_opened:
+            return False
+        return file_naming.CurrentExperiment.name() != self._experiment_at_open
 
     @staticmethod
     def get_params_for_save_type(type : SaveType):
@@ -368,6 +381,8 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
 
         swmr_mode, update_h5 = self._check_swmr_compatibility(fullpathname, update_h5)
         is_new = update_h5 or not Path(fullpathname).is_file()
+        self._experiment_at_open = file_naming.CurrentExperiment.name()
+        self._file_opened = True
         super().init_file(fullpathname, new_file=update_h5, metadata=metadata,
                           swmr_mode=swmr_mode, mode=mode)
         if is_new and templated:

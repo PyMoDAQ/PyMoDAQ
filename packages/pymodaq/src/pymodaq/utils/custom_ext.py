@@ -71,7 +71,8 @@ class CustomExt(DashboardMixin, CustomApp):
             return name
         from pymodaq.extensions import internal_extensions  # lazy: pymodaq.extensions imports this module
         for ext_name, klass in internal_extensions.items():
-            if type(self) is klass:
+            # by name, not identity: an extension started with python -m has its class in __main__
+            if type(self) is klass or type(self).__qualname__ == klass.__qualname__:
                 return ext_name
         return self.h5_base_group_name
 

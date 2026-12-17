@@ -371,6 +371,9 @@ class GenericOptimization(CustomExt):
             self._h5saver = H5Saver(save_type='optimizer', backend=config('data', 'data_saving', 'backend')[0],
                                    module_name=self.extension_name)
             self._h5saver.settings.child('base_name').setValue('Optimizer')
+        if self._h5saver.experiment_changed():
+            self._h5saver.close_file()
+            self._h5saver.init_file(update_h5=True)
         if self._h5saver.h5_file is None:
             self._h5saver.init_file(update_h5=True)
         if not self._h5saver.isopen():

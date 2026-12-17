@@ -26,6 +26,13 @@ def test_extension_names(klass, expected):
     assert clean_name(name_of(klass)) == expected
 
 
+def test_internal_extension_started_as_main():
+    """python -m pymodaq.extensions.ramping.ramping puts the class in __main__"""
+    Main = type('RampExtension', (RampExtension,), {'__module__': '__main__'})
+    Main.__qualname__ = 'RampExtension'
+    assert clean_name(name_of(Main)) == 'ramping'
+
+
 def test_external_extension_without_name():
     class MyExt(CustomExt):
         h5_base_group_name = 'MyData'

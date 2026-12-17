@@ -16,3 +16,15 @@ def pytest_runtest_teardown(item, nextitem):
     from qtpy import QtCore
     if QtCore.QCoreApplication.instance() is not None:
         QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+
+
+@pytest.fixture
+def naming_defaults(monkeypatch):
+    """The folder and file name templates as shipped, whatever the configuration of the computer, and no experiment
+    loaded (see pymodaq_data.h5modules.file_naming)"""
+    from pymodaq_data.h5modules import file_naming
+    values = file_naming.default_templates()
+    monkeypatch.setattr(file_naming, '_config_value', lambda key, default: values[key])
+    monkeypatch.setattr(file_naming.CurrentExperiment, '_name', None)
+    monkeypatch.setattr(file_naming.CurrentExperiment, '_date', None)
+    return values
