@@ -22,18 +22,6 @@ from .abstract import AbstractLogger
 logger = set_logger(get_module_name(__file__))
 
 
-class H5LogHandler(logging.StreamHandler):
-    def __init__(self, h5saver):
-        super().__init__()
-        self.h5saver = h5saver
-        formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-        self.setFormatter(formatter)
-
-    def emit(self, record):
-        msg = self.format(record)
-        self.h5saver.add_log(msg)
-
-
 class H5Logger(AbstractLogger):
     def __init__(self, modules_manager: ModulesManager,
                  app: CustomApp, *args, **kwargs):
@@ -72,7 +60,9 @@ class H5Logger(AbstractLogger):
             self.module_and_data_saver.module_group)
 
     def get_handler(self):
-        return H5LogHandler(self.h5saver)
+        """No log handler for the h5 file: its ``Logger`` array is kept for the notes of the experimenter (see
+        :class:`~pymodaq_data.h5modules.note_events.NoteEvents`), the python logs are not written in it"""
+        return None
 
     def add_detector(self, name, settings):
         pass
