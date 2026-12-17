@@ -770,6 +770,11 @@ class DetachablePanel:
         self.widget.sig_attach_detach.connect(self._set_detached)
 
     @property
+    def detached(self) -> bool:
+        """True if the panel is shown as a floating window, False if it is docked in its dock"""
+        return self._detached or self.dock is None
+
+    @property
     def orientation(self):
         return self._layout_menu.orientation if self._layout_menu is not None else self._orientation
 

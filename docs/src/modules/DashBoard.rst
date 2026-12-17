@@ -76,6 +76,7 @@ The **Tools** menu will allow you to:
 * Open the Experiment Manager (see :ref:`experiment_manager`)
 * Open the State Manager
 * the Overshoot Manager
+* Open the Notes panel to write comments during an experiment (see :ref:`dashboard_notes`)
 * Load Extensions of the DashBoard
 * Look at the current log file in the default editor. The older logs can be found in the *.pymodaq* folder,
   see :ref:`section_configuration`.
@@ -113,10 +114,53 @@ The **Remote/Shortcuts Control** menu, see :ref:`Remote_module`, is used to defi
 trigger specific actions from the *Control modules*, for instance jogging of the actuator values using a joystick or grabing
 data from a detector using a button.
 
+The **Notes** entry shows or hides the panel described in :ref:`dashboard_notes`.
+
 The **Extensions** menu let the user load a specific installed extensions. Default ones are the *DAQ_Scan* or
 *DAQ_Logger* ones. More specific ones can be installed, for instance the package `Pymodaq Femto`__
 
 __ https://pymodaq-femto.readthedocs.io/en/latest/
+
+
+.. _dashboard_notes:
+
+Notes during an experiment
+--------------------------
+
+The metadata of a measurement are mostly written when it starts, when nobody knows yet how good the data will turn
+out. The **Notes** panel lets you write a comment *while* the experiment is running, for instance "laser unstable
+since 14:10" or "sample moved", and keeps it with the data.
+
+Open it with **Tools / Notes** (it is closed by default). It appears on the far left of the dashboard
+(:numref:`dashboard_notes_fig`). As for the ROIs panels, the button at the top right of its title detaches it into a
+floating window (and attaches it again), and the cross closes it.
+
+.. _dashboard_notes_fig:
+
+.. figure:: /image/dashboard/notes_dock.png
+   :alt: notes_dock
+
+   The Notes panel on the left of the dashboard: the notes of the session (rendered as Markdown), the box where the
+   next note is typed, its tag and the *Log note* button.
+
+* Type your comment in the lower text box. It is kept exactly as typed, you can use Markdown if you like.
+* Optionally choose a **tag** in the list. The **+** button adds a tag to the list, a right click on the selected tag
+  removes it. The tags are kept in the preferences (``notes`` section of the ``pymodaq_gui`` configuration).
+* Press **Log note** (or ``Ctrl+Enter``). The note gets the current time and cannot be modified afterwards. The text
+  box is cleared and the note appears in the history above.
+* The line under the button tells which running savings (scan, logger...) the next note belongs to.
+
+Each note is written in three places:
+
+* in the ``/RawData/Logger`` array of every h5 file that is open at that moment, with its time in the
+  ``/RawData/Logger_time`` array (a file that is not open is never created or opened for a note, and a file only holds
+  the notes typed while it was open),
+* in a text file ``notes_<YYYYMMDD>.jsonl`` in the folder of the day, where the data files are saved (one line per
+  note, JSON Lines format), so the notes are kept even if no file is open,
+* in the notes journal, that other tools, such as a connection to an electronic lab notebook, can follow.
+
+For the developers, how this works and how to log a note from the code (``CustomApp.log_note``) is explained in
+:ref:`experiment_notes`.
 
 
 .. _dashboard_external_toolbar:

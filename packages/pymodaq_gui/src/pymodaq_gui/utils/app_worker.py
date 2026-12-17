@@ -8,6 +8,7 @@ from qtpy.QtCore import QObject, Signal
 from pymodaq_data import DataToExport, Axis
 from pymodaq_data.h5modules.data_saving import DataLoader, DataBundle, DataToExportSaver, DataToExportExtendedSaver, \
     DataToExportEnlargeableSaver, DataToExportTimedSaver
+from pymodaq_data.h5modules.note_events import NoteInfo
 from pymodaq_gui.h5modules.saving import H5Saver
 from pymodaq_gui.managers.h5manager import H5Manager
 
@@ -17,7 +18,10 @@ from pymodaq_gui.managers.runner_thread_manager import WorkerThreadManager, Thre
 from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.utils import CustomApp
 from pymodaq_gui.utils.custom_app import WorkFlowActions
+from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils.utils import ThreadCommand
+
+logger = set_logger(get_module_name(__file__))
 
 
 # the savers a SaverWorker can use
@@ -43,6 +47,7 @@ class SaverWorker(ThreadWorker):
     """
 
     nav_axes_signal = Signal(list)
+    note_to_save_signal = Signal(NoteInfo)
     worker_setting_name: str = 'saver_worker'
     name = 'SaverWorker'
     params = get_thread_params(worker_setting_name)
@@ -53,10 +58,30 @@ class SaverWorker(ThreadWorker):
         self.saver: SaverTypes = saver
         self.data_to_save_signal.connect(self.save_data, QtCore.Qt.ConnectionType.QueuedConnection)
         self.nav_axes_signal.connect(self.add_nav_axes, QtCore.Qt.ConnectionType.QueuedConnection)
+        self.note_to_save_signal.connect(self.save_note, QtCore.Qt.ConnectionType.QueuedConnection)
 
     @QtCore.Slot(DataBundle)
     def save_data(self, data: DataBundle):
         self.saver.add_data_bundle(data)
+
+        self._n_jobs_done += 1
+        self.n_jobs_done_signal.emit(self.name, self._n_jobs_done)
+
+    @QtCore.Slot(NoteInfo)
+    def save_note(self, note: NoteInfo):
+        """ Write a note of the experimenter in the h5 file, in the order of the data already received
+
+        It counts as one job, as a bundle of data does. A note that cannot be written (the file is closed
+        for instance) is logged and lost for the file: the other places where the note is kept do not depend on it.
+        """
+        try:
+            h5saver = self.saver.h5saver
+            if h5saver.isopen():
+                h5saver.add_note(note)
+            else:
+                logger.debug(f'The note of {note.time} is not written: the h5 file is closed')
+        except Exception as e:
+            logger.warning(f'The note of {note.time} could not be written in the h5 file: {e}')
 
         self._n_jobs_done += 1
         self.n_jobs_done_signal.emit(self.name, self._n_jobs_done)
@@ -213,6 +238,15 @@ class ExtensionWorker(QObject):
         bundle = self.run_data_preparers(bundle)
         self.saver_worker.data_to_save_signal.emit(self.prepare_data_to_save(bundle))
 
+    def emit_note_to_save(self, note: NoteInfo):
+        """ Send a note of the experimenter to the SaverWorker, to be written in the h5 file after the data sent before
+
+        It is counted as a job of the saver, so the file is not closed before the note is written. It is the function
+        used by the app to write the notes (see ``CustomApp.write_note``) while the worker is running.
+        """
+        self.thread_manager.n_jobs[SaverWorker.name] += 1
+        self.saver_worker.note_to_save_signal.emit(note)
+
     def start(self):
         self._running = True
         for worker_name in self.thread_manager.n_jobs:
@@ -296,6 +330,7 @@ class ExtensionWorker(QObject):
         self.module_and_data_saver.h5saver = self._app.h5saver
         self.n_tasks[SaverWorker.name] = 0
         self.saver_worker = SaverWorker(saver=self.module_and_data_saver, )
+        self._app.set_note_writer(self.emit_note_to_save)  # the notes are written by the saver worker while it runs
         self.thread_manager.create_thread_for_worker(SaverWorker.name, self.saver_worker)
         self.saver_worker.n_jobs_done_signal.connect(self.update_worker_ntask)
         self.thread_manager.start_thread(SaverWorker.name)
@@ -340,6 +375,7 @@ class ExtensionWorker(QObject):
         self.saver_worker.n_jobs_done_signal.disconnect(self.update_worker_ntask)
 
         # 3 quit the threads managing the data saving and data processing
+        self._app.set_note_writer(None)  # from now on, the notes are written by the app itself
         if self.has_data_processor:
             self.thread_manager.exit_worker_thread(ProcessorWorker.name, delete_worker=True)
         self.thread_manager.exit_worker_thread(SaverWorker.name, delete_worker=True)

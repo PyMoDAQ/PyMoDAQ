@@ -159,3 +159,89 @@ class TestExtraManagers:
         qtbot.waitUntil(lambda: dashboard.get_menu('manager_extra').isEnabled(), timeout=30000)
 
         shared_ui.quit_fun()
+
+
+class TestNotesDock:
+    # isHidden() is used, not isVisible(): the latter also depends on the main window being shown, which is not
+    # the case on every platform of the CI
+    def test_notes_dock_hidden_and_toggled(self, init_qt):
+        qtbot = init_qt
+        shared_ui, dashboard = create_load_dashboard()
+        qtbot.addWidget(shared_ui.mainwindow)
+        shared_ui.show()
+        try:
+            assert not dashboard.is_action_checked('show_notes')
+            assert dashboard.notes_dock.isHidden()
+            dashboard.get_action('show_notes').trigger()
+            assert not dashboard.notes_dock.isHidden()
+            assert dashboard.notes_dock.area is dashboard.dockarea  # inside the dock area, not a floating widget
+            first = dashboard.dockarea.saveState()['main'][1][0]
+            assert first[1] == 'Notes' or first[1][0][1] == 'Notes'  # on the far left
+            dashboard.get_action('show_notes').trigger()
+            assert dashboard.notes_dock.isHidden()
+        finally:
+            shared_ui.quit_fun()
+
+    def test_layout_without_notes_dock_loads_and_keeps_it_hidden(self, init_qt, tmp_path):
+        import json
+        qtbot = init_qt
+        shared_ui, dashboard = create_load_dashboard()
+        qtbot.addWidget(shared_ui.mainwindow)
+        shared_ui.show()
+        try:
+            old_layout = {'main': ('horizontal', [('dock', 'Settings', {})], {'sizes': [10]}), 'float': []}
+            file = tmp_path / 'old.dock'
+            file.write_text(json.dumps(old_layout))
+
+            dashboard.load_layout_state(file)
+
+            assert dashboard.settings.child('loaded_files', 'layout_file').value() == 'old.dock'
+            assert dashboard.notes_dock.area is dashboard.dockarea
+            assert dashboard.notes_dock.isHidden()  # the Tools menu action is not checked
+        finally:
+            shared_ui.quit_fun()
+
+    def test_notes_dock_is_not_saved_in_the_layout(self, init_qt, tmp_path):
+        import json
+        qtbot = init_qt
+        shared_ui, dashboard = create_load_dashboard()
+        qtbot.addWidget(shared_ui.mainwindow)
+        shared_ui.show()
+        try:
+            file = tmp_path / 'layout.dock'
+            dashboard.save_layout_state(file)
+            assert 'Notes' not in file.read_text()
+
+            # a layout that holds the dock (written before it was excluded) is loaded without it
+            state = dashboard.dockarea.saveState()
+            file.write_text(json.dumps(state))
+            assert 'Notes' in file.read_text()
+            dashboard.load_layout_state(file)
+            assert dashboard.notes_dock.area is dashboard.dockarea
+            assert dashboard.notes_dock.isHidden()
+        finally:
+            shared_ui.quit_fun()
+
+    def test_notes_panel_can_be_closed_and_detached(self, init_qt):
+        qtbot = init_qt
+        shared_ui, dashboard = create_load_dashboard()
+        qtbot.addWidget(shared_ui.mainwindow)
+        shared_ui.show()
+        panel_widget = dashboard.notes_panel_widget
+        try:
+            dashboard.get_action('show_notes').trigger()
+            assert not dashboard.notes_dock.isHidden()
+
+            panel_widget.close_pb.click()  # the close button of the panel unchecks the Tools menu action
+            assert not dashboard.is_action_checked('show_notes')
+            assert dashboard.notes_dock.isHidden()
+
+            dashboard.get_action('show_notes').trigger()
+            panel_widget.attach_pb.click()  # detached: a floating window, the dock is empty and hidden
+            assert panel_widget.isWindow() and not panel_widget.isHidden()
+            assert dashboard.notes_dock.isHidden()
+
+            panel_widget.attach_pb.click()  # attached again
+            assert not dashboard.notes_dock.isHidden() and not panel_widget.isWindow()
+        finally:
+            shared_ui.quit_fun()
