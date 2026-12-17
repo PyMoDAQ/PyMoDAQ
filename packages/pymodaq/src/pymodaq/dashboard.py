@@ -493,7 +493,15 @@ class DashBoard(CustomApp, LECOComponentMixin):
     def _place_notes_dock(self):
         """Put the notes dock on the far left of the dock area, shown only if the Tools menu action is checked"""
         self.dockarea.moveDock(self.notes_dock, 'left', None)
-        self.notes_panel.show(self.is_action_checked('show_notes'))
+        self._show_notes_panel(self.is_action_checked('show_notes'))
+
+    def _show_notes_panel(self, show: bool):
+        """Show or hide the notes panel, in its dock or floating. The dock itself follows the choice explicitly
+        (it must not depend on the visibility of the widgets it holds, that is not settled while the dock is
+        being shown)"""
+        self.notes_panel.show(show)
+        if not self.notes_panel.detached:
+            self.notes_dock.setVisible(show)
 
     def show_notes(self, show=True):
         """Show the notes on the far left of the dock area (or floating, if detached), or hide them (closed by
@@ -501,7 +509,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         if show:
             self._place_notes_dock()
         else:
-            self.notes_panel.show(False)
+            self._show_notes_panel(False)
 
     def _close_notes(self):
         """The close button of the notes panel: it unchecks the action of the Tools menu, which hides the panel"""
@@ -1047,6 +1055,9 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.notes_panel = DetachablePanel(self.notes_panel_widget, self.notes_dock, 'Notes', detached=False,
                                            is_shown=lambda: self.is_action_checked('show_notes'),
                                            owner=self.notes_dock)
+        # connected after the one of the panel: once it has re-shown the panel, the dock follows explicitly
+        self.notes_panel_widget.sig_attach_detach.connect(
+            lambda detached: self._show_notes_panel(self.is_action_checked('show_notes')))
         NotesFile.register()
 
     def value_changed(self, param: Parameter):

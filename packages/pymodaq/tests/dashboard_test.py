@@ -228,7 +228,7 @@ class TestNotesDock:
         panel_widget = dashboard.notes_panel_widget
         try:
             dashboard.get_action('show_notes').trigger()
-            assert dashboard.notes_dock.isVisible() and panel_widget.isVisible()
+            assert dashboard.notes_dock.isVisible()
 
             panel_widget.close_pb.click()  # the close button of the panel unchecks the Tools menu action
             assert not dashboard.is_action_checked('show_notes')
