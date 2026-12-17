@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Local text file in which every note of the experimenter is written, whatever the state of the h5 files"""
 
+import json
 import logging
 from pathlib import Path
 from typing import Callable, Optional
@@ -34,9 +35,13 @@ class NotesFile:
 
     @classmethod
     def write(cls, note: NoteInfo, base_dir: Optional[Path] = None) -> Path:
+        """Append the note as one JSON line, with the name of the experiment as typed (key ``experiment``): two
+        experiments whose names only differ once cleaned share a file, their notes stay told apart"""
         path = cls.file_path(base_dir)
+        record = json.loads(note.to_json())
+        record['experiment'] = file_naming.CurrentExperiment.name() or ''
         with path.open('a', encoding='utf-8') as file:
-            file.write(note.to_json() + '\n')
+            file.write(json.dumps(record, ensure_ascii=False) + '\n')
         return path
 
     _on_result: Optional[Callable[[str], None]] = None

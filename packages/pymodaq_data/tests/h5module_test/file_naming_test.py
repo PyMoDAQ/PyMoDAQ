@@ -12,9 +12,7 @@ DAY = datetime.date(2026, 12, 17)
 @pytest.fixture(autouse=True)
 def default_templates(monkeypatch):
     """The tests do not depend on the templates of the configuration of the computer"""
-    values = dict(folder_template='{experiment}/{date}',
-                  file_template='{experiment}_{module}_{date}_{index}',
-                  no_experiment_name='noexperiment')
+    values = file_naming.default_templates()
     monkeypatch.setattr(file_naming, '_config_value', lambda key, default: values[key])
     monkeypatch.setattr(CurrentExperiment, '_name', None)
     monkeypatch.setattr(CurrentExperiment, '_date', None)
@@ -101,6 +99,36 @@ def test_notes_file_path_legacy(tmp_path, default_templates):
     default_templates.update(folder_template='{year}/{date}', file_template='Dataset_{date}_{index}')
     path = file_naming.notes_file_path(tmp_path, 'MOKE', DAY)
     assert path == tmp_path / '2026' / '20261217' / 'Dataset_20261217.jsonl'
+
+
+def test_template_without_index(tmp_path, default_templates):
+    """A new name is always found, even if the index was forgotten in the template"""
+    default_templates.update(file_template='{experiment}_{module}_{date}')
+    first = file_naming.new_file_path(tmp_path, 'MOKE', 'Scanner', DAY)
+    assert first.name == 'moke_scanner_20261217_000.h5'
+    first.touch()
+    assert file_naming.new_file_path(tmp_path, 'MOKE', 'Scanner', DAY).name == 'moke_scanner_20261217_001.h5'
+
+
+def test_module_in_folder_template(tmp_path, default_templates):
+    default_templates.update(folder_template='{experiment}/{module}/{date}')
+    path = file_naming.new_file_path(tmp_path, 'MOKE', 'Scanner', DAY)
+    assert path.parent == tmp_path / 'moke' / 'scanner' / '20261217'
+    assert file_naming.notes_file_path(tmp_path, 'MOKE', DAY).parent == tmp_path / 'moke' / 'notes' / '20261217'
+
+
+def test_default_date_read_once(tmp_path, monkeypatch):
+    """Across midnight, the folder and the name of a new file still give the same day"""
+    days = iter([datetime.date(2026, 12, 17), datetime.date(2026, 12, 18)] * 5)
+
+    class FakeDate(datetime.date):
+        @classmethod
+        def today(cls):
+            return next(days)
+
+    monkeypatch.setattr(file_naming.datetime, 'date', FakeDate)
+    path = file_naming.new_file_path(tmp_path, 'MOKE', 'Scanner')
+    assert path.parent.name == path.stem.split('_')[2]
 
 
 def test_current_experiment():

@@ -361,6 +361,9 @@ class ControlModule(QObject):
             # the files of a control module are files of the experiment: they are announced to the H5FileEvents
             self._h5saver = H5Saver(backend=config('data', 'data_saving', 'backend')[0],
                                     module_name=self._saving_module_name(), emit_file_events=True)
+        if self._h5saver.experiment_changed():
+            self._h5saver.close_file()
+            self._h5saver.init_file(update_h5=True)
         if self._h5saver.h5_file is None:
             self._h5saver.module_name = self._saving_module_name()
             self._h5saver.init_file(update_h5=True)

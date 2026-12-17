@@ -85,7 +85,14 @@ def folder_template() -> str:
 
 
 def file_template() -> str:
-    return _config_value('file_template', '{experiment}_{module}_{date}_{index}')
+    """The template of the file names. It must hold ``{index}``, otherwise a new file could never get a free name:
+    ``_{index}`` is added at its end, with a warning, when it is missing"""
+    template = _config_value('file_template', '{experiment}_{module}_{date}_{index}')
+    if '{index}' not in template:
+        logger.warning(f'The file_template "{template}" of the configuration has no {{index}} field, '
+                       f'"{FIELD_SEPARATOR}{{index}}" is added at its end')
+        template = f'{template}{FIELD_SEPARATOR}{{index}}'
+    return template
 
 
 def experiment_field(experiment: Optional[str]) -> str:
@@ -104,7 +111,7 @@ def _fields(experiment: Optional[str], module: Optional[str], date: datetime.dat
 
 
 def folder_path(base_path: Union[str, Path], experiment: Optional[str] = None,
-                date: Optional[datetime.date] = None, create: bool = True) -> Path:
+                date: Optional[datetime.date] = None, create: bool = True, module: Optional[str] = None) -> Path:
     """The folder where the files of an experiment are saved on a given day
 
     Parameters
@@ -117,10 +124,12 @@ def folder_path(base_path: Union[str, Path], experiment: Optional[str] = None,
         The day, today if None
     create: bool
         If True, the folder is created if it does not exist
+    module: str or None
+        What saves, only used if the folder template holds ``{module}``
     """
     if date is None:
         date = datetime.date.today()
-    fields = _fields(experiment, None, date)
+    fields = _fields(experiment, module, date)
     relative = folder_template().format(**fields)
     path = Path(base_path).joinpath(*[part for part in re.split(r'[/\\]', relative) if part])
     if create:
@@ -158,7 +167,9 @@ def existing_indexes(folder: Path, experiment: Optional[str], module: Optional[s
 def last_file_path(base_path: Union[str, Path], experiment: Optional[str], module: Optional[str],
                    date: Optional[datetime.date] = None, suffix: str = '.h5') -> Optional[Path]:
     """The path of the existing file with the largest index for this experiment, module and day, None if none"""
-    folder = folder_path(base_path, experiment, date, create=False)
+    if date is None:
+        date = datetime.date.today()  # read once: a call across midnight stays on one day
+    folder = folder_path(base_path, experiment, date, create=False, module=module)
     indexes = existing_indexes(folder, experiment, module, date, suffix)
     if len(indexes) == 0:
         return None
@@ -172,7 +183,9 @@ def new_file_path(base_path: Union[str, Path], experiment: Optional[str], module
     The returned path does not exist: the index is increased until no file has this name, so two savers of the
     same experiment and module (two dashboards for instance) do not write in the same file.
     """
-    folder = folder_path(base_path, experiment, date, create=True)
+    if date is None:
+        date = datetime.date.today()  # read once: a call across midnight stays on one day
+    folder = folder_path(base_path, experiment, date, create=True, module=module)
     indexes = existing_indexes(folder, experiment, module, date, suffix)
     index = indexes[-1] + 1 if len(indexes) > 0 else 0
     path = folder / (file_stem(experiment, module, date, index) + suffix)
@@ -180,6 +193,12 @@ def new_file_path(base_path: Union[str, Path], experiment: Optional[str], module
         index += 1
         path = folder / (file_stem(experiment, module, date, index) + suffix)
     return path
+
+
+def default_templates() -> dict:
+    """The values of the configuration keys of this module when they are not changed, for tests for instance"""
+    return dict(folder_template='{experiment}/{date}', file_template='{experiment}_{module}_{date}_{index}',
+                no_experiment_name='noexperiment')
 
 
 def notes_file_path(base_path: Union[str, Path], experiment: Optional[str] = None,
@@ -192,7 +211,7 @@ def notes_file_path(base_path: Union[str, Path], experiment: Optional[str] = Non
     """
     if date is None:
         date = datetime.date.today()
-    folder = folder_path(base_path, experiment, date, create=True)
+    folder = folder_path(base_path, experiment, date, create=True, module='notes')
     pattern = file_stem(experiment, 'notes', date, index=None)
     stem = re.sub(re.escape(FIELD_SEPARATOR) + r'?\{index\}', '', pattern).strip(FIELD_SEPARATOR)
     return folder / f'{stem}.jsonl'

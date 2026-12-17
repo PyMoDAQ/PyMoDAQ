@@ -54,6 +54,10 @@ copied elsewhere (a NAS, an electronic lab notebook) still says where it comes f
   uses the day the experiment was loaded, so that the notes of a night stay in one file
 * ``<nnn>``: one more than the largest number already used by the files of the same experiment, module and day
 
+When another experiment is loaded in the dashboard, the next data of an extension go to a new file, in the folder of
+that experiment, even if the previous file is still open. Each line of the notes file also holds the name of the
+experiment as typed (key ``experiment``).
+
 The names are cleaned to be safe in a file name (:func:`~pymodaq_data.h5modules.file_naming.clean_name`): spaces
 removed, lowercase, accents and characters forbidden by Windows removed, and the underscores replaced by hyphens,
 because the underscore separates the fields of the name. The experiment ``MOKE bench_2`` and the extension
