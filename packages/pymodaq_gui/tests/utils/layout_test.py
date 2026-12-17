@@ -99,3 +99,27 @@ def test_loading_a_new_layout_does_not_warn(qtbot, tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter('error', LegacyFormatWarning)
         layout.load_layout_state(make_dockarea(qtbot), file)
+
+
+class TestRemoveDocksFromState:
+    def test_dock_is_removed_with_its_size(self):
+        from pymodaq_gui.utils.layout import remove_docks_from_state
+        state = {'main': ('horizontal', [('dock', 'A', {}),
+                                         ('vertical', [('dock', 'Notes', {}), ('dock', 'B', {})], {'sizes': [3, 4]}),
+                                         ('dock', 'Notes2', {})], {'sizes': [5, 6, 7]}),
+                 'float': []}
+        new = remove_docks_from_state(state, ['Notes', 'Notes2'])
+        assert new['main'] == ('horizontal', [('dock', 'A', {}), ('vertical', [('dock', 'B', {})], {'sizes': [4]})],
+                               {'sizes': [5, 6]})
+        assert state['main'][1][1][1][0] == ('dock', 'Notes', {})  # the state given is not modified
+
+    def test_empty_containers_are_removed(self):
+        from pymodaq_gui.utils.layout import remove_docks_from_state
+        state = {'main': ('horizontal', [('vertical', [('dock', 'Notes', {})], {'sizes': [1]})], {'sizes': [1]}),
+                 'float': []}
+        assert remove_docks_from_state(state, ['Notes'])['main'] is None
+
+    def test_json_lists_are_accepted(self):
+        from pymodaq_gui.utils.layout import remove_docks_from_state
+        state = {'main': ['horizontal', [['dock', 'A', {}], ['dock', 'Notes', {}]], {'sizes': [1, 2]}], 'float': []}
+        assert remove_docks_from_state(state, ['Notes'])['main'] == ('horizontal', [['dock', 'A', {}]], {'sizes': [1]})

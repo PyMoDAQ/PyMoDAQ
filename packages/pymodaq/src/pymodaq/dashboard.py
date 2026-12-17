@@ -488,9 +488,17 @@ class DashBoard(CustomApp, LECOComponentMixin):
     #     self.remote_widget.setVisible(show)
     #     self.remote_widget.closeEvent = lambda event: self.set_action_checked('show_remote', False)
 
+    def _place_notes_dock(self):
+        """Put the notes dock on the far left of the dock area, visible only if the Tools menu action is checked"""
+        self.dockarea.moveDock(self.notes_dock, 'left', None)
+        self.notes_dock.setVisible(self.is_action_checked('show_notes'))
+
     def show_notes(self, show=True):
-        """Show or hide the dock of the notes (closed by default)"""
-        self.notes_dock.setVisible(show)
+        """Show the dock of the notes on the far left of the dock area, or hide it (closed by default)"""
+        if show:
+            self._place_notes_dock()
+        else:
+            self.notes_dock.setVisible(False)
 
     def show_log_widget(self, show=True):
         self.logger_widget.setVisible(show)
@@ -580,6 +588,11 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self.quit_fun()
             subprocess.call([sys.executable, __file__])
 
+    @property
+    def layout_excluded_docks(self) -> list[str]:
+        """Names of the docks that are not remembered in the layout files: the tools opened on demand"""
+        return [self.notes_dock.name()]
+
     def load_layout_state(self, file=None):
         """
         Load and restore a layout state from the select_file obtained pathname file.
@@ -589,8 +602,10 @@ class DashBoard(CustomApp, LECOComponentMixin):
         utils.select_file
         """
         try:
-            file = layout_mod.load_layout_state(self.dockarea, file)
+            file = layout_mod.load_layout_state(self.dockarea, file, excluded=self.layout_excluded_docks)
             self.settings.child("loaded_files", "layout_file").setValue(file)
+            # a dock that is not part of the layout may have been added to the area by the restoration
+            self._place_notes_dock()
         except Exception as e:
             logger.exception(str(e))
 
@@ -604,7 +619,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         utils.select_file
         """
         try:
-            layout_mod.save_layout_state(self.dockarea, file)
+            layout_mod.save_layout_state(self.dockarea, file, excluded=self.layout_excluded_docks)
         except Exception as e:
             logger.exception(str(e))
 
@@ -678,8 +693,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self.rois_dock.setVisible(False)
             self.dockarea.moveDock(self.controls_dock, 'right', None)
             self.controls_dock.setVisible(False)
-            self.dockarea.moveDock(self.notes_dock, 'right', None)
-            self.notes_dock.setVisible(self.is_action_checked('show_notes'))
+            self._place_notes_dock()
         else:
             self.dockarea.addDock(self._docks_viewer[-1], "right", self._docks_viewer[-2])
 
@@ -709,8 +723,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.rois_dock.setVisible(False)
         self.dockarea.moveDock(self.controls_dock, position, None)
         self.controls_dock.setVisible(False)
-        self.dockarea.moveDock(self.notes_dock, position, None)
-        self.notes_dock.setVisible(self.is_action_checked('show_notes'))
+        self._place_notes_dock()
 
     def override_det_from_extension(self, overriden_grabbers: Sequence[str] = None):
         """(Experimental) If an extension adding detectors within the Dashboard need to,

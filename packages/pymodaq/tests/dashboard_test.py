@@ -173,7 +173,49 @@ class TestNotesDock:
             dashboard.get_action('show_notes').trigger()
             assert dashboard.notes_dock.isVisible()
             assert dashboard.notes_dock.area is dashboard.dockarea  # inside the dock area, not a floating widget
+            first = dashboard.dockarea.saveState()['main'][1][0]
+            assert first[1] == 'Notes' or first[1][0][1] == 'Notes'  # on the far left
             dashboard.get_action('show_notes').trigger()
+            assert not dashboard.notes_dock.isVisible()
+        finally:
+            shared_ui.quit_fun()
+
+    def test_layout_without_notes_dock_loads_and_keeps_it_hidden(self, init_qt, tmp_path):
+        import json
+        qtbot = init_qt
+        shared_ui, dashboard = create_load_dashboard()
+        qtbot.addWidget(shared_ui.mainwindow)
+        shared_ui.show()
+        try:
+            old_layout = {'main': ('horizontal', [('dock', 'Settings', {})], {'sizes': [10]}), 'float': []}
+            file = tmp_path / 'old.dock'
+            file.write_text(json.dumps(old_layout))
+
+            dashboard.load_layout_state(file)
+
+            assert dashboard.settings.child('loaded_files', 'layout_file').value() == 'old.dock'
+            assert dashboard.notes_dock.area is dashboard.dockarea
+            assert not dashboard.notes_dock.isVisible()  # the Tools menu action is not checked
+        finally:
+            shared_ui.quit_fun()
+
+    def test_notes_dock_is_not_saved_in_the_layout(self, init_qt, tmp_path):
+        import json
+        qtbot = init_qt
+        shared_ui, dashboard = create_load_dashboard()
+        qtbot.addWidget(shared_ui.mainwindow)
+        shared_ui.show()
+        try:
+            file = tmp_path / 'layout.dock'
+            dashboard.save_layout_state(file)
+            assert 'Notes' not in file.read_text()
+
+            # a layout that holds the dock (written before it was excluded) is loaded without it
+            state = dashboard.dockarea.saveState()
+            file.write_text(json.dumps(state))
+            assert 'Notes' in file.read_text()
+            dashboard.load_layout_state(file)
+            assert dashboard.notes_dock.area is dashboard.dockarea
             assert not dashboard.notes_dock.isVisible()
         finally:
             shared_ui.quit_fun()
