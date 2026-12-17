@@ -162,6 +162,8 @@ class TestExtraManagers:
 
 
 class TestNotesDock:
+    # isHidden() is used, not isVisible(): the latter also depends on the main window being shown, which is not
+    # the case on every platform of the CI
     def test_notes_dock_hidden_and_toggled(self, init_qt):
         qtbot = init_qt
         shared_ui, dashboard = create_load_dashboard()
@@ -169,14 +171,14 @@ class TestNotesDock:
         shared_ui.show()
         try:
             assert not dashboard.is_action_checked('show_notes')
-            assert not dashboard.notes_dock.isVisible()
+            assert dashboard.notes_dock.isHidden()
             dashboard.get_action('show_notes').trigger()
-            assert dashboard.notes_dock.isVisible()
+            assert not dashboard.notes_dock.isHidden()
             assert dashboard.notes_dock.area is dashboard.dockarea  # inside the dock area, not a floating widget
             first = dashboard.dockarea.saveState()['main'][1][0]
             assert first[1] == 'Notes' or first[1][0][1] == 'Notes'  # on the far left
             dashboard.get_action('show_notes').trigger()
-            assert not dashboard.notes_dock.isVisible()
+            assert dashboard.notes_dock.isHidden()
         finally:
             shared_ui.quit_fun()
 
@@ -195,7 +197,7 @@ class TestNotesDock:
 
             assert dashboard.settings.child('loaded_files', 'layout_file').value() == 'old.dock'
             assert dashboard.notes_dock.area is dashboard.dockarea
-            assert not dashboard.notes_dock.isVisible()  # the Tools menu action is not checked
+            assert dashboard.notes_dock.isHidden()  # the Tools menu action is not checked
         finally:
             shared_ui.quit_fun()
 
@@ -216,7 +218,7 @@ class TestNotesDock:
             assert 'Notes' in file.read_text()
             dashboard.load_layout_state(file)
             assert dashboard.notes_dock.area is dashboard.dockarea
-            assert not dashboard.notes_dock.isVisible()
+            assert dashboard.notes_dock.isHidden()
         finally:
             shared_ui.quit_fun()
 
@@ -228,18 +230,18 @@ class TestNotesDock:
         panel_widget = dashboard.notes_panel_widget
         try:
             dashboard.get_action('show_notes').trigger()
-            assert dashboard.notes_dock.isVisible()
+            assert not dashboard.notes_dock.isHidden()
 
             panel_widget.close_pb.click()  # the close button of the panel unchecks the Tools menu action
             assert not dashboard.is_action_checked('show_notes')
-            assert not dashboard.notes_dock.isVisible()
+            assert dashboard.notes_dock.isHidden()
 
             dashboard.get_action('show_notes').trigger()
             panel_widget.attach_pb.click()  # detached: a floating window, the dock is empty and hidden
-            assert panel_widget.isWindow() and panel_widget.isVisible()
-            assert not dashboard.notes_dock.isVisible()
+            assert panel_widget.isWindow() and not panel_widget.isHidden()
+            assert dashboard.notes_dock.isHidden()
 
             panel_widget.attach_pb.click()  # attached again
-            assert dashboard.notes_dock.isVisible() and not panel_widget.isWindow()
+            assert not dashboard.notes_dock.isHidden() and not panel_widget.isWindow()
         finally:
             shared_ui.quit_fun()
