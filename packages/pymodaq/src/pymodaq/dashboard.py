@@ -1014,11 +1014,10 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.controls_dock.setVisible(False)
 
         self.notes_widget = NotesWidget()
-        self.notes_dock = Dock('Notes', )
+        self.notes_dock = Dock('Notes', size=(350, 400))
         self.notes_dock.label.setDim(True)
         self.notes_dock.addWidget(self.notes_widget)
         self.dockarea.addDock(self.notes_dock, position='right')
-        self.notes_dock.setParent(self.parent)
         self.notes_dock.setVisible(False)
         NotesFile.register()
 

@@ -172,6 +172,7 @@ class TestNotesDock:
             assert not dashboard.notes_dock.isVisible()
             dashboard.get_action('show_notes').trigger()
             assert dashboard.notes_dock.isVisible()
+            assert dashboard.notes_dock.area is dashboard.dockarea  # inside the dock area, not a floating widget
             dashboard.get_action('show_notes').trigger()
             assert not dashboard.notes_dock.isVisible()
         finally:
