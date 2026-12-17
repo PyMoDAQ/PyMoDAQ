@@ -10,7 +10,9 @@ Each comment is sent to every file that is open and to whoever listens, for inst
 Using the dock
 --------------
 
-The dock is closed by default. Open it from the ``Tools > Notes`` menu of the dashboard. It holds:
+The dock is closed by default. Open it from the ``Tools > Notes`` menu of the dashboard: it appears on the far left of
+the dock area. Like the ROIs panels, its title bar has a button to close it and a button to detach it into a floating
+window (and attach it again). The dock is not remembered in the layout files of the dashboard. It holds:
 
 * a history of the notes of the session, shown as Markdown,
 * a text box (the text is kept exactly as typed, Markdown is not enforced),

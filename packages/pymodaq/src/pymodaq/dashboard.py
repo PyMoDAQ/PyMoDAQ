@@ -38,6 +38,8 @@ from pymodaq_gui.utils.enums import MenuToolbarNames
 from pymodaq_gui.config import get_set_layout_path
 from pymodaq_gui.utils.widgets.window import make_window
 from pymodaq_gui.utils.widgets.notes_widget import NotesWidget
+from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
+from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 from pymodaq_gui.h5modules.notes_file import NotesFile
 
 from pymodaq.utils.managers.modules.modules_manager import ModulesManager
@@ -489,16 +491,22 @@ class DashBoard(CustomApp, LECOComponentMixin):
     #     self.remote_widget.closeEvent = lambda event: self.set_action_checked('show_remote', False)
 
     def _place_notes_dock(self):
-        """Put the notes dock on the far left of the dock area, visible only if the Tools menu action is checked"""
+        """Put the notes dock on the far left of the dock area, shown only if the Tools menu action is checked"""
         self.dockarea.moveDock(self.notes_dock, 'left', None)
-        self.notes_dock.setVisible(self.is_action_checked('show_notes'))
+        self.notes_panel.show(self.is_action_checked('show_notes'))
 
     def show_notes(self, show=True):
-        """Show the dock of the notes on the far left of the dock area, or hide it (closed by default)"""
+        """Show the notes on the far left of the dock area (or floating, if detached), or hide them (closed by
+        default)"""
         if show:
             self._place_notes_dock()
         else:
-            self.notes_dock.setVisible(False)
+            self.notes_panel.show(False)
+
+    def _close_notes(self):
+        """The close button of the notes panel: it unchecks the action of the Tools menu, which hides the panel"""
+        if self.is_action_checked('show_notes'):
+            self.get_action('show_notes').trigger()
 
     def show_log_widget(self, show=True):
         self.logger_widget.setVisible(show)
@@ -1029,9 +1037,16 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.notes_widget = NotesWidget()
         self.notes_dock = Dock('Notes', size=(350, 400))
         self.notes_dock.label.setDim(True)
-        self.notes_dock.addWidget(self.notes_widget)
         self.dockarea.addDock(self.notes_dock, position='right')
         self.notes_dock.setVisible(False)
+        # same panel as the ROIs: a title with a close and an attach/detach button, docked or floating
+        self.notes_panel_widget = WidgetWithLabelTitle('Notes', self.notes_widget, closable=True, attachable=True,
+                                                       expand_subwidget=True)
+        self.notes_panel_widget.sig_close.connect(self._close_notes)
+        self.notes_panel_widget.closeEvent = lambda event: self._close_notes()  # closing the floating window
+        self.notes_panel = DetachablePanel(self.notes_panel_widget, self.notes_dock, 'Notes', detached=False,
+                                           is_shown=lambda: self.is_action_checked('show_notes'),
+                                           owner=self.notes_dock)
         NotesFile.register()
 
     def value_changed(self, param: Parameter):

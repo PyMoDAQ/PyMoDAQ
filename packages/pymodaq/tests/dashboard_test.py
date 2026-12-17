@@ -219,3 +219,27 @@ class TestNotesDock:
             assert not dashboard.notes_dock.isVisible()
         finally:
             shared_ui.quit_fun()
+
+    def test_notes_panel_can_be_closed_and_detached(self, init_qt):
+        qtbot = init_qt
+        shared_ui, dashboard = create_load_dashboard()
+        qtbot.addWidget(shared_ui.mainwindow)
+        shared_ui.show()
+        panel_widget = dashboard.notes_panel_widget
+        try:
+            dashboard.get_action('show_notes').trigger()
+            assert dashboard.notes_dock.isVisible() and panel_widget.isVisible()
+
+            panel_widget.close_pb.click()  # the close button of the panel unchecks the Tools menu action
+            assert not dashboard.is_action_checked('show_notes')
+            assert not dashboard.notes_dock.isVisible()
+
+            dashboard.get_action('show_notes').trigger()
+            panel_widget.attach_pb.click()  # detached: a floating window, the dock is empty and hidden
+            assert panel_widget.isWindow() and panel_widget.isVisible()
+            assert not dashboard.notes_dock.isVisible()
+
+            panel_widget.attach_pb.click()  # attached again
+            assert dashboard.notes_dock.isVisible() and not panel_widget.isWindow()
+        finally:
+            shared_ui.quit_fun()
