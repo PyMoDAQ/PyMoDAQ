@@ -1,4 +1,5 @@
 
+import sys
 from typing import Optional, Union, TYPE_CHECKING
 
 from qtpy import QtCore, QtWidgets
@@ -57,6 +58,23 @@ class CustomExt(DashboardMixin, CustomApp):
         self._module_and_data_saver: ModuleSaver = None  # type: ignore[assignment]  # to use only if you want to save data with
         #ordered with groups and with control modules, then call self.module_and_data_saver property
         # a bit complex to use but properly save things from control modules
+
+    @property
+    def extension_name(self) -> str:
+        """The name of the extension used in the names of the files it saves
+
+        The ``EXTENSION_NAME`` of its module, else the name of the internal extension in
+        :class:`~pymodaq.extensions.ExtensionEnum` (Scanner, Logger...), else :attr:`h5_base_group_name`.
+        """
+        name = getattr(sys.modules.get(type(self).__module__), 'EXTENSION_NAME', None)
+        if isinstance(name, str) and name:
+            return name
+        from pymodaq.extensions import internal_extensions  # lazy: pymodaq.extensions imports this module
+        for ext_name, klass in internal_extensions.items():
+            # by name, not identity: an extension started with python -m has its class in __main__
+            if type(self) is klass or type(self).__qualname__ == klass.__qualname__:
+                return ext_name
+        return self.h5_base_group_name
 
     @property
     def module_and_data_saver(self):

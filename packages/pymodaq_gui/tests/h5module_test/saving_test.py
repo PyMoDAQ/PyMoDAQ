@@ -12,7 +12,7 @@ from datetime import datetime
 
 from pymodaq_utils import utils
 from pymodaq_data.data import DataDim
-from pymodaq_data.h5modules import backends
+from pymodaq_data.h5modules import backends, file_naming
 
 from pymodaq_gui.h5modules import saving
 
@@ -67,19 +67,17 @@ class TestH5Saver:
         assert h5saver.get_attr(h5saver.raw_group, 'attr1') == 'attr1'
         utils.check_vals_in_iterable(h5saver.get_attr(h5saver.raw_group, 'attr2'), (10, 2))
 
-    def test_init_file(self, h5saver_scan, tmp_path):
+    def test_init_file(self, h5saver_scan, tmp_path, naming_defaults):
         h5saver = h5saver_scan
-        datetime_now = datetime.now()
-        date = datetime_now.date()
-        today = f'{date.year}{date.month:02d}{date.day:02d}'
+        today = datetime.now().date().strftime('%Y%m%d')
         base_path = tmp_path
         h5saver.settings.child(('base_path')).setValue(str(base_path))
         update_h5 = True
-        scan_path, current_scan_name, save_path = h5saver.update_file_paths(update_h5)
-        assert scan_path == tmp_path.joinpath(str(date.year)).joinpath(today).joinpath(f'Dataset_{today}_000')
+        folder, current_scan_name, save_path = h5saver.update_file_paths(update_h5)
+        experiment = file_naming.experiment_field(None)
+        assert folder == tmp_path / experiment / today
         assert current_scan_name == 'Scan000'
-
-        assert save_path == tmp_path.joinpath(str(date.year)).joinpath(today).joinpath(f'Dataset_{today}_000')
+        assert save_path == folder / f'{experiment}_scan_{today}_000.h5'
 
         h5saver.init_file(update_h5=update_h5)
         assert h5saver.h5_file is h5saver._h5file
@@ -87,7 +85,7 @@ class TestH5Saver:
         assert h5saver.get_scan_index() == 0
 
         h5saver.init_file(update_h5=update_h5)
-        assert h5saver.h5_file_path.joinpath(f'Dataset_{today}_000.h5').is_file()
+        assert h5saver.h5_file_path.joinpath(f'{experiment}_scan_{today}_001.h5').is_file()
         scan_group = h5saver.add_scan_group()
         assert h5saver.get_node_name(h5saver.get_last_scan()) == 'Scan000'
         assert h5saver.get_scan_index() == 0
@@ -98,6 +96,52 @@ class TestH5Saver:
         h5saver.init_file(update_h5=False)
         utils.check_vals_in_iterable(sorted(list(h5saver.get_children(h5saver.raw_group))),
                                      sorted(['Logger', 'Scan000', 'Scan001']))
+
+    def test_file_names_follow_experiment_and_module(self, tmp_path, monkeypatch, qtbot, naming_defaults):
+        monkeypatch.setattr(file_naming.CurrentExperiment, '_name', 'MOKE bench_2')
+        today = datetime.now().date().strftime('%Y%m%d')
+        saver = saving.H5Saver(save_type='logger', module_name='Data Mixer')
+        try:
+            saver.settings.child('base_path').setValue(str(tmp_path))
+            saver.init_file(update_h5=True)
+            expected = tmp_path / 'mokebench-2' / today / f'mokebench-2_datamixer_{today}_000.h5'
+            assert Path(saver.settings['current_h5_file']) == expected
+            assert expected.is_file()
+            assert saver.get_attr(saver.root(), 'experiment') == 'MOKE bench_2'
+            assert saver.get_attr(saver.root(), 'module') == 'Data Mixer'
+            saver.init_file(update_h5=True)
+            assert Path(saver.settings['current_h5_file']).name == f'mokebench-2_datamixer_{today}_001.h5'
+        finally:
+            saver.close_file()
+
+    def test_new_file_when_experiment_changes(self, tmp_path, monkeypatch, qtbot, naming_defaults):
+        monkeypatch.setattr(file_naming.CurrentExperiment, '_name', 'A')
+        saver = saving.H5Saver(module_name='Scanner')
+        try:
+            assert not saver.experiment_changed()  # no file yet
+            saver.settings.child('base_path').setValue(str(tmp_path))
+            saver.init_file(update_h5=True)
+            assert not saver.experiment_changed()
+            saver.close_file()
+            monkeypatch.setattr(file_naming.CurrentExperiment, '_name', 'B')
+            assert saver.experiment_changed()  # even with the file closed
+            saver.init_file(update_h5=True)
+            assert not saver.experiment_changed()
+            assert Path(saver.settings['current_h5_file']).parent.parent.name == 'b'
+            saver.experiment_name = 'fixed'
+            monkeypatch.setattr(file_naming.CurrentExperiment, '_name', 'C')
+            assert not saver.experiment_changed()
+        finally:
+            saver.close_file()
+
+    def test_explicit_experiment_name(self, tmp_path, monkeypatch, qtbot):
+        monkeypatch.setattr(file_naming.CurrentExperiment, '_name', 'other')
+        saver = saving.H5Saver(experiment_name='Kerr', module_name='Scanner')
+        assert saver.experiment_name == 'Kerr'
+        saver.experiment_name = None
+        assert saver.experiment_name == 'other'
+        saver.module_name = None
+        assert saver.module_name == saver.settings['base_name']
 
     def test_load_file(self, h5saver_scan, tmp_path):
         h5saver = h5saver_scan

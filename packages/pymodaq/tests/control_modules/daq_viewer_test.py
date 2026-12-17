@@ -9,6 +9,7 @@ import pytest
 from pytest import fixture, approx
 import qt_themes
 from pymodaq_data.data import DataToExport, DataRaw
+from pymodaq_data.h5modules import file_naming
 from pymodaq.control_modules.daq_viewer_ui.viewer_selector import SelectedModule
 from pymodaq.utils.gui_utils.loader_utils import create_load_daq_viewer
 from pymodaq_gui.utils.dock import DockArea
@@ -348,9 +349,9 @@ def test_background_toolbar_group_structure(ini_daq_viewer_ui):
 
 
 def test_save_current_defaults_to_dated_folder_with_prefilled_name(
-        ini_daq_viewer_without_ui, tmp_path, monkeypatch, request):
-    """save_current's dialog should default into today's dataset folder (not the bare
-    base path), with a timestamped .h5 name already filled in and the extension enforced."""
+        ini_daq_viewer_without_ui, tmp_path, monkeypatch, request, naming_defaults):
+    """save_current's dialog should default into the folder of the day of the experiment (not the bare
+    base path), with the name of the next file of this viewer filled in and the extension enforced."""
     prog, qtbot = ini_daq_viewer_without_ui
     prog._data_to_save_export = None
 
@@ -370,13 +371,14 @@ def test_save_current_defaults_to_dated_folder_with_prefilled_name(
         return ''  # simulate the user cancelling, so no actual save/grab is attempted
 
     monkeypatch.setattr(daqvm, 'select_file', fake_select_file)
-
     prog.save_current()
 
-    today = datetime.date.today()
-    expected_dir = tmp_path / str(today.year) / today.strftime('%Y%m%d')
+    today = datetime.date.today().strftime('%Y%m%d')
+    expected_dir = tmp_path / 'noexperiment' / today
     assert captured['start_path'].parent == expected_dir
-    assert captured['start_path'].name.startswith('Data_')
+    plugin = file_naming.clean_name(prog.detector.module_name)
+    assert captured['start_path'].name == f'noexperiment_viewer-{plugin}_{today}_000.h5'
+
     assert captured['start_path'].suffix == '.h5'
     assert captured['filter'] == 'HDF5 files (*.h5)'
     assert captured['force_save_extension'] is True
