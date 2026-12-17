@@ -363,17 +363,22 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         if h5saver is not None:
             h5saver.add_note(note)
 
-    def log_to_file(self, msg: str) -> None:
-        """Write a log entry, with its time, in the ``Logger`` array of the h5 file of the app (not to be mixed with the
-        python loggers nor with the journal of the notes)
+    def log_note(self, text: str, tag: str = '') -> NoteInfo:
+        """Log a note: it is written in the ``Logger`` array of the open h5 files and sent to the journal
 
-        Nothing is done if the file is not open (the app never opens or creates a file for it). The entry is written
-        directly, in the calling thread, not through the queue of the saver worker: call it from the thread of the user
-        interface, as the notes are written when no saver worker runs.
+        This is the same as pressing "Log note" in the Notes dock: the note is sent to the :class:`NoteEvents`, so every
+        listener gets it (the apps for their h5 file, the local notes file, a notebook gateway...). The note is linked
+        to the saving of this app, if one is running.
+
+        Returns
+        -------
+        NoteInfo
+            the note that was sent
         """
-        h5saver = self.h5_manager.opened_h5saver()
-        if h5saver is not None:
-            h5saver.add_log(msg)
+        saving_id = self.current_saving_id()
+        note = NoteInfo(text=text, tag=tag, groups=(saving_id,) if saving_id else ())
+        NoteEvents.notify_note(note)
+        return note
 
     @property
     def saving_reporter(self) -> Optional[SavingEventsMixin]:

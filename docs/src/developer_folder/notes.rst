@@ -37,7 +37,7 @@ thread of the sender.
 * Every ``CustomApp`` is a listener. If its h5 file is open, it writes the note in the ``/RawData/Logger`` string array
   of the file (:meth:`~pymodaq_data.h5modules.saving.H5SaverLowLevel.add_note`): one JSON text per note, with the time
   inside. The seconds since the epoch (UTC) are added at the same index in the ``Logger_time`` array, used as its time
-  axis. Every entry added with ``add_log`` (or ``CustomApp.log_to_file``) gets its time in the same way. In an old file whose
+  axis. Every entry added with ``add_log`` gets its time in the same way. In an old file whose
   ``Logger`` has no such axis, the axis is created at the first entry, with ``NaN`` for the older entries. When the app has a saver thread (``ExtensionWorker``), the note goes through the queue of that thread so
   it never overlaps the writing of data. An app never opens or creates a file for a note, and a file only holds the
   notes typed while it was open.
@@ -46,3 +46,6 @@ thread of the sender.
   :meth:`~pymodaq_gui.h5modules.saving.H5SaverBase.get_day_path`, the only place that knows how the saving folders
   are organised.
 * Your own listener can be registered with ``NoteEvents.register(name, on_note)``.
+
+From the code of an extension, ``CustomApp.log_note(text, tag='')`` does the same as the "Log note" button: it sends
+the note to the registry, linked to the saving of the app if one is running.

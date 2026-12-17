@@ -132,14 +132,15 @@ class TestCustomApp:
         NoteEvents.notify_note(NoteInfo('y'))
         assert len(h5saver.get_set_logger()) == 1
 
-    def test_log_to_file_forwards_to_the_open_file_with_a_time(self, app, h5saver):
-        app.log_to_file('nothing open')  # no file open: nothing happens, nothing is created
-        assert app.h5_manager.opened_h5saver() is None
-
+    def test_log_note_goes_to_the_listeners_and_the_file(self, app, h5saver):
         app.h5_manager._h5saver = h5saver
-        app.log_to_file('a log line')
-        app.log_to_file('another')
+        received = []
+        NoteEvents.register('test', received.append)
+        try:
+            note = app.log_note('laser back', tag='good')
+        finally:
+            NoteEvents.unregister('test')
 
-        assert list(h5saver.get_set_logger().read()) == ['a log line', 'another']
-        times = np.squeeze(h5saver.get_set_logger_time().read())
-        assert len(times) == 2 and not np.isnan(times).any()
+        assert received == [note] and note.tag == 'good' and note.groups == ()
+        assert [NoteInfo.from_json(t) for t in h5saver.get_set_logger().read()] == [note]
+        assert not np.isnan(np.squeeze(h5saver.get_set_logger_time().read())).any()
