@@ -110,6 +110,15 @@ def test_template_without_index(tmp_path, default_templates):
     assert file_naming.new_file_path(tmp_path, 'MOKE', 'Scanner', DAY).name == 'moke_scanner_20261217_001.h5'
 
 
+def test_template_with_escaped_index(tmp_path, default_templates):
+    """{{index}} is a literal text, not the field: the field is still added"""
+    default_templates.update(file_template='{experiment}_{{index}}')
+    first = file_naming.new_file_path(tmp_path, 'MOKE', 'Scanner', DAY)
+    first.touch()
+    second = file_naming.new_file_path(tmp_path, 'MOKE', 'Scanner', DAY)
+    assert second != first and not second.exists()
+
+
 def test_module_in_folder_template(tmp_path, default_templates):
     default_templates.update(folder_template='{experiment}/{module}/{date}')
     path = file_naming.new_file_path(tmp_path, 'MOKE', 'Scanner', DAY)

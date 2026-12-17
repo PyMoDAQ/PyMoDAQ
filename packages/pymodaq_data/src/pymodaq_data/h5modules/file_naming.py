@@ -30,6 +30,7 @@ attributes of the root of the h5 file (``experiment`` and ``module``). The previ
 """
 import datetime
 import re
+import string
 import unicodedata
 from pathlib import Path
 from typing import Optional, Union
@@ -88,7 +89,7 @@ def file_template() -> str:
     """The template of the file names. It must hold ``{index}``, otherwise a new file could never get a free name:
     ``_{index}`` is added at its end, with a warning, when it is missing"""
     template = _config_value('file_template', '{experiment}_{module}_{date}_{index}')
-    if '{index}' not in template:
+    if 'index' not in [field for _, field, _, _ in string.Formatter().parse(template) if field is not None]:
         logger.warning(f'The file_template "{template}" of the configuration has no {{index}} field, '
                        f'"{FIELD_SEPARATOR}{{index}}" is added at its end')
         template = f'{template}{FIELD_SEPARATOR}{{index}}'
