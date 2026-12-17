@@ -138,15 +138,19 @@ def folder_path(base_path: Union[str, Path], experiment: Optional[str] = None,
     return path
 
 
+# stands for the index field in a pattern: it cannot be in a template, unlike a literal "{{index}}"
+_INDEX_MARKER = '\x00'
+
+
 def file_stem(experiment: Optional[str], module: Optional[str], date: Optional[datetime.date] = None,
               index: Optional[int] = 0) -> str:
     """The name of a file without its extension
 
-    With ``index=None`` the ``{index}`` field is left as is, to be used as a pattern.
+    With ``index=None`` the index field is replaced by a marker character, to be used as a pattern.
     """
     if date is None:
         date = datetime.date.today()
-    index_text = '{index}' if index is None else f'{index:0{INDEX_DIGITS}d}'
+    index_text = _INDEX_MARKER if index is None else f'{index:0{INDEX_DIGITS}d}'
     return file_template().format(index=index_text, **_fields(experiment, module, date))
 
 
@@ -154,7 +158,7 @@ def existing_indexes(folder: Path, experiment: Optional[str], module: Optional[s
                      date: Optional[datetime.date] = None, suffix: str = '.h5') -> list:
     """The indexes already used in ``folder`` by the files of this experiment, module and day, sorted"""
     pattern = file_stem(experiment, module, date, index=None)
-    before, _, after = pattern.partition('{index}')
+    before, _, after = pattern.partition(_INDEX_MARKER)
     regex = re.compile(re.escape(before) + r'(\d+)' + re.escape(after) + re.escape(suffix) + '$')
     indexes = []
     if Path(folder).is_dir():
@@ -214,7 +218,7 @@ def notes_file_path(base_path: Union[str, Path], experiment: Optional[str] = Non
         date = datetime.date.today()
     folder = folder_path(base_path, experiment, date, create=True, module='notes')
     pattern = file_stem(experiment, 'notes', date, index=None)
-    stem = re.sub(re.escape(FIELD_SEPARATOR) + r'?\{index\}', '', pattern).strip(FIELD_SEPARATOR)
+    stem = re.sub(re.escape(FIELD_SEPARATOR) + '?' + _INDEX_MARKER, '', pattern).strip(FIELD_SEPARATOR)
     return folder / f'{stem}.jsonl'
 
 

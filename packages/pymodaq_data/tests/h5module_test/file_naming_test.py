@@ -115,8 +115,11 @@ def test_template_with_escaped_index(tmp_path, default_templates):
     default_templates.update(file_template='{experiment}_{{index}}')
     first = file_naming.new_file_path(tmp_path, 'MOKE', 'Scanner', DAY)
     first.touch()
+    assert first.name == 'moke_{index}_000.h5'
+    assert file_naming.last_file_path(tmp_path, 'MOKE', 'Scanner', DAY) == first
     second = file_naming.new_file_path(tmp_path, 'MOKE', 'Scanner', DAY)
-    assert second != first and not second.exists()
+    assert second.name == 'moke_{index}_001.h5'
+    assert file_naming.notes_file_path(tmp_path, 'MOKE', DAY).name == 'moke_{index}.jsonl'
 
 
 def test_module_in_folder_template(tmp_path, default_templates):
