@@ -62,9 +62,9 @@ thread of the sender.
   otherwise the app writes it itself. An app never opens or creates a file for a note, and a file only holds the
   notes typed while it was open.
 * :class:`~pymodaq_gui.h5modules.notes_file.NotesFile` writes one JSON line per note, always, in the file
-  ``notes_<YYYYMMDD>.jsonl`` of the folder of the day. This folder comes from
-  :meth:`~pymodaq_gui.h5modules.saving.H5SaverBase.get_day_path`, the only place that knows how the saving folders
-  are organised.
+  ``<experiment>_notes_<YYYYMMDD>.jsonl`` of the folder of the data of the experiment loaded in the dashboard, for the
+  day it was loaded (the notes of a night stay in one file). The folder and the name come from
+  :func:`~pymodaq_data.h5modules.file_naming.notes_file_path`, see :ref:`data_file_layout`.
 * Your own listener can be registered with ``NoteEvents.register(name, on_note)``.
 
 From the code of an extension, ``CustomApp.log_note(text, tag='', author=None)`` does the same as the "Log note" button: it sends

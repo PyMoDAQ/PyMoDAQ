@@ -9,7 +9,6 @@ from __future__ import annotations
 from abc import ABC
 from importlib import import_module
 
-import datetime
 import os
 from pathlib import Path
 import sys
@@ -36,6 +35,7 @@ from pymodaq_gui.h5modules.browsing import browse_data
 from pymodaq_gui.h5modules.saving import H5Saver
 from pymodaq.utils.h5modules import module_saving
 from pymodaq_data.h5modules.backends import Node, SaveType
+from pymodaq_data.h5modules import file_naming
 from pymodaq_utils.utils import ThreadCommand, find_dict_in_list_from_key_val
 
 from pymodaq_gui.parameter import Parameter
@@ -338,6 +338,10 @@ class DAQ_Viewer(ParameterControlModule):
         if self.ui is not None:
             self.ui.detector = det
 
+    def _plugin_suffix(self) -> str:
+        detector = getattr(self, '_detector', None)
+        return detector.module_name if detector is not None else ''
+
     @property
     def daq_type(self) -> DAQTypesEnum:
         """Get/Set the daq_type as a DAQTypesEnum
@@ -559,19 +563,16 @@ class DAQ_Viewer(ParameterControlModule):
     def save_current(self):
         """Save current data into a h5file.
 
-        Defaults the save dialog to today's dataset folder (``base_path/<year>/<YYYYMMDD>/``,
-        the same dated layout used everywhere else saving happens, instead of the bare
-        base path) with a timestamped filename already filled in, and restricts/forces
-        the .h5 extension.
+        Defaults the save dialog to the folder of the day of the current experiment, with the name of the next
+        file of this module filled in (the same folders and names as everywhere else saving happens, see
+        :mod:`pymodaq_data.h5modules.file_naming`), and restricts/forces the .h5 extension.
         """
         self._do_save_data = True
         base_path = Path(config('data', 'data_saving', 'h5file', 'save_path'))
-        today = datetime.date.today()
-        year_path = H5Saver.find_part_in_path_and_subpath(base_path, part=str(today.year), create=True)
-        day_path = H5Saver.find_part_in_path_and_subpath(year_path, part=today.strftime('%Y%m%d'), create=True)
-        default_name = datetime.datetime.now().strftime('Data_%Y%m%d_%H_%M_%S.h5')
+        default_path = file_naming.new_file_path(base_path, file_naming.CurrentExperiment.name(),
+                                                 self._saving_module_name())
 
-        pathname = select_file(start_path=day_path / default_name, save=True, ext='h5',
+        pathname = select_file(start_path=default_path, save=True, ext='h5',
                                filter='HDF5 files (*.h5)', force_save_extension=True)
         if not pathname:
             self._do_save_data = False
