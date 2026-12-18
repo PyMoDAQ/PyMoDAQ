@@ -158,3 +158,31 @@ def test_swmr_active_on_each_new_file(module_saving_in_tmp_path):
     assert not h5saver.is_swmr_active
     module.append_data(make_dte())
     assert h5saver.is_swmr_active
+
+
+def test_quit_closes_the_file(module_saving_in_tmp_path):
+    """Quitting while continuous saving is on closes the file like turning saving off:
+    it used to stay open, flagged as written to, with the attributes SWMR defers (array
+    shapes, axis sizes) never written."""
+    import h5py
+    module, _ = module_saving_in_tmp_path
+    module.setup_continuous_saving(init=True)
+    module.settings.child('saver_settings', 'backend', 'swmr_options', 'enable_swmr').setValue(True)
+    module.settings.child('saver_settings', 'do_save').setValue(True)
+    h5saver = module._h5saver_continuous
+    path = h5saver.settings['current_h5_file']
+    for _ in range(3):
+        module.append_data(make_dte())
+    assert h5saver.is_swmr_active
+
+    module.quit_fun()
+
+    assert not h5saver.isopen()
+    assert module.settings['saver_settings', 'do_save'] is False
+    with h5py.File(path, 'r') as h5file:  # fails if the file is still flagged as written to
+        assert not h5file.attrs['swmr_active']
+        arrays = []
+        h5file.visititems(lambda name, node: arrays.append(node)
+                          if isinstance(node, h5py.Dataset) and 'EnlData' in name else None)
+        assert arrays and all(node.shape[0] == 3 for node in arrays)
+        assert all(f'"({node.shape[0]}, ' in node.attrs['shape'] for node in arrays)
