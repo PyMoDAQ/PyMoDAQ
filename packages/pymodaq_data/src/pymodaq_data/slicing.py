@@ -19,8 +19,11 @@ class SpecialSlicers(object):
         self.obj = obj
 
     def __getitem__(self, slices) -> Union['DataWithAxes', 'Axis']:
-        if hasattr(self.obj, 'axes') and self.obj.distribution.name == 'spread' and not self.is_index:
-            raise NotImplementedError('Impossible to slice by value a spread data object')
+        if (hasattr(self.obj, 'axes') and self.obj.distribution.name == 'spread' and not self.is_index
+                and self.is_navigation):
+            # the navigation axes of spread data hold one value per point, in no order: no value range to slice.
+            # Their signal axes are ordinary ones
+            raise NotImplementedError('Impossible to slice by value the navigation axes of a spread data object')
         return self.obj._slicer(slices, self.is_navigation, is_index=self.is_index)
 
 
