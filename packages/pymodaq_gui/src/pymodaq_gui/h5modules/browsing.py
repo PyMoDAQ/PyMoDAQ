@@ -194,6 +194,29 @@ class View(QObject):
             self.h5file_tree.tree.setItemWidget(item['item'], 1, widget)
 
 
+def _file_identity(filepath: Path):
+    """What tells a file from another one created at the same path (None if it does not exist)"""
+    try:
+        stat = os.stat(filepath)
+    except OSError:
+        return None
+    return stat.st_dev, stat.st_ino
+
+
+def _restore_reader(browser, filepath: Path):
+    """Reopen the file for reading after it has been opened for writing
+
+    A failure is logged and the file is remembered: F5 (refresh) opens it again.
+    """
+    try:
+        browser.h5utils.close_file()
+        browser.h5utils.open_file(filepath, 'r', locking=False)
+        browser._lost_reader_path = None
+    except Exception:
+        browser._lost_reader_path = filepath
+        logger.exception(f'Could not reopen {filepath} for reading, press F5 once it is available')
+
+
 class H5Browser(CustomApp):
     """ App used to explore h5 files, plot and export subdatas
 
@@ -224,6 +247,7 @@ class H5Browser(CustomApp):
 
         self._swmr = swmr
         self._file_is_external = False  # True when h5file was passed by caller (shared handle)
+        self._lost_reader_path = None  # file whose read handle could not be restored after adding a comment
         self.current_node_path = None
         self.semantics_key = NO_SEMANTICS  # selected ontology: '' (none), a registered name or a file path
         self._semantics = None  # the corresponding provider (None: default behaviour)
@@ -356,7 +380,13 @@ class H5Browser(CustomApp):
         The tree is then repopulated and expanded.
         """
         try:
-            if not self.h5utils.isopen():
+            lost_path = getattr(self, '_lost_reader_path', None)
+            if lost_path is not None:
+                # a previous comment could not restore the reader: open it again
+                self.h5utils.close_file()
+                self.h5utils.open_file(lost_path, 'r', swmr_mode=self._swmr, locking=False)
+                self._lost_reader_path = None
+            elif not self.h5utils.isopen():
                 return
 
             filepath = Path(self.h5utils.h5file.filename)
@@ -371,11 +401,10 @@ class H5Browser(CustomApp):
                 # from the already-open handle so any flushed data becomes visible.
                 pass
             else:
-                # Re-open the file to pick up changes
+                # Keep the same reader settings as load_file. A persistent
+                # writer here prevents other programs from reading on Windows.
                 self.h5utils.close_file()
-                mode = 'r' if self._swmr else 'r+'
-                self.h5utils.open_file(filepath, mode,
-                                       swmr_mode=self._swmr)
+                self.h5utils.open_file(filepath, 'r', swmr_mode=self._swmr, locking=False)
 
             self.data_loader = data_saving.DataLoader(self.h5utils)
             self.populate_tree()
@@ -405,7 +434,8 @@ class H5Browser(CustomApp):
         ----------
         status: bool
         comment: str
-            The comment to be added in a comment attribute to the current node path
+            The comment to be appended to the comment attribute of the current node path. If empty, the user edits
+            the whole comment
 
         See Also
         --------
@@ -418,15 +448,46 @@ class H5Browser(CustomApp):
                 tmp = node.attrs['comments']
             else:
                 tmp = ''
-            if comment == '':
+            append = comment != ''
+            if not append:
                 text, res = QtWidgets.QInputDialog.getMultiLineText(None, 'Enter comments', 'Enter comments here:', tmp)
-                if res and text != '':
-                    comment = text
-                node.attrs['comments'] = comment
+                if not res:
+                    return
+                comment = text
             else:
-                node.attrs['comments'] = tmp + comment
+                comment = tmp + comment
 
-            self.h5utils.flush()
+            if self._file_is_external:
+                # The caller owns this handle and its access mode.
+                node.attrs['comments'] = comment
+                self.h5utils.flush()
+                return
+
+            if self.h5utils.swmr_mode:
+                logger.warning('Cannot add comments while reading a live SWMR file')
+                return
+
+            # Reopening invalidates the selected node. Resolve it by path while the file is writable, only if it is
+            # still the same file, then restore the reader even on error.
+            filepath = Path(self.h5utils.h5file.filename)
+            identity = _file_identity(filepath)
+            node_path = self.current_node_path
+            self.h5utils.close_file()
+            try:
+                self.h5utils.open_file(filepath, 'r+')
+                if _file_identity(filepath) != identity:
+                    raise RuntimeError(f'{filepath} has been replaced while editing: the comment was not saved')
+                node = self.h5utils.get_node(node_path)
+                if append:
+                    # another writer may have changed the comment since it was read
+                    if 'comments' in node.attrs.attrs_name:
+                        comment = node.attrs['comments'] + comment[len(tmp):]
+                    else:
+                        comment = comment[len(tmp):]
+                node.attrs['comments'] = comment
+                self.h5utils.flush()
+            finally:
+                _restore_reader(self, filepath)
 
         except Exception as e:
             logger.exception(str(e))
