@@ -82,8 +82,20 @@ class TestH5SaverLowLevel:
         assert logger_array.read() == LOGS
 
     def test_add_string_array(self, h5saver_lowlevel):
-        #todo
-        pass
+        h5saver = h5saver_lowlevel
+        array = h5saver.add_string_array(h5saver.raw_group, 'Strings', title='my strings',
+                                         metadata=dict(extra='value'))
+
+        assert h5saver.get_node_path(array) == '/RawData/Strings'
+        assert h5saver.get_node(h5saver.raw_group, 'Strings') is not None
+        assert tuple(array.attrs['shape']) == (0,)
+        assert array.attrs['data_type'] == 'strings'
+        assert array.attrs['extra'] == 'value'
+        assert array.attrs['TITLE'] == 'my strings'
+
+        for msg in ['a', 'bc']:
+            array.append(msg)
+        assert array.read() == ['a', 'bc']
 
     def test_add_array_default_fill_is_from_config(self, h5saver_lowlevel):
         h5saver = h5saver_lowlevel
@@ -146,6 +158,31 @@ class TestH5SaverLowLevel:
         assert np.allclose(array.read(), 0.0)
 
     def test_incremental_group(self, h5saver_lowlevel):
-        # "todo
         h5saver = h5saver_lowlevel
+        settings = '<settings/>'
+
+        first = h5saver.add_incremental_group('detector', h5saver.raw_group, title='first',
+                                              settings_as_xml=settings, metadata=dict(extra=3))
+        assert h5saver.get_node_path(first) == '/RawData/Detector000'
+        assert first.attrs['type'] == 'detector'
+        assert first.attrs['settings'] == settings
+        assert first.attrs['extra'] == 3
+        assert first.attrs['TITLE'] == 'first'
+
+        # the increment follows the last existing group of the same type, via GroupType enum too
+        second = h5saver.add_incremental_group(saving.GroupType['detector'], h5saver.raw_group)
+        assert h5saver.get_node_path(second) == '/RawData/Detector001'
+        assert second.attrs['type'] == 'detector'
+
+        # another type has its own counter
+        other = h5saver.add_incremental_group('scan', h5saver.raw_group)
+        assert h5saver.get_node_path(other) == '/RawData/Scan000'
+        assert other.attrs['type'] == 'scan'
+
+        # 'ch' groups are saved with an empty type
+        channel = h5saver.add_incremental_group('ch', first)
+        assert h5saver.get_node_path(channel) == '/RawData/Detector000/Ch000'
+        assert channel.attrs['type'] == ''
+
+        assert h5saver.get_last_group(h5saver.raw_group, 'detector') == second
 

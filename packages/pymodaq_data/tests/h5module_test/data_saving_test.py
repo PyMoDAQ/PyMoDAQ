@@ -672,8 +672,56 @@ class TestUnitsAndExtraAttributesInAllSavers:
 
 
 class TestDataToExportSaver:
-    def test_save(self, create_h5_with_data_to_export):
+    def test_save(self, create_h5_with_data_to_export, init_data_to_export):
         h5saver = create_h5_with_data_to_export
+        dte = init_data_to_export
+        base = '/RawData/MyDet'
+
+        nodes = {node.path: node for node in h5saver.walk_nodes(base)}
+        arrays = {path: node for path, node in nodes.items()
+                  if 'data_type' in node.attrs and node.attrs['data_type'] in ('data', 'axis', 'error')}
+        # the det group, 3 dim groups, 4 channel groups, 15 arrays (data, axes, errors)
+        assert len(nodes) == 1 + 3 + 4 + 15
+        assert sorted(arrays) == sorted(
+            f'{base}/{dim}/{ch}/{name}' for dim, ch, name in [
+                ('Data2D', 'CH00', 'Data00'), ('Data2D', 'CH00', 'Data01'),
+                ('Data2D', 'CH00', 'Axis00'), ('Data2D', 'CH00', 'Axis01'),
+                ('Data2D', 'CH00', 'ErrorBar00'), ('Data2D', 'CH00', 'ErrorBar01'),
+                ('Data1D', 'CH00', 'Data00'), ('Data1D', 'CH00', 'Data01'),
+                ('Data1D', 'CH00', 'Axis00'),
+                ('Data0D', 'CH00', 'Data00'), ('Data0D', 'CH00', 'Data01'),
+                ('Data0D', 'CH00', 'ErrorBar00'), ('Data0D', 'CH00', 'ErrorBar01'),
+                ('Data0D', 'CH01', 'Data00'), ('Data0D', 'CH01', 'Data01')])
+
+        dwa2d = dte.get_data_from_name('mydata2D')
+        dwa1d = dte.get_data_from_name('mydata1D')
+        dwa0d = dte.get_data_from_name('mydata0D')
+        for ind in range(2):
+            node = h5saver.get_node(f'{base}/Data2D/CH00/Data0{ind}')
+            assert node.attrs['shape'] == DATA2D.shape
+            assert np.array_equal(node.read(), DATA2D)
+            err = h5saver.get_node(f'{base}/Data2D/CH00/ErrorBar0{ind}')
+            assert err.attrs['shape'] == DATA2D.shape
+            assert np.allclose(err.read(), dwa2d.errors[ind])
+
+            node = h5saver.get_node(f'{base}/Data1D/CH00/Data0{ind}')
+            assert node.attrs['shape'] == DATA1D.shape
+            assert np.array_equal(node.read(), DATA1D)
+
+            node = h5saver.get_node(f'{base}/Data0D/CH00/Data0{ind}')
+            assert node.attrs['shape'] == (1,)
+            assert np.allclose(node.read(), DATA0D)
+            err = h5saver.get_node(f'{base}/Data0D/CH00/ErrorBar0{ind}')
+            assert np.allclose(err.read(), dwa0d.errors[ind])
+
+            node = h5saver.get_node(f'{base}/Data0D/CH01/Data0{ind}')
+            assert np.allclose(node.read(), DATA0D)
+
+        for ind, axis in enumerate(dwa2d.axes):
+            node = h5saver.get_node(f'{base}/Data2D/CH00/Axis0{ind}')
+            assert np.allclose(node.read(), axis.get_data())
+        assert np.allclose(h5saver.get_node(f'{base}/Data1D/CH00/Axis00').read(),
+                           dwa1d.axes[0].get_data())
 
 
 class TestDataToExportSaverSettings:
@@ -818,7 +866,43 @@ class TestDataToExportExtendedSaver:
         INDEXES = [4, 3]
         data_saver.add_nav_axes(det_group, nav_axes)
         data_saver.add_data(det_group, data_to_export, INDEXES)
-        pass
+
+        base = '/RawData/MyDet'
+        nodes = {node.path: node for node in h5saver.walk_nodes(base)}
+        arrays = {path: node for path, node in nodes.items()
+                  if 'data_type' in node.attrs and node.attrs['data_type'] in ('data', 'axis', 'error')}
+        # det group + NavAxes + 3 dim groups + 4 channel groups + 2 nav axes + 15 data/axis/error arrays
+        assert len(nodes) == 1 + 1 + 3 + 4 + 2 + 15
+        assert len(arrays) == 2 + 15
+
+        for ind, axis in enumerate(nav_axes):
+            node = h5saver.get_node(f'{base}/NavAxes/Axis0{ind}')
+            assert node.attrs['shape'] == (EXT_SHAPE[ind],)
+            assert np.array_equal(node.read(), axis.get_data())
+
+        # shape of every data/error array is the extended shape + the shape of the saved data
+        expected = {'Data2D/CH00': DATA2D.shape, 'Data1D/CH00': DATA1D.shape,
+                    'Data0D/CH00': (), 'Data0D/CH01': ()}
+        n_checked = 0
+        for group, data_shape in expected.items():
+            for node in [n for n in arrays.values()
+                         if n.path.startswith(f'{base}/{group}/')
+                         and n.attrs['data_type'] in ('data', 'error')]:
+                assert node.attrs['shape'] == EXT_SHAPE + data_shape
+                n_checked += 1
+        assert n_checked == 12  # 2D data+err (4), 1D data (2), 0D CH00 data+err (4), 0D CH01 data (2)
+
+        for ind in range(2):
+            arr = h5saver.get_node(f'{base}/Data2D/CH00/Data0{ind}').read()
+            assert np.array_equal(arr[tuple(INDEXES)], DATA2D)
+            err = h5saver.get_node(f'{base}/Data2D/CH00/ErrorBar0{ind}').read()
+            assert np.allclose(err[tuple(INDEXES)], data_to_export.get_data_from_name('mydata2D').errors[ind])
+            arr = h5saver.get_node(f'{base}/Data1D/CH00/Data0{ind}').read()
+            assert np.array_equal(arr[tuple(INDEXES)], DATA1D)
+            arr = h5saver.get_node(f'{base}/Data0D/CH00/Data0{ind}').read()
+            assert np.allclose(arr[tuple(INDEXES)], DATA0D)
+            arr = h5saver.get_node(f'{base}/Data0D/CH01/Data0{ind}').read()
+            assert np.allclose(arr[tuple(INDEXES)], DATA0D)
 
     def test_fill_value_nan_unwritten_positions(self, h5saver_lowlevel):
         """NaN fill: positions not yet written contain NaN; written position has real data."""
