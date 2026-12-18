@@ -276,6 +276,7 @@ class TestDoScan:
         scan.scan_acquisition.busy = False
         scan.batch_started = False
         scan._experiment_applied.return_value = True
+        scan.scan_acquisition.chart.ready = True
         scan.is_action_enabled.return_value = False  # e.g. the previous scan has just ended: not re-enabled yet
         return scan
 
@@ -289,12 +290,14 @@ class TestDoScan:
         DAQScan.do_scan(scan, True)
         scan.start_scan.assert_called_once()
 
-    @pytest.mark.parametrize('refusal', ['busy', 'batch', 'no experiment'])
+    @pytest.mark.parametrize('refusal', ['busy', 'batch', 'not initialized', 'no experiment'])
     def test_does_nothing_while_it_cannot_start(self, scan, refusal):
         if refusal == 'busy':
             scan.scan_acquisition.busy = True
         elif refusal == 'batch':
             scan.batch_started = True
+        elif refusal == 'not initialized':  # an initialization added with add_initialization is not done
+            scan.scan_acquisition.chart.ready = False
         else:
             scan._experiment_applied.return_value = False
         DAQScan.do_scan(scan, True)

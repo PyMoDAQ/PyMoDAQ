@@ -1444,7 +1444,8 @@ class DAQScan(CustomExt):
         ----------
         start_scan: bool
             If True, start a scan as the START action does. If a scan is still running or saving its data, a batch is
-            running or no experiment is applied, nothing is done and a warning is logged. If False, trigger the STOP
+            running, an initialization added with ``add_initialization`` is not done or no experiment is applied,
+            nothing is done and a warning is logged. If False, trigger the STOP
             action.
 
         Notes
@@ -1453,8 +1454,10 @@ class DAQScan(CustomExt):
         loop's next turn only: a scan can be started right after the previous one ended (from ``scan_done_signal``).
         """
         if start_scan:
-            if self.scan_acquisition.busy or self.batch_started or not self._experiment_applied():
-                logger.warning('Cannot start a scan: a scan is running or no experiment is applied')
+            if (self.scan_acquisition.busy or self.batch_started or not self.scan_acquisition.chart.ready
+                    or not self._experiment_applied()):
+                logger.warning('Cannot start a scan: a scan is running, an initialization is not done or no '
+                               'experiment is applied')
                 return
             self.start_scan()
         elif self.scan_acquisition.busy:  # not through the Stop action: enabled only at the chart's next turn
