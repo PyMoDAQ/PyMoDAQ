@@ -267,7 +267,7 @@ class TestScannerProcessData:
 
 class TestDoScan:
     """do_scan must not raise whatever the state of the scan (issue #1503), and reads the worker, not the START
-    action, which follows the workflow chart at the event loop's next turn only"""
+    action, which follows the workflow chart: it may not have moved yet"""
 
     @pytest.fixture
     def scan(self):

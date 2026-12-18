@@ -158,8 +158,9 @@ class ExtensionWorker(QObject):
     def busy(self) -> bool:
         """True from :meth:`start` until the end of the saving (:meth:`terminate_workers`), paused or not
 
-        Unlike the chart, whose transitions are applied at the event loop's next turn, it is current on the line
-        that starts or ends the run: check it before starting the worker from code.
+        It is current on the line that starts or ends the run, also where the chart has not moved yet (called from
+        one of the chart's listeners, or before its machine has started), and it stays True while the run stops and
+        saves: check it before starting the worker from code.
         """
         return self._busy
 
@@ -246,7 +247,7 @@ class ExtensionWorker(QObject):
 
         self._busy = True
         self.chart.start()
-        if self._app.has_action('start'):  # at once, also when bound: the chart disables it at the next turn only
+        if self._app.has_action('start'):  # at once, also when bound: the chart may not have moved yet (see busy)
             self._app.set_action_enabled('start', False)
         try:
             self._init_saver_worker_and_start_it()

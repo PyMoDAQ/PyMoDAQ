@@ -45,10 +45,11 @@ combination of them. :class:`StateChart` is the machinery they share.
 any an app adds. Each action is enabled, and checked, from the chart's state, never by hand; a click calls the app's
 slot, which may refuse, then moves the chart.
 
-Transitions are processed by the Qt event loop: the state changes once control returns to it, not on the line that calls
-the transition. Reading the state (:attr:`WorkflowChart.state`) is always current. The machine itself starts at the
-event loop's next turn: until then the chart is in its initial state, and a transition called meanwhile is applied once
-it has started.
+A transition is applied on the line that calls it: the state (:attr:`WorkflowChart.state`), the actions bound and the
+status bar have followed it when the call returns. Called from a slot the chart runs for another transition (a
+``state_changed`` listener), it is applied once that one is done, still before the outer call returns. The machine
+itself starts at the event loop's next turn: until then the chart is in its initial state, and a transition called
+meanwhile is applied once it has started.
 """
 from __future__ import annotations
 
@@ -196,8 +197,8 @@ class StateChart(QObject):
         return getattr(self, f'_{name}')
 
     def trigger(self, name: str) -> None:
-        """Take the transition *name* (what its method does): applied at the event loop's next turn, if allowed from
-        the state the chart is then in"""
+        """Take the transition *name* (what its method does), if allowed from the state the chart is in: at once, or
+        once the transition being applied is done (called from one of its slots), or once the machine has started"""
         if name not in self.transition_names:
             raise ValueError(f'{type(self).__name__} has no transition {name!r}')
         if self._held is not None:

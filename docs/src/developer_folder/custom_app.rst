@@ -399,13 +399,15 @@ give your own to check things first, ending up calling them:
 In a ``CustomExt``, Start also waits for an experiment to be applied in the Dashboard; pass
 ``needs_experiment=False`` for an extension without instruments.
 
-**From code**, mind that the chart moves at the event loop's next turn, not on the line that calls the transition:
-the actions, ``workflow_chart.state`` and the status bar follow it then. To know at once whether a worker's run is
-on, read ``worker.busy``: True from its ``start`` until the end of its saving. The worker also disables Start on the
-line that starts it. ``DAQScan.do_scan`` checks ``busy``, not the Start action, so a script can start the next scan from
-``scan_done_signal``. If the setup of a run raises in the worker's ``start`` (the file cannot be opened, for
-instance), what was set up is undone, the chart goes back to IDLE, the exception is logged and the worker emits
-``start_failed(message)`` (``busy`` is then False).
+**From code**, a transition is applied on the line that calls it: the actions, ``workflow_chart.state`` and the status
+bar have followed it when the call returns. Two exceptions: called from one of the chart's listeners
+(``state_changed``), it is applied once the transition being applied is done; called before the chart's machine has
+started (at the event loop's next turn after the chart is made), it is applied once it has. To know on every line
+whether a worker's run is on, read ``worker.busy``: True from its ``start`` until the end of its saving. The worker
+also disables Start on the line that starts it. ``DAQScan.do_scan`` checks ``busy``, not the Start action, so a script
+can start the next scan from ``scan_done_signal``. If the setup of a run raises in the worker's ``start`` (the file
+cannot be opened, for instance), what was set up is undone, the chart goes back to IDLE, the exception is logged and
+the worker emits ``start_failed(message)`` (``busy`` is then False).
 
 A chart of your own
 +++++++++++++++++++

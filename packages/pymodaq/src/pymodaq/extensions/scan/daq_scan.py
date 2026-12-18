@@ -1450,8 +1450,10 @@ class DAQScan(CustomExt):
 
         Notes
         -----
-        It checks the scan worker rather than the START action, whose state follows the workflow chart at the event
-        loop's next turn only: a scan can be started right after the previous one ended (from ``scan_done_signal``).
+        It checks the scan worker rather than the START action: the worker is current on every line (see
+        ``ExtensionWorker.busy``), the action follows the workflow chart, which may not have moved yet when this is
+        called from one of its listeners. A scan can be started right after the previous one ended (from
+        ``scan_done_signal``).
         """
         if start_scan:
             if (self.scan_acquisition.busy or self.batch_started or not self.scan_acquisition.chart.ready
@@ -1460,7 +1462,7 @@ class DAQScan(CustomExt):
                                'experiment is applied')
                 return
             self.start_scan()
-        elif self.scan_acquisition.busy:  # not through the Stop action: enabled only at the chart's next turn
+        elif self.scan_acquisition.busy:  # not through the Stop action: it follows the chart, which may not have moved
             self.stop_scan()
 
 
