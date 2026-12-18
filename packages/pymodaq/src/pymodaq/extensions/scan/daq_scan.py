@@ -1107,6 +1107,9 @@ class DAQScan(CustomExt):
                 except Exception:
                     pass
 
+            saving_error = self.scan_acquisition.saving_error
+            if saving_error:  # not the next scan of a batch on a file in an unknown state
+                self.end_scan_batch()
             if self.batch_started:  # the next scan of the batch, if any (else the batch ends here)
                 self.ind_batch += 1
                 self.loop_scan_batch()
@@ -1114,6 +1117,8 @@ class DAQScan(CustomExt):
                 if self.settings['scan_options', 'go_to_ini_positions']:
                     self.set_ini_positions()
                 self._give_controls_back()
+            if saving_error:
+                self.status_manager.set_permanent_status(f'The saving of the scan failed: {saving_error}')
             # last: a script may start the next scan from it, nothing of this scan's end must come after
             self.scan_done_signal.emit()
 

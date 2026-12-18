@@ -229,16 +229,22 @@ def test_the_run_ends_even_if_the_end_of_its_saving_raises(qtbot):
     worker._start = lambda: None
     worker.saver_worker = SimpleNamespace(n_jobs_done_signal=SimpleNamespace(disconnect=lambda slot: None))
     worker.thread_manager.exit_worker_thread = lambda name, **kwargs: None
-    worker._current_saving_id = lambda: None
+    worker._current_saving_id = lambda: 'scan-1'
     worker._take_snapshot = lambda saving_id: None
+    ended, terminated = [], []
+    app.notify_saving_end = lambda snapshot_path, saving_id: ended.append(saving_id)
     app.h5_manager = SimpleNamespace(close_file=lambda: (_ for _ in ()).throw(OSError('disk full')))
     app.settings = {}
+    worker.workers_terminated.connect(lambda: terminated.append(worker.saving_error))
     app.bind_workflow_actions(worker)
     wait(qtbot, worker, IDLE)
     worker.start()
     wait(qtbot, worker, RUNNING)
-    with pytest.raises(OSError):
-        worker.terminate_workers()
+    worker.terminate_workers()  # not raised: it runs in a slot, where PyQt aborts the application on an exception
+    assert terminated == ['disk full']  # the app is told, in _on_workers_terminated (DAQScan ends its batch)
+    assert ended == ['scan-1']  # the saving is over all the same: no listener waits for it forever
     assert not worker.busy  # a later scan can start
     wait(qtbot, worker, IDLE)
+    worker.start()
+    assert worker.saving_error == ''  # a new run
     worker.chart.machine.stop()

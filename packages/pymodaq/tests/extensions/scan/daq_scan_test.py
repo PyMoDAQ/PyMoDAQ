@@ -364,10 +364,24 @@ class TestScanDone:
         """A script may start the next scan from it: nothing of this scan's end must come after"""
         scan = MagicMock()
         scan.batch_started = False
+        scan.scan_acquisition.saving_error = ''
         DAQScan.thread_status(scan, ThreadCommand('Scan_done'))
         names = [call[0] for call in scan.mock_calls]
         assert names.index('scan_done_signal.emit') > names.index('_give_controls_back')
         assert names.index('scan_done_signal.emit') > names.index('h5_manager.close_file')
+
+
+    def test_a_scan_whose_saving_failed_ends_the_batch(self):
+        scan = MagicMock()
+        scan.batch_started = True
+        scan.ind_batch = 0
+        scan.scan_acquisition.saving_error = 'disk full'
+        scan.end_scan_batch.side_effect = lambda: DAQScan.end_scan_batch(scan)
+        DAQScan.thread_status(scan, ThreadCommand('Scan_done'))
+        assert not scan.batch_started
+        scan.loop_scan_batch.assert_not_called()  # not the next scan on a file in an unknown state
+        scan.status_manager.set_permanent_status.assert_called_with('The saving of the scan failed: disk full')
+        scan.scan_done_signal.emit.assert_called_once()  # a script waiting for the scan is told all the same
 
 
 class TestStartScan:

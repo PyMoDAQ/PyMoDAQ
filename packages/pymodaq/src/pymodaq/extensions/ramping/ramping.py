@@ -650,7 +650,8 @@ class RampingWorker(ExtensionWorker):
 
     def _on_workers_terminated(self):
         self.h5_browser.live = False
-        self.h5_browser.update_settings_from_file(self.h5_manager.get_h5saver(mode='r').file_path)
+        if not self.saving_error:  # else the file may not be readable
+            self.h5_browser.update_settings_from_file(self.h5_manager.get_h5saver(mode='r').file_path)
 
 
 def main():

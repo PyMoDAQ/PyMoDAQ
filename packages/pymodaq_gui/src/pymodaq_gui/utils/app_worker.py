@@ -139,6 +139,9 @@ class ExtensionWorker(QObject):
 
         self._running = False
         self._busy = False
+        #: why the end of the last run's saving failed (flush, close, picture...), '' if it did not: read it in
+        #: :meth:`_on_workers_terminated`
+        self.saving_error = ''
         self.workers_terminated.connect(self._on_workers_terminated)
 
         #: the worker's lifecycle: start, pause / resume and stop move it, the end of the saving finishes it
@@ -242,6 +245,7 @@ class ExtensionWorker(QObject):
 
     def start(self):
         self._running = True
+        self.saving_error = ''
         for worker_name in self.thread_manager.n_jobs:
             self.thread_manager.n_jobs[worker_name] = 0
 
@@ -415,23 +419,34 @@ class ExtensionWorker(QObject):
         self.thread_manager.exit_worker_thread(SaverWorker.name, delete_worker=True)
 
         # 4 taking a picture of the extension, flushing/closing the file to be able to create new groups...
+        # An error is logged and kept in saving_error, not raised: this runs in a slot, where PyQt aborts the
+        # application on an exception. The run is over all the same: not busy for good
+        saving_id, snapshot_path = None, None
         try:
             saving_id = self._current_saving_id()
             snapshot_path = self._take_snapshot(saving_id)
             self.h5_manager.close_file()
             self.h5_manager.update_file_status_led()
+        except Exception as error:
+            logger.exception(f'The saving could not end: {error}')
+            self.saving_error = str(error) or type(error).__name__
+            self._update_status(f'The saving could not end: {self.saving_error}')
+        try:  # over, failed or not: no listener waits for it forever
             self._end_saving(snapshot_path, saving_id)
-        finally:  # the run is over even if the end of its saving raised: not busy for good
-            # 5 updating GUI info. The worker first: the chart is IDLE on the line that finishes it, and a listener
-            # may start the next run right then
-            self.settings[SaverWorker.worker_setting_name, 'worker_running'] = False
-            if self.has_data_processor:
-                self.settings[self._processor_worker_class.worker_setting_name, 'worker_running'] = False
-            self._busy = False
-            if self._app.has_action(WorkFlowActions.START) and not self._actions_bound:
-                self._app.set_action_enabled(WorkFlowActions.START, True)
-            self.chart.finish()
-            self.workers_terminated.emit()
+        except Exception as error:
+            logger.exception(f'Could not tell the end of the saving: {error}')
+            self.saving_error = self.saving_error or str(error) or type(error).__name__
+
+        # 5 updating GUI info. The worker first: the chart is IDLE on the line that finishes it, and a listener
+        # may start the next run right then
+        self.settings[SaverWorker.worker_setting_name, 'worker_running'] = False
+        if self.has_data_processor:
+            self.settings[self._processor_worker_class.worker_setting_name, 'worker_running'] = False
+        self._busy = False
+        if self._app.has_action(WorkFlowActions.START) and not self._actions_bound:
+            self._app.set_action_enabled(WorkFlowActions.START, True)
+        self.chart.finish()
+        self.workers_terminated.emit()
 
     def _current_saving_id(self) -> Optional[str]:
         """The id of the last saving of the app that did not end (None if there is none)"""
@@ -453,6 +468,8 @@ class ExtensionWorker(QObject):
 
     def _on_workers_terminated(self):
         """ Method to reimplement to finalize things after all workers terminated their jobs in their threads
+
+        :attr:`saving_error` tells whether the end of the saving failed (the file may not be usable).
 
         """
         pass
