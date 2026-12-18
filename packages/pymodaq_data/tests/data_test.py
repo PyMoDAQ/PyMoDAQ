@@ -701,16 +701,22 @@ class TestDataWithAxesUniform:
 
     @mark.parametrize('index', [-1, 0, 1, 3])
     def test_axis_index(self, index):
-        with pytest.raises(ValueError):
-            init_data(DATA2D, 2, axes=[init_axis(np.zeros((DATA2D.shape[1],)), -1)])
-        index = 0
-        data = init_data(DATA2D, 2, axes=[init_axis(np.zeros((10,)), index)])
-        assert len(data.get_axis_from_index(0)[0]) == DATA2D.shape[index]
+        if index == -1:
+            with pytest.raises(ValueError):
+                init_data(DATA2D, 2, axes=[init_axis(np.zeros((DATA2D.shape[1],)), index)])
+        elif index in (0, 1):
+            data = init_data(DATA2D, 2, axes=[init_axis(np.zeros((DATA2D.shape[index],)), index)])
+            assert len(data.get_axis_from_index(index)[0]) == DATA2D.shape[index]
+        else:
+            with pytest.raises(IndexError):
+                init_data(DATA2D, 2, axes=[init_axis(np.zeros((DATA2D.shape[1],)), index)])
 
-        index = 1
-        data = init_data(DATA2D, 2, axes=[init_axis(np.zeros((DATA2D.shape[index],)), index)])
-        assert len(data.get_axis_from_index(index)[0]) == DATA2D.shape[index]
+    def test_axis_size_mismatch_is_resized(self):
+        with pytest.warns(data_mod.DataSizeWarning):
+            data = init_data(DATA2D, 2, axes=[init_axis(np.zeros((10,)), 0)])
+        assert len(data.get_axis_from_index(0)[0]) == DATA2D.shape[0]
 
+    def test_axis_index_out_of_dimension(self):
         with pytest.raises(IndexError):
             init_data(DATA2D, 2, axes=[init_axis(np.zeros((DATA2D.shape[1],)), 2)])
 
@@ -1318,6 +1324,19 @@ class TestSlicingUniform:
             data.vsig[300:400, :]
         with pytest.raises(ValueError):
             data.vsig[110:110.1, :]
+
+    def test_vslice_spread(self):
+        """The signal axes of spread data (images saved in a continuous save, for instance) slice by value, their
+        spread navigation axes don't"""
+        axes = [data_mod.Axis('time', data=np.array([3., 1., 2.]), index=0, spread_order=0),
+                data_mod.Axis('y', data=np.linspace(0, 70, 8), index=1),
+                data_mod.Axis('x', data=np.linspace(0, 150, 16), index=2)]
+        data = data_mod.DataRaw('d', data=[np.random.rand(3, 8, 16)], nav_indexes=(0,), axes=axes,
+                                distribution='spread')
+        sliced = data.vsig[20:50, 0:50]
+        assert sliced == data.isig[2:5, 0:5]
+        with pytest.raises(NotImplementedError):
+            data.vnav[1:2]
 
     def test_slice_signal(self, init_data_uniform):
         data_raw = init_data_uniform

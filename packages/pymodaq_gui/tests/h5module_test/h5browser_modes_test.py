@@ -30,10 +30,7 @@ def h5_path(tmp_path):
 
 def test_modes_show_same_data(qtbot, h5_path, monkeypatch):
     monkeypatch.setattr(browsing, 'config', FakeConfig())
-    with mock.patch.object(browsing.H5Browser, 'check_version'):
-        window = QtWidgets.QMainWindow()
-        browser = browsing.H5Browser(window, h5file_path=h5_path)
-    qtbot.addWidget(window)
+    browser = open_browser(qtbot, h5_path)
     shown = []
     browser.hyper_viewer.show_data = lambda data, **kwargs: shown.append(data)
     tree = browser.view.h5file_tree.tree
@@ -77,10 +74,7 @@ def test_semantics_choice(qtbot, h5_path, tmp_path, monkeypatch):
 :Spectrum rdfs:label "Spectrum" .
 :DarkSpectrum rdfs:subClassOf :Spectrum ; rdfs:label "Dark" .
 """)
-    with mock.patch.object(browsing.H5Browser, 'check_version'):
-        window = QtWidgets.QMainWindow()
-        browser = browsing.H5Browser(window, h5file_path=h5_path)
-    qtbot.addWidget(window)
+    browser = open_browser(qtbot, h5_path)
     tree = browser.view.h5file_tree.tree
     combo = browser.view.semantics_combo
     assert [combo.itemData(i) for i in range(combo.count())] == ['', browsing.OTHER_FILE]
@@ -125,11 +119,27 @@ def make_ttl(path):
     return path
 
 
+_opened = []
+
+
+@pytest.fixture(autouse=True)
+def quit_browsers():
+    """Each browser a test opens is quit at its end, as the application quits it (the Quit action)
+
+    Left to the test's variables, a browser was collected at any time after the test, even during the next one,
+    while Qt was still deleting its window: pyqtgraph then used a deleted legend and crashed.
+    """
+    yield
+    while _opened:
+        _opened.pop().quit_fun()
+
+
 def open_browser(qtbot, h5_path):
     with mock.patch.object(browsing.H5Browser, 'check_version'):
         window = QtWidgets.QMainWindow()
         browser = browsing.H5Browser(window, h5file_path=h5_path)
     qtbot.addWidget(window)
+    _opened.append(browser)
     return browser
 
 

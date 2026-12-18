@@ -19,62 +19,67 @@ def init_viewernd(qtbot):
 
 
 class TestSpread:
+    """Spread data: the navigator shows the spread points, the signal viewer the data at the selected point"""
 
     def test_linear_spread(self, init_viewernd):
+        """Points on a line cannot be triangulated: the navigator falls back to 1D, along the point index"""
         viewer = init_viewernd
-
         xaxis = data_mod.Axis(label='xaxis', data=np.array([0., 1, 2]), index=0, spread_order=0)
         yaxis = data_mod.Axis(label='yaxis', data=np.array([0., 1, 2]), index=0, spread_order=1)
-        data = np.array([10, 12, 8])
-
-        data_spread = data_mod.DataRaw(name='spread',
-                                       distribution=data_mod.DataDistribution['spread'],
-                                       data=[data],
-                                       nav_indexes=(0,),
-                                       axes=[xaxis, yaxis])
-
+        data_spread = data_mod.DataRaw(name='spread', distribution=data_mod.DataDistribution['spread'],
+                                       data=[np.array([10, 12, 8])], nav_indexes=(0,), axes=[xaxis, yaxis])
 
         viewer.show_data(data_spread)
 
-        pass
+        assert not viewer.data_displayer.triangulation
+        assert viewer.navigator1D.parent.isVisible() and not viewer.navigator2D.parent.isVisible()
+        assert viewer.navigator1D._raw_data.shape == (3,)
+        assert viewer.viewer0D.parent.isVisible()  # a 0D signal at each spread point
 
-    def test_2D_spread_1D_signal(self, init_viewernd, qtbot):
+    def test_navigator_of_spread_images(self, init_viewernd):
+        """Images saved one after the other (continuous saving) are spread along their navigation axis: the
+        navigator shows the signal ROI's mean at each point as soon as the data are shown"""
         viewer = init_viewernd
+        n_steps = 5
+        axes = [data_mod.Axis('time', 's', data=np.linspace(10., 14., n_steps), index=0, spread_order=0),
+                data_mod.Axis('y', data=np.arange(8.), index=1),
+                data_mod.Axis('x', data=np.arange(16.), index=2)]
+        data = data_mod.DataRaw('images', data=[np.stack([np.full((8, 16), float(step)) for step in range(n_steps)])],
+                                axes=axes, nav_indexes=(0,), distribution='spread')
+        viewer.show_data(data)
 
-        # Parameter
+        navigator_data = viewer.navigator1D._raw_data
+        assert navigator_data is not None
+        assert np.allclose(navigator_data.data[0], np.arange(n_steps))
+        # the crosshair of the navigator is on the data (time stamps), not at its default position 0
+        assert 10. <= viewer.navigator1D.crosshair.get_positions()[0] <= 14.
+
+    def test_2D_spread_1D_signal(self, init_viewernd):
+        viewer = init_viewernd
+        rng = np.random.default_rng(0)
+        n_points = 200
         param = np.linspace(1, 10, 10)
-
-        # generating Npts of spread 2D data
-        N = 200
-
-        x_axis_array = np.random.randint(-20, 50, size=N)
-        y_axis_array = np.random.randint(20, 40, size=N)
-
+        x_axis_array = rng.integers(-20, 50, size=n_points)
+        y_axis_array = rng.integers(20, 40, size=n_points)
         x_axis = data_mod.Axis('xaxis', 'm', data=x_axis_array, index=0, spread_order=0)
         y_axis = data_mod.Axis('yaxis', 'm', data=y_axis_array, index=0, spread_order=1)
         param_axis = data_mod.Axis('Param', 'eV', data=param, index=1)
+        # at each spread point, a 1D signal over Param: a 2D gaussian whose centre moves with Param
+        data_array = np.array([[mutils.gauss2D(x, 10 + p, 15, y, 30 - p, 5)
+                                for x, y in zip(x_axis_array, y_axis_array)] for p in param]).squeeze().T
+        data_spread = data_mod.DataRaw('data2DSpread', data=[data_array], axes=[x_axis, y_axis, param_axis],
+                                       distribution='spread', nav_indexes=(0,))
 
-        data_spread_1x2 = []
-        for i in param :
-            data_list = []
-            for ind in range(N):
-                data_list.append(mutils.gauss2D(x_axis.get_data()[ind], 10+i, 15,
-                                                y_axis.get_data()[ind], 30-i, 5))
-            data_array = np.squeeze(np.array(data_list))
-            data_spread_1x2.append(data_array)
-        data_spread_1x2 = np.array(data_spread_1x2).T
+        viewer.show_data(data_spread)
 
-        data_2D_1x2_spread = data_mod.DataRaw('data2DSpread', data=[data_spread_1x2],
-                                     axes=[x_axis, y_axis, param_axis],
-                                     distribution='spread',
-                                     nav_indexes=(0,))
-
-        # keep the viewer and close its window: a window left open around a deleted
-        # viewer crashes when repainted (e.g. by a later theme change)
-        plotted = data_2D_1x2_spread.plot('qt')
-        qtbot.addWidget(plotted.parent)
-        QtWidgets.QApplication.processEvents()
-        pass
+        navigator = viewer.navigator2D._raw_data
+        assert viewer.data_displayer.triangulation
+        assert viewer.navigator2D.parent.isVisible() and not viewer.navigator1D.parent.isVisible()
+        assert navigator.distribution == data_mod.DataDistribution.spread
+        assert [axis.label for axis in navigator.axes] == ['xaxis', 'yaxis'] and navigator.shape == (n_points,)
+        signal = viewer.viewer1D._raw_data
+        assert viewer.viewer1D.parent.isVisible()
+        assert signal.shape == (len(param),) and signal.get_axis_from_index(0)[0].label == 'Param'
 
 
 class TestNavIntegrationRoiSelect:

@@ -127,6 +127,7 @@ class ManagerBase(CustomApp):
 
         self._entry_applied = False
         self._applied_entry_name: str = None
+        self._executing_entry_name: str = None  # the selected entry may change during an asynchronous execution
 
         self.main_widget = QtWidgets.QWidget()
         self.mainwindow.setCentralWidget(self.main_widget)
@@ -494,7 +495,7 @@ class ManagerBase(CustomApp):
         changed = bool(applied) != bool(self._entry_applied)
         self._entry_applied = applied
         if applied:
-            self._applied_entry_name = self.entry
+            self._applied_entry_name = self._executing_entry_name or self.entry
             self.applied_entry.emit(self._applied_entry_name)
         if changed:
             self.entry_applied_changed.emit(bool(applied))
@@ -582,6 +583,7 @@ class ManagerBase(CustomApp):
                         f"as the manager cannot execute entries (no Dashboard initialized?)")
             return
 
+        self._executing_entry_name = self.entry
         res = self._execute_entry(entry_path, **kwargs)
         if isinstance(res, bool):
             # covers the cases where _execute_entry is async and return None, while the async

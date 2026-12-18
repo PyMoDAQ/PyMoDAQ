@@ -82,7 +82,7 @@ Institutions using PyMoDAQ
 What they think of PyMoDAQ?
 ***************************
 
-* *"The use of PyMoDAQ has really accelerated our experimental development by allowing to develop a modular acquisition
+* *"The use of PyMoDAQ has really accelerated our experimental development by letting us develop a modular acquisition
   system involving very different motorized stages or piezoactuators. It is now running everyday on our experiments,
   100% reliable"*, Dr Arnaud Arbouet, Senior Researcher CEMES/CNRS
 

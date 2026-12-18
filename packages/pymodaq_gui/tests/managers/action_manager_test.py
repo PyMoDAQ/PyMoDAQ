@@ -10,14 +10,6 @@ from packaging.version import Version
 import pytest
 from qtpy import QtWidgets, QtGui, QtCore
 from pymodaq_gui.managers.action_manager import ActionManager
-import os
-import sys
-import pytest
-
-
-IS_WINDOWS_CI = sys.platform == "win32" and (
-    os.getenv("CI") == "true" or "GITHUB_ACTIONS" in os.environ
-)
 
 version_qt = QtCore.qVersion()
 
@@ -55,25 +47,42 @@ def test_icon(qtbot):
     assert not is_icon_null(action_manager, "icon_from_pymodaq")
 
 
-@pytest.mark.skipif(IS_WINDOWS_CI, reason="This test fails on the CI runner Windows")
-def test_icon_qt(qtbot):
+@pytest.fixture
+def icon_theme(tmp_path):
+    """A minimal icon theme holding window-close (the name of QIcon.ThemeIcon.WindowClose), set for the test
+
+    Qt looks theme icons up in the system's icon theme: without one (headless Linux without a theme package, the
+    Windows CI runner) every theme icon is null, whatever pymodaq does.
+    """
+    theme_dir = tmp_path / 'test_theme'
+    (theme_dir / '16x16').mkdir(parents=True)
+    (theme_dir / 'index.theme').write_text('[Icon Theme]\nName=test_theme\nDirectories=16x16\n\n'
+                                           '[16x16]\nSize=16\nType=Fixed\n')
+    pixmap = QtGui.QPixmap(16, 16)
+    pixmap.fill(QtGui.QColor('red'))
+    assert pixmap.save(str(theme_dir / '16x16' / 'window-close.png'))
+    paths, name = QtGui.QIcon.themeSearchPaths(), QtGui.QIcon.themeName()
+    QtGui.QIcon.setThemeSearchPaths([str(tmp_path)])
+    QtGui.QIcon.setThemeName('test_theme')
+    yield
+    QtGui.QIcon.setThemeSearchPaths(paths)
+    QtGui.QIcon.setThemeName(name)
+
+
+@pytest.mark.skipif(Version(version_qt) <= Version("6.7"), reason="QIcon.ThemeIcon exists from Qt 6.7")
+def test_icon_qt(qtbot, icon_theme):
     action_manager = ActionManager(toolbar=QtWidgets.QToolBar(), menu=QtWidgets.QMenu())
     qtbot.addWidget(action_manager.toolbar)
     qtbot.addWidget(action_manager.menu)
-    action_manager.toolbar.show()
 
-    if Version(version_qt) > Version("6.7"):
-        action_manager.add_action(
-            short_name="icon_from_Qt", name="an_icon_from_Qt", icon_name="WindowClose",
-        )
-        assert not is_icon_null(action_manager, "icon_from_Qt")
+    # a name of Qt's theme icons
+    action_manager.add_action(short_name="icon_from_Qt", name="an_icon_from_Qt", icon_name="WindowClose")
+    assert not is_icon_null(action_manager, "icon_from_Qt")
 
-        icon = QtGui.QIcon.fromTheme(QtGui.QIcon.ThemeIcon.WindowClose)
-        action_manager.add_action(
-            short_name="icon", name="an_icon_from_Qt", icon_name=icon,
-        )
-        assert not is_icon_null(action_manager, "icon")
-
+    # an icon instance is used as is
+    icon = QtGui.QIcon.fromTheme(QtGui.QIcon.ThemeIcon.WindowClose)
+    action_manager.add_action(short_name="icon", name="an_icon_from_Qt", icon_name=icon)
+    assert not is_icon_null(action_manager, "icon")
 
 
 def test_action_properties(qtbot):

@@ -1,8 +1,13 @@
+import gc
+import weakref
+
 import qt_themes
-from qtpy import QtWidgets
+from qtpy import QtCore, QtWidgets
 
 from pymodaq_gui import qt_utils
+from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.qt_utils import mkQApp, STYLED_PROPERTY
+from pymodaq_gui.utils.widgets.push import ToolButtonIcon
 
 
 def test_mkqapp_styles_once(qtbot, monkeypatch):
@@ -22,3 +27,44 @@ def test_mkqapp_styles_once(qtbot, monkeypatch):
         assert mkQApp('again') is app
     assert len(calls) == 1  # the theme is not applied again...
     assert app.style() is style  # ...and the application style is not replaced
+
+
+class TestToolbarStyle:
+    """A toolbar, or a button following the toolbar style, keeps following the global style, and is freed once
+    deleted (with an untyped signal, PyQt kept them alive for ever, with all they referred to)"""
+
+    @staticmethod
+    def _targets():
+        return ActionManager().add_toolbar('tools', 'Tools'), ToolButtonIcon(follow_toolbar_style=True)
+
+    def test_the_global_style_reaches_them(self, qtbot):
+        targets = self._targets()
+        for target in targets:
+            qtbot.addWidget(target)
+        style = QtCore.Qt.ToolButtonStyle.ToolButtonTextUnderIcon
+        qt_utils.toolbar_style_signaller.style_changed.emit(style)
+        assert all(target.toolButtonStyle() == style for target in targets)
+
+    def test_they_are_freed_once_deleted(self, qtbot):
+        targets = self._targets()
+        refs = [weakref.ref(target) for target in targets]
+        for target in targets:
+            target.deleteLater()
+        del target, targets
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+        gc.collect()
+        assert all(ref() is None for ref in refs)
+        qt_utils.toolbar_style_signaller.style_changed.emit(QtCore.Qt.ToolButtonStyle.ToolButtonIconOnly)  # no error
+
+    def test_a_style_change_after_their_window_is_deleted_raises_nothing(self, qtbot):
+        """A window closed for good (a viewer, an extension) took its toolbar with it: changing the style next
+        raised 'wrapped C/C++ object of type QToolBar has been deleted' from the slot"""
+        window = QtWidgets.QMainWindow()
+        manager = ActionManager()
+        manager.add_toolbar('tools', 'Tools', parent=window)
+        ToolButtonIcon(follow_toolbar_style=True, parent=window)
+        window.deleteLater()
+        del window, manager
+        QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+        gc.collect()
+        qt_utils.toolbar_style_signaller.style_changed.emit(QtCore.Qt.ToolButtonStyle.ToolButtonIconOnly)
