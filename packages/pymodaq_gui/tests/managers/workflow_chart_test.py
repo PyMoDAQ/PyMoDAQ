@@ -71,6 +71,15 @@ class TestWorkflowChart:
         qtbot.waitUntil(lambda: chart.state == PAUSED, timeout=2000)
         chart.machine.stop()
 
+    def test_transitions_before_the_machine_started_are_applied_in_order(self, qtbot):
+        chart = WorkflowChart()
+        chart.pause()  # not allowed from IDLE: ignored, it does not hold the start back
+        chart.start()
+        qtbot.waitUntil(lambda: chart.state == RUNNING, timeout=2000)
+        qtbot.wait(20)
+        assert chart.state == RUNNING
+        chart.machine.stop()
+
     def test_actions_bound_at_once_show_idle(self, qtbot, actions):
         chart = WorkflowChart()
         bind_workflow_actions(actions, chart)
@@ -117,6 +126,22 @@ class TestBindWorkflowActions:
         actions.get_action('stop').trigger()
         qtbot.waitUntil(lambda: chart.state == STOPPING, timeout=2000)
         assert calls == ['start', ('pause', True), ('pause', False), 'stop']
+
+    def test_a_run_ended_within_its_start_slot_goes_back_to_idle(self, qtbot, chart, actions):
+        entered = []
+        chart.state_changed.connect(entered.append)
+        bind_workflow_actions(actions, chart, on_start=chart.finish)  # done at once: ended before start is taken
+        actions.get_action('start').trigger()
+        qtbot.waitUntil(lambda: entered == [RUNNING, IDLE], timeout=2000)
+        assert actions.is_action_enabled('start')
+
+    def test_a_refused_start_still_applies_what_its_slot_asked(self, qtbot, chart, actions):
+        calls = []
+        chart.transition_taken.connect(lambda source, name, target: calls.append(name))
+        bind_workflow_actions(actions, chart, on_start=lambda: chart.start() or False)
+        actions.get_action('start').trigger()  # refused, but the slot started the chart itself
+        qtbot.waitUntil(lambda: chart.state == RUNNING, timeout=2000)
+        assert calls == ['start']
 
     def test_a_slot_returning_false_refuses_the_click(self, qtbot, chart, actions):
         bind_workflow_actions(actions, chart, on_start=lambda: None, on_pause=lambda paused: False)

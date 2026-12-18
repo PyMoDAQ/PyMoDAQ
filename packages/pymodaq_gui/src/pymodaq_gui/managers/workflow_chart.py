@@ -176,6 +176,7 @@ class StateChart(QObject):
         # the machine starts at the event loop's next turn and ignores the signals emitted before: keep them for then
         self._started = False
         self._early: list = []
+        self._held: Optional[list[str]] = None  # see _hold
         for signal in signals:
             signal.connect(lambda signal=signal: self._keep_early(signal))
         self.machine.started.connect(self._on_machine_started)
@@ -199,7 +200,24 @@ class StateChart(QObject):
         the state the chart is then in"""
         if name not in self.transition_names:
             raise ValueError(f'{type(self).__name__} has no transition {name!r}')
+        if self._held is not None:
+            self._held.append(name)
+            return
         self._signal(name).emit()
+
+    def _hold(self) -> bool:
+        """Keep the transitions triggered from now on until :meth:`_release` (a slot run before the transition of
+        its click, which may end what it starts at once). False if they are already kept (by an outer call)"""
+        if self._held is not None:
+            return False
+        self._held = []
+        return True
+
+    def _release(self, first: Optional[str] = None) -> None:
+        """Trigger *first*, then the transitions kept since :meth:`_hold`, in order"""
+        held, self._held = self._held or [], None
+        for name in ([first] if first is not None else []) + held:
+            self.trigger(name)
 
     def _make_state(self, name: str) -> QState:
         if name not in self.states:
@@ -666,11 +684,21 @@ def bind_workflow_actions(actions: ActionManager, chart: WorkflowChart,
             args, transition = (checking,), rule.transition if checking else rule.uncheck_transition
         else:
             args, transition = (), rule.transition
-        if rule.slot is not None and rule.slot(*args) is False:
-            sync()  # refused: show the chart's state again (a checkable action already toggled)
-            return
-        if transition is not None:
+        # what the slot triggers (a run done at once: finish) is applied after the click's transition; a slot of a
+        # rule that moves nothing (a worker running the lifecycle) moves the chart as it goes
+        holding = transition is not None and chart._hold()
+        try:
+            accepted = rule.slot is None or rule.slot(*args) is not False
+        except BaseException:
+            if holding:
+                chart._release()
+            raise
+        if holding:
+            chart._release(transition if accepted else None)
+        elif accepted and transition is not None:
             chart.trigger(transition)
+        if not accepted:
+            sync()  # refused: show the chart's state again (a checkable action already toggled)
 
     for key, rule in bound.items():
         binding.connect(actions.get_action(names[key]).triggered, lambda *_, rule=rule: clicked(rule))
