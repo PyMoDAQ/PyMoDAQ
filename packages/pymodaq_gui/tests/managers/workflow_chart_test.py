@@ -80,6 +80,23 @@ class TestWorkflowChart:
         assert chart.state == RUNNING
         chart.machine.stop()
 
+    def test_transitions_called_while_the_machine_starts_are_applied_once(self, qtbot):
+        """Called from the first state_changed (the machine is entering its initial state): Qt takes them already"""
+        chart = WorkflowChart()
+        taken = []
+        chart.transition_taken.connect(lambda source, name, target: taken.append(name))
+
+        def on_state(state):
+            if state == IDLE and not taken:
+                chart.start()
+                chart.finish()
+
+        chart.state_changed.connect(on_state)
+        qtbot.waitUntil(lambda: taken[-1:] == ['finish'], timeout=2000)
+        qtbot.wait(50)
+        assert taken == ['start', 'finish']
+        chart.machine.stop()
+
     def test_actions_bound_at_once_show_idle(self, qtbot, actions):
         chart = WorkflowChart()
         bind_workflow_actions(actions, chart)

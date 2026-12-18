@@ -234,7 +234,9 @@ class StateChart(QObject):
         return [state for state in self.STATES if self.PARENTS.get(state) == name]
 
     def _keep_early(self, signal) -> None:
-        if not self._started:
+        # not once it runs: while entering its initial state (a first state_changed listener), before it tells it has
+        # started, the machine takes the signals itself, and replaying them would apply them twice
+        if not self._started and not self.machine.isRunning():
             self._early.append(signal)
 
     def _on_machine_started(self) -> None:
