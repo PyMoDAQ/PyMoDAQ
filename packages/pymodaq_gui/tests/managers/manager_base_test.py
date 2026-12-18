@@ -7,6 +7,7 @@ from pymodaq_gui.managers.manager_base import ManagerBase
 def manager(applied=False):
     stand_in = MagicMock()
     stand_in._entry_applied = applied
+    stand_in._executing_entry_name = None  # applied from the entry selected, not one executed meanwhile
     stand_in.entry = 'experiment'
     return stand_in
 
