@@ -1000,6 +1000,43 @@ class TestDataLoader:
         for ind in range(len(data_loaded)):
             assert np.all(data_loaded[ind] == pytest.approx(0 * DATA2D))
 
+    @staticmethod
+    def _scan_with_one_more(h5saver, ahead):
+        """Three scan points saved, then one more of the data or of the navigation axis only: what a reader sees
+        while the writer is between the two appends of a point (the data first, then the axis value)"""
+        saver = DataToExportEnlargeableSaver(h5saver, enl_axis_names=['nav'], enl_axis_units=['mm'])
+        group = h5saver.get_set_group(h5saver.raw_group, 'Scan')
+        for ind in range(3):
+            dte = DataToExport('scan', data=[
+                DataWithAxes('det0D', source='raw', data=[np.array([float(ind)])]),
+                DataWithAxes('det1D', source='raw', data=[np.arange(4.) + ind], errors=[np.full(4, 0.1)],
+                             axes=[Axis('signal', units='nm', data=np.linspace(400, 700, 4), index=0)])])
+            saver.add_data(group, dte, axis_values=[0.5 * ind])
+        data_nodes = [node for node in h5saver.walk_nodes(group)
+                      if node.attrs.to_dict().get('data_type') == 'data_enlargeable']
+        nav_node = [node for node in h5saver.walk_nodes(group)
+                    if node.attrs.to_dict().get('data_type') == 'axis' and node.attrs['label'] == 'nav'][0]
+        if ahead == 'data':  # the data, and its error bars when it has some
+            for node in [node for node in h5saver.walk_nodes(group)
+                         if node.attrs.to_dict().get('data_type') in ('data_enlargeable', 'error')]:
+                node.append(np.zeros((1, *node.read().shape[1:])) if node.read().ndim > 1 else np.array([3.]))
+        else:
+            nav_node.append(np.array([1.5]), expand=False)
+        return data_nodes
+
+    @pytest.mark.parametrize('ahead', ['data', 'axis'])
+    def test_a_scan_read_while_written_loads_its_complete_points(self, h5saver_lowlevel, ahead):
+        data_loader = DataLoader(h5saver_lowlevel)
+        for node in self._scan_with_one_more(h5saver_lowlevel, ahead):
+            dwa = data_loader.load_data(node)
+            nav = dwa.get_axis_from_index(dwa.nav_indexes[0])[0]
+            assert dwa.shape[dwa.nav_indexes[0]] == 3 and dwa.source == DataSource.raw
+            assert nav.get_data() == pytest.approx([0., 0.5, 1.])
+            if dwa.name == 'det1D':
+                assert dwa.errors[0].shape == dwa.data[0].shape
+            assert dwa.data[0][:3, ...] == pytest.approx(np.array([[ind] if dwa.name == 'det0D' else
+                                                                    np.arange(4.) + ind for ind in range(3)]).squeeze())
+
     def test_load_enlargeable_data(self, h5saver_lowlevel, init_data_to_export):
         h5saver = h5saver_lowlevel
         data_to_export = init_data_to_export

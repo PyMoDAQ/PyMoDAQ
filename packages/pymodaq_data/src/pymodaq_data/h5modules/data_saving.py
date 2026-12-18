@@ -1304,16 +1304,31 @@ class DataLoader:
             nav_group = self.get_nav_group(where)
             if nav_group is not None:
                 nav_axes = self._axis_loader.get_axes(nav_group)
+                data = self._complete_points(data, nav_axes)
                 axes = data.axes[:]
-                # in swmr mode, if at the time where the axis is read, a writer added stuff
-                # then the axis and the data may not be consistent. Below is an attempt to correct this
-                for ind_nav, nav_axe in enumerate(nav_axes):
-                    if nav_axe.size > data.shape[data.nav_indexes[nav_axe.index]]:
-                        nav_axe.data = nav_axe.get_data()[:data.shape[data.nav_indexes[nav_axe.index]]]
                 axes.extend(nav_axes)
                 data.axes = axes
                 data.get_dim_from_data_axes()
         data.create_missing_axes()
+        return data
+
+    @staticmethod
+    def _complete_points(data: DataWithAxes, nav_axes: List[Axis]) -> DataWithAxes:
+        """Keep the points that have both their data and their navigation axis values: a file read while it is
+        written (SWMR) may hold a point of one and not yet of the other, the writer appending them one after the
+        other. The navigation axes are trimmed in place, the data is returned trimmed"""
+        for nav_index in {axis.index for axis in nav_axes}:
+            dim = data.nav_indexes[nav_index]
+            length = min([data.shape[dim]] + [axis.size for axis in nav_axes if axis.index == nav_index])
+            for axis in nav_axes:
+                if axis.index == nav_index and axis.size > length:
+                    axis.data = axis.get_data()[:length]
+            if data.shape[dim] > length:
+                points = tuple(slice(0, length) if ind == dim else slice(None) for ind in range(len(data.shape)))
+                errors = None if data.errors is None else [error[points] for error in data.errors]
+                data = data.deepcopy_with_new_data([array[points] for array in data.data], source=data.source,
+                                                   keep_dim=True)
+                data.errors = errors  # once the data has its new shape: given to the copy, they would be dropped
         return data
 
     def describe(self, mode: str = 'concept', semantics=None):
