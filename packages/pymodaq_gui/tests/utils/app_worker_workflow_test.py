@@ -168,6 +168,34 @@ def test_a_failed_start_undoes_its_setup_and_tells_it(qtbot):
     worker.chart.machine.stop()
 
 
+@pytest.mark.parametrize('end_raises', [False, True])
+def test_a_failed_start_ends_the_saving_it_announced(qtbot, end_raises):
+    app = App()
+    qtbot.addWidget(app.toolbar)
+    ended, failures = [], []
+
+    def notify_saving_end(snapshot_path, saving_id):
+        ended.append((snapshot_path, saving_id))
+        if end_raises:
+            raise OSError('listener failed')
+
+    app.h5_manager = SimpleNamespace(close_file=lambda: None, update_file_status_led=lambda: None)
+    app.notify_saving_end = notify_saving_end
+    worker = ExtensionWorker(app)
+    worker._current_saving_id = lambda: 'scan-1'  # announced by the app before it starts the worker (DAQScan)
+    worker._init_saver_worker_and_start_it = lambda: None
+    worker._start = lambda: (_ for _ in ()).throw(RuntimeError('no initial position'))
+    worker.thread_manager.exit_worker_thread = lambda name, **kwargs: None
+    worker.start_failed.connect(failures.append)
+    app.bind_workflow_actions(worker)
+    wait(qtbot, worker, IDLE)
+    worker.start()
+    assert ended == [(None, 'scan-1')]  # no snapshot: nothing was acquired
+    assert failures == ['no initial position'] and not worker.busy  # an error while ending it does not escape
+    wait(qtbot, worker, IDLE)
+    worker.chart.machine.stop()
+
+
 def test_the_run_ends_even_if_the_end_of_its_saving_raises(qtbot):
     app = App()
     qtbot.addWidget(app.toolbar)

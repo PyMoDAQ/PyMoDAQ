@@ -266,7 +266,8 @@ class ExtensionWorker(QObject):
             self.start_failed.emit(str(error))
 
     def _abort_start(self) -> None:
-        """Undo what a failed :meth:`start` set up: the saver and processor threads, the file"""
+        """Undo what a failed :meth:`start` set up: the saver and processor threads, the file, and end the saving the app
+        announced before starting it (DAQScan): with no snapshot, nothing was acquired"""
         for name in (self._processor_worker_class.name, SaverWorker.name):
             worker = self.thread_manager.get_worker(name)
             if worker is not None:
@@ -285,6 +286,10 @@ class ExtensionWorker(QObject):
             self.h5_manager.update_file_status_led()
         except Exception:
             logger.exception('Could not close the file after a failed start')
+        try:
+            self._end_saving(None, self._current_saving_id())  # else it stays the app's current saving
+        except Exception:
+            logger.exception('Could not end the saving after a failed start')
 
     def pause(self, do_pause: bool = True):
         if do_pause:
