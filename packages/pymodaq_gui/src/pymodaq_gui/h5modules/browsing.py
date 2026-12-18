@@ -302,11 +302,10 @@ class H5Browser(CustomApp):
                 # from the already-open handle so any flushed data becomes visible.
                 pass
             else:
-                # Re-open the file to pick up changes
+                # Keep the same reader settings as load_file. A persistent
+                # writer here prevents other programs from reading on Windows.
                 self.h5utils.close_file()
-                mode = 'r' if self._swmr else 'r+'
-                self.h5utils.open_file(filepath, mode,
-                                       swmr_mode=self._swmr)
+                self.h5utils.open_file(filepath, 'r', swmr_mode=self._swmr, locking=False)
 
             self.data_loader = data_saving.DataLoader(self.h5utils)
             self.populate_tree()
@@ -351,13 +350,32 @@ class H5Browser(CustomApp):
                 tmp = ''
             if comment == '':
                 text, res = QtWidgets.QInputDialog.getMultiLineText(None, 'Enter comments', 'Enter comments here:', tmp)
-                if res and text != '':
-                    comment = text
-                node.attrs['comments'] = comment
+                if not res:
+                    return
+                comment = text
             else:
-                node.attrs['comments'] = tmp + comment
+                comment = tmp + comment
 
-            self.h5utils.flush()
+            if self._file_is_external:
+                # The caller owns this handle and its access mode.
+                node.attrs['comments'] = comment
+                self.h5utils.flush()
+                return
+
+            if self.h5utils.swmr_mode:
+                logger.warning('Cannot add comments while reading a live SWMR file')
+                return
+
+            # Reopening invalidates the selected node. Resolve it by path
+            # while the file is writable, then restore the reader even on error.
+            filepath = Path(self.h5utils.h5file.filename)
+            self.h5utils.close_file()
+            try:
+                self.h5utils.open_file(filepath, 'r+')
+                self.h5utils.get_node(self.current_node_path).attrs['comments'] = comment
+            finally:
+                self.h5utils.close_file()
+                self.h5utils.open_file(filepath, 'r', locking=False)
 
         except Exception as e:
             logger.exception(str(e))
