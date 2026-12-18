@@ -542,6 +542,17 @@ class TestRequirements:
         qtbot.wait(20)
         assert wavelength.state == INITIALIZED
 
+    def test_triggered_by_name_it_waits_for_the_requirements_too(self, qtbot, charts):
+        dark, wavelength, _ = charts
+        calls = []
+        wavelength.state_changed.connect(lambda state: calls.append(state) if state in (NEW, REDO) else None)
+        wavelength.trigger('initialize')  # what initialize() does, by its name
+        qtbot.wait(20)
+        assert wavelength.state == UNINITIALIZED and calls == []  # not entered: an on_initialize is not called
+        initialize(qtbot, dark)
+        wavelength.trigger('initialize')
+        qtbot.waitUntil(lambda: wavelength.is_in(NEW), timeout=2000)
+
     def test_a_kept_requirement_without_a_message_is_a_warning(self, qtbot, charts):
         dark, wavelength, workflow = charts
         initialize(qtbot, dark)

@@ -462,14 +462,15 @@ class InitChart(StateChart):
         """Every initialization it requires is initialized: it can be initialized"""
         return all(chart.is_in(INITIALIZED) for chart in self.requires)
 
-    def initialize(self) -> None:
-        """Initialize it (see :meth:`StateChart.trigger`), once every initialization it requires is initialized
-        (:attr:`ready`): before, from code as from its action, nothing is done and a warning is logged"""
-        if not self.ready:
+    def trigger(self, name: str) -> None:
+        """Take the transition *name* (see :meth:`StateChart.trigger`). ``initialize`` is taken once every
+        initialization it requires is initialized (:attr:`ready`): before, however it is called (:meth:`initialize`,
+        its action, its name), nothing is done and a warning is logged"""
+        if name == 'initialize' and not self.ready:
             logger.warning(f'{self.title} not initialized: it requires '
                            + ', '.join(chart.title.lower() for chart in self.requires if not chart.is_in(INITIALIZED)))
             return
-        self.trigger('initialize')
+        super().trigger(name)
 
     def fail(self, message: str = '', keep_previous: bool = False) -> None:
         """The initialization failed, with *message* (its label, the status bar).
