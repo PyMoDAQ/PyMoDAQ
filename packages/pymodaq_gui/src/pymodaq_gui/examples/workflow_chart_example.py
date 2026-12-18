@@ -61,6 +61,7 @@ class WorkflowChartApp(CustomApp):
         self.timer.setInterval(self.settings['step_ms'])
         self.timer.timeout.connect(self.tick)
         self.step = 0
+        self.attempts: dict[str, int] = {}  # each calibration's last attempt: a lost one's timer must not end the next
         self.setup_ui()
 
     def setup_docks_and_widgets(self):
@@ -93,9 +94,12 @@ class WorkflowChartApp(CustomApp):
 
     def calibrate(self, name: str):
         """Called once the calibration's chart is INITIALIZING (NEW or REDO): it takes a while"""
-        QtCore.QTimer.singleShot(self.settings['calibration_ms'], lambda: self.end_calibration(name))
+        attempt = self.attempts[name] = self.attempts.get(name, 0) + 1
+        QtCore.QTimer.singleShot(self.settings['calibration_ms'], lambda: self.end_calibration(name, attempt))
 
-    def end_calibration(self, name: str):
+    def end_calibration(self, name: str, attempt: int):
+        if attempt != self.attempts[name]:
+            return  # an attempt lost (the gain changed) and made again since: the new one tells its own outcome
         init: InitChart = self.initializations[name]
         if not self.settings['calibration_fails']:
             init.succeed()

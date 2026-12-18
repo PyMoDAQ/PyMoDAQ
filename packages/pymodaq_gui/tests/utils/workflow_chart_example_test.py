@@ -134,3 +134,18 @@ def test_a_run_ends_still_calibrated(qtbot, app):
 
 def test_it_has_its_help(app):
     assert app.get_help_markdown().startswith('# Workflow chart example')
+
+
+def test_a_lost_calibration_does_not_end_the_next_attempt(qtbot, app):
+    """The timer of a calibration lost (gain changed) still runs: it must not end the attempt made after it"""
+    dark = app.initializations['dark']
+    app.settings['calibration_ms'] = 1000
+    app.get_action('dark').trigger()
+    qtbot.waitUntil(lambda: dark.is_in(InitStates.INITIALIZING), timeout=2000)
+    app.settings['gain'] = 2.
+    qtbot.waitUntil(lambda: dark.state == UNINITIALIZED, timeout=2000)
+    qtbot.wait(500)
+    app.get_action('dark').trigger()  # a new attempt, 1000 ms long, while the lost one ends in ~500 ms
+    qtbot.wait(700)
+    assert dark.is_in(InitStates.INITIALIZING)
+    qtbot.waitUntil(lambda: dark.is_initialized, timeout=2000)
