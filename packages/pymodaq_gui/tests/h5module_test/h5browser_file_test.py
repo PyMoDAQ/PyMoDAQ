@@ -88,3 +88,56 @@ def test_swmr_reader_does_not_reopen_for_comments(browser):
     H5Browser.add_comments(browser, False, ' ignored')
     assert reader.id.valid and browser.h5utils.h5file is reader
     assert browser.h5utils.get_node('/RawData').attrs['comments'] == 'first'
+
+
+def test_append_uses_the_comment_present_when_writing(browser, monkeypatch):
+    """another writer may have changed the comment between its reading and the write"""
+    open_file = browser.h5utils.open_file
+
+    def concurrent_edit(path, mode, **kwargs):
+        if mode == 'r+':
+            with h5py.File(path, 'r+') as other:
+                other['/RawData'].attrs['comments'] = 'changed elsewhere'
+        return open_file(path, mode, **kwargs)
+
+    monkeypatch.setattr(browser.h5utils, 'open_file', concurrent_edit)
+    H5Browser.add_comments(browser, False, ' and mine')
+    assert browser.h5utils.get_node('/RawData').attrs['comments'] == 'changed elsewhere and mine'
+
+
+def test_comment_is_not_written_to_a_replaced_file(browser, monkeypatch, tmp_path):
+    path = browser.h5utils.h5file.filename
+    open_file = browser.h5utils.open_file
+
+    def replace_then_open(path_, mode, **kwargs):
+        if mode == 'r+':
+            import shutil
+            shutil.copy(path, tmp_path / 'copy.h5')
+            import os
+            os.replace(tmp_path / 'copy.h5', path)  # same path, another file
+        return open_file(path_, mode, **kwargs)
+
+    monkeypatch.setattr(browser.h5utils, 'open_file', replace_then_open)
+    H5Browser.add_comments(browser, False, ' lost')
+    assert browser.h5utils.h5file.mode == 'r'
+    assert browser.h5utils.get_node('/RawData').attrs['comments'] == 'first'
+
+
+def test_refresh_reopens_a_reader_lost_after_a_comment(browser, monkeypatch):
+    open_file = browser.h5utils.open_file
+
+    def fail_reader(path, mode, **kwargs):
+        if mode == 'r':
+            raise PermissionError('file busy')
+        return open_file(path, mode, **kwargs)
+
+    monkeypatch.setattr(browser.h5utils, 'open_file', fail_reader)
+    H5Browser.add_comments(browser, False, ' saved')
+    assert browser._lost_reader_path is not None
+    assert not browser.h5utils.isopen()
+
+    monkeypatch.setattr(browser.h5utils, 'open_file', open_file)
+    H5Browser.refresh_file(browser)
+    assert browser._lost_reader_path is None
+    assert browser.h5utils.h5file.mode == 'r'
+    assert browser.h5utils.get_node('/RawData').attrs['comments'] == 'first saved'
