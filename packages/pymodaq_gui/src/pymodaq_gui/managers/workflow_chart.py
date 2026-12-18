@@ -174,12 +174,10 @@ class StateChart(QObject):
                                          self.transition_taken.emit(*declared))
         self._root.setInitialState(self.states[self.INITIAL])
 
-        # the machine starts at the event loop's next turn and ignores the signals emitted before: keep them for then
+        # one queue for the transitions applied later, in order: until the machine has started (at the event loop's
+        # next turn: it ignores the signals emitted before), and while a click's slot runs (see _defer). None: none kept
         self._started = False
-        self._early: list = []
-        self._held: Optional[list[str]] = None  # see _hold
-        for signal in signals:
-            signal.connect(lambda signal=signal: self._keep_early(signal))
+        self._deferred: Optional[list[str]] = []
         self.machine.started.connect(self._on_machine_started)
         self.machine.start()
 
@@ -201,24 +199,24 @@ class StateChart(QObject):
         once the transition being applied is done (called from one of its slots), or once the machine has started"""
         if name not in self.transition_names:
             raise ValueError(f'{type(self).__name__} has no transition {name!r}')
-        if self._held is not None:
-            self._held.append(name)
-            return
-        self._signal(name).emit()
+        if self._deferred is not None:
+            self._deferred.append(name)
+        else:
+            self._signal(name).emit()
 
-    def _hold(self) -> bool:
-        """Keep the transitions triggered from now on until :meth:`_release` (a slot run before the transition of
-        its click, which may end what it starts at once). False if they are already kept (by an outer call)"""
-        if self._held is not None:
-            return False
-        self._held = []
-        return True
+    def _defer(self) -> list[str]:
+        """Keep the transitions triggered from now on, until :meth:`_apply_deferred`, and return the queue (it may
+        hold some already: before the machine has started)"""
+        if self._deferred is None:
+            self._deferred = []
+        return self._deferred
 
-    def _release(self, first: Optional[str] = None) -> None:
-        """Trigger *first*, then the transitions kept since :meth:`_hold`, in order"""
-        held, self._held = self._held or [], None
-        for name in ([first] if first is not None else []) + held:
-            self.trigger(name)
+    def _apply_deferred(self) -> None:
+        """Apply the transitions kept, in order (once the machine has started: until then they stay kept)"""
+        if self._started:
+            deferred, self._deferred = self._deferred or [], None
+            for name in deferred:
+                self._signal(name).emit()
 
     def _make_state(self, name: str) -> QState:
         if name not in self.states:
@@ -233,17 +231,9 @@ class StateChart(QObject):
         """The sub-states of *name*, in STATES order"""
         return [state for state in self.STATES if self.PARENTS.get(state) == name]
 
-    def _keep_early(self, signal) -> None:
-        # not once it runs: while entering its initial state (a first state_changed listener), before it tells it has
-        # started, the machine takes the signals itself, and replaying them would apply them twice
-        if not self._started and not self.machine.isRunning():
-            self._early.append(signal)
-
     def _on_machine_started(self) -> None:
         self._started = True
-        early, self._early = self._early, []
-        for signal in early:
-            signal.emit()
+        self._apply_deferred()
 
     def active_states(self) -> set[str]:
         """Every active state: the top-level one and, if any, its active sub-states"""
@@ -688,21 +678,21 @@ def bind_workflow_actions(actions: ActionManager, chart: WorkflowChart,
             args, transition = (checking,), rule.transition if checking else rule.uncheck_transition
         else:
             args, transition = (), rule.transition
-        # what the slot triggers (a run done at once: finish) is applied after the click's transition; a slot of a
-        # rule that moves nothing (a worker running the lifecycle) moves the chart as it goes
-        holding = transition is not None and chart._hold()
+        if transition is None:  # the slot moves the chart itself, as it goes (a worker running the lifecycle)
+            if rule.slot is not None and rule.slot(*args) is False:
+                sync()  # refused: show the chart's state again (a checkable action already toggled)
+            return
+        # the click's transition goes before what its slot triggers (a run done at once: finish)
+        queue = chart._defer()
+        start = len(queue)
         try:
             accepted = rule.slot is None or rule.slot(*args) is not False
-        except BaseException:
-            if holding:
-                chart._release()
-            raise
-        if holding:
-            chart._release(transition if accepted else None)
-        elif accepted and transition is not None:
-            chart.trigger(transition)
+            if accepted:
+                queue.insert(start, transition)
+        finally:
+            chart._apply_deferred()
         if not accepted:
-            sync()  # refused: show the chart's state again (a checkable action already toggled)
+            sync()
 
     for key, rule in bound.items():
         binding.connect(actions.get_action(names[key]).triggered, lambda *_, rule=rule: clicked(rule))
