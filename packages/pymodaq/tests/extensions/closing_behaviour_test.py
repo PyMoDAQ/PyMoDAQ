@@ -191,7 +191,7 @@ def test_the_dashboard_quits_if_all_the_extensions_agree(loaded):
     assert not extension.mainwindow.isVisible()
 
 
-def test_close_all_without_dashboard_only_closes_the_extension(close_all):
+def test_close_all_without_dashboard_only_closes_the_extension(close_all, qtbot):  # qtbot: a QApplication
     close_all(True)
     extension = Ext(DockArea(), None)
 
