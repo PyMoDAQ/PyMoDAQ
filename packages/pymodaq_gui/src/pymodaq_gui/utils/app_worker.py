@@ -421,15 +421,15 @@ class ExtensionWorker(QObject):
             self.h5_manager.update_file_status_led()
             self._end_saving(snapshot_path, saving_id)
         finally:  # the run is over even if the end of its saving raised: not busy for good
-            # 5 updating GUI info
-            self.chart.finish()
-            if self._app.has_action(WorkFlowActions.START) and not self._actions_bound:
-                self._app.set_action_enabled(WorkFlowActions.START, True)
+            # 5 updating GUI info. The worker first: the chart is IDLE on the line that finishes it, and a listener
+            # may start the next run right then
             self.settings[SaverWorker.worker_setting_name, 'worker_running'] = False
             if self.has_data_processor:
                 self.settings[self._processor_worker_class.worker_setting_name, 'worker_running'] = False
-
             self._busy = False
+            if self._app.has_action(WorkFlowActions.START) and not self._actions_bound:
+                self._app.set_action_enabled(WorkFlowActions.START, True)
+            self.chart.finish()
             self.workers_terminated.emit()
 
     def _current_saving_id(self) -> Optional[str]:

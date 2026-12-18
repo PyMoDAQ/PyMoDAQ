@@ -196,6 +196,31 @@ def test_a_failed_start_ends_the_saving_it_announced(qtbot, end_raises):
     worker.chart.machine.stop()
 
 
+def test_a_run_started_when_the_previous_one_goes_idle_stays_busy(qtbot):
+    """The chart is IDLE on the line that finishes it: a listener may start the next run right then"""
+    app = App()
+    qtbot.addWidget(app.toolbar)
+    worker = ExtensionWorker(app)
+    worker._init_saver_worker_and_start_it = lambda: None
+    worker._start = lambda: None
+    worker.saver_worker = SimpleNamespace(n_jobs_done_signal=SimpleNamespace(disconnect=lambda slot: None))
+    worker.thread_manager.exit_worker_thread = lambda name, **kwargs: None
+    worker._current_saving_id = lambda: None
+    worker._take_snapshot = lambda saving_id: None
+    app.h5_manager = SimpleNamespace(close_file=lambda: None, update_file_status_led=lambda: None)
+    app.settings = {}
+    app.bind_workflow_actions(worker)
+    wait(qtbot, worker, IDLE)
+    worker.start()
+    wait(qtbot, worker, RUNNING)
+    restarted = []
+    worker.chart.state_changed.connect(lambda state: (restarted.append(True), worker.start())
+                                       if state == IDLE and not restarted else None)
+    worker.terminate_workers()
+    assert restarted and worker.busy and worker.chart.state == RUNNING
+    worker.chart.machine.stop()
+
+
 def test_the_run_ends_even_if_the_end_of_its_saving_raises(qtbot):
     app = App()
     qtbot.addWidget(app.toolbar)
