@@ -1316,6 +1316,19 @@ class TestSlicingUniform:
         with pytest.raises(ValueError):
             data.vsig[110:110.1, :]
 
+    def test_vslice_spread(self):
+        """The signal axes of spread data (images saved in a continuous save, for instance) slice by value, their
+        spread navigation axes don't"""
+        axes = [data_mod.Axis('time', data=np.array([3., 1., 2.]), index=0, spread_order=0),
+                data_mod.Axis('y', data=np.linspace(0, 70, 8), index=1),
+                data_mod.Axis('x', data=np.linspace(0, 150, 16), index=2)]
+        data = data_mod.DataRaw('d', data=[np.random.rand(3, 8, 16)], nav_indexes=(0,), axes=axes,
+                                distribution='spread')
+        sliced = data.vsig[20:50, 0:50]
+        assert sliced == data.isig[2:5, 0:5]
+        with pytest.raises(NotImplementedError):
+            data.vnav[1:2]
+
     def test_slice_signal(self, init_data_uniform):
         data_raw = init_data_uniform
         Ndata0 = DATA2D.shape[0]
