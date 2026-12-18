@@ -392,6 +392,18 @@ class TestInitChart:
         move(qtbot, init, init.initialize, REDO)
         move(qtbot, init, init.deinitialize, UNINITIALIZED)
 
+    def test_a_failed_reinitialization_without_a_message_is_still_a_warning(self, qtbot, init):
+        initialize(qtbot, init)
+        move(qtbot, init, init.initialize, REDO)
+        init.fail(keep_previous=True)
+        qtbot.waitUntil(lambda: init.state == INITIALIZED, timeout=2000)
+        assert init.last_attempt_failed and init.status() == 'warning'
+        assert init.label() == 'Initialized, last attempt failed'
+        move(qtbot, init, init.initialize, REDO)
+        assert not init.last_attempt_failed  # a new attempt
+        move(qtbot, init, init.cancel, INITIALIZED)
+        assert init.status() == 'idle'
+
 
 class TestRequirements:
     @pytest.fixture
@@ -465,6 +477,28 @@ class TestRequirements:
         assert enabled(actions) == {'start', 'log'}
         move(qtbot, dark, dark.deinitialize, UNINITIALIZED)
         qtbot.waitUntil(lambda: not actions.is_action_enabled('start'), timeout=2000)
+
+    def test_initialized_from_code_it_waits_for_the_requirements(self, qtbot, charts):
+        dark, wavelength, _ = charts
+        wavelength.initialize()  # not through its action, which is disabled
+        qtbot.wait(20)
+        assert wavelength.state == UNINITIALIZED
+        initialize(qtbot, dark)
+        initialize(qtbot, wavelength)
+        move(qtbot, dark, dark.initialize, REDO)
+        wavelength.initialize()  # the dark one is being redone: not yet
+        qtbot.wait(20)
+        assert wavelength.state == INITIALIZED
+
+    def test_a_kept_requirement_without_a_message_is_a_warning(self, qtbot, charts):
+        dark, wavelength, workflow = charts
+        initialize(qtbot, dark)
+        initialize(qtbot, wavelength)
+        move(qtbot, dark, dark.initialize, REDO)
+        dark.fail(keep_previous=True)
+        qtbot.waitUntil(lambda: dark.state == INITIALIZED, timeout=2000)
+        assert workflow.ready and workflow.status() == 'warning'
+        assert workflow.label() == 'Ready, dark calibration: last attempt failed'
 
 
 class TestInitAction:

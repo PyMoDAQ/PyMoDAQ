@@ -60,6 +60,9 @@ from qtpy.QtCore import QObject, Signal
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.utils.qt_statemachine import QSignalTransition, QState, QStateMachine
 from pymodaq_utils.enums import StrEnum
+from pymodaq_utils.logger import get_module_name, set_logger
+
+logger = set_logger(get_module_name(__file__))
 
 __all__ = ['ActionRule', 'InitChart', 'InitStates', 'StateChart', 'WorkflowBinding', 'WorkflowChart',
            'WorkflowStates', 'bind_init_action', 'bind_workflow_actions', 'workflow_rules']
@@ -369,8 +372,8 @@ class WorkflowChart(StateChart):
                                                  for chart in missing)
             stale = [chart for chart in self._requires if chart.last_attempt_failed]
             if stale:
-                return 'Ready, ' + ', '.join(f'{chart.title.lower()}: last attempt failed ({chart.error})'
-                                             for chart in stale)
+                return 'Ready, ' + ', '.join(f'{chart.title.lower()}: last attempt failed'
+                                             + (f' ({chart.error})' if chart.error else '') for chart in stale)
         return super().label(state)
 
 
@@ -422,6 +425,7 @@ class InitChart(StateChart):
         self.title = title
         #: the message of the last failure (see :meth:`fail`), '' from the next attempt or once deinitialized
         self.error = ''
+        self._kept_after_failure = False  # a failed redo kept the previous one, with or without a message
         self.state_changed.connect(self._clear_error)
         self.requires: list[InitChart] = list(requires)
         for chart in self.requires:
@@ -437,6 +441,15 @@ class InitChart(StateChart):
         """Every initialization it requires is initialized: it can be initialized"""
         return all(chart.is_in(INITIALIZED) for chart in self.requires)
 
+    def initialize(self) -> None:
+        """Initialize it (see :meth:`StateChart.trigger`), once every initialization it requires is initialized
+        (:attr:`ready`): before, from code as from its action, nothing is done and a warning is logged"""
+        if not self.ready:
+            logger.warning(f'{self.title} not initialized: it requires '
+                           + ', '.join(chart.title.lower() for chart in self.requires if not chart.is_in(INITIALIZED)))
+            return
+        self.trigger('initialize')
+
     def fail(self, message: str = '', keep_previous: bool = False) -> None:
         """The initialization failed, with *message* (its label, the status bar).
 
@@ -448,16 +461,19 @@ class InitChart(StateChart):
         if not self.is_in(INITIALIZING):
             return  # a late report: that attempt is over (succeeded, cancelled...), nothing failed now
         self.error = message
-        self.trigger('cancel' if keep_previous and self.is_in(REDO) else 'fail')
+        keep = keep_previous and self.is_in(REDO)
+        self._kept_after_failure = keep
+        self.trigger('cancel' if keep else 'fail')
 
     @property
     def last_attempt_failed(self) -> bool:
         """INITIALIZED, but the last attempt to initialize it again failed (see :meth:`fail`)"""
-        return self.is_in(INITIALIZED) and bool(self.error)
+        return self.is_in(INITIALIZED) and self._kept_after_failure
 
     def _clear_error(self, state: str) -> None:
         if state in (INITIALIZING, UNINITIALIZED):  # a new attempt, or nothing left
             self.error = ''
+            self._kept_after_failure = False
 
     def status(self) -> str:
         """The state's status (:attr:`STATUS`), 'warning' when INITIALIZED after a failed attempt"""
@@ -468,7 +484,7 @@ class InitChart(StateChart):
         initializing), with the message of :meth:`fail`"""
         if state is None:
             if self.last_attempt_failed:
-                return f'Initialized, last attempt failed ({self.error})'
+                return 'Initialized, last attempt failed' + (f' ({self.error})' if self.error else '')
             state = REDO if self.is_in(REDO) else self.state
         if state == FAILED:
             return f'Failed ({self.error})' if self.error else 'Failed'
