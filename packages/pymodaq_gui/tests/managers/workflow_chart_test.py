@@ -280,6 +280,16 @@ class TestRules:
         with pytest.raises(ValueError):
             bind_workflow_actions(actions, chart, rules={'log': dict(transition='calibrate')})
 
+    def test_guards_given_as_a_generator_are_read_at_each_sync(self, qtbot, chart, actions):
+        binding = bind_workflow_actions(actions, chart, rules={'log': dict(guards=(g for g in [lambda: False]))})
+        assert not actions.is_action_enabled('log')
+        binding.resync()
+        assert not actions.is_action_enabled('log')
+
+    def test_a_rule_for_an_action_the_app_lacks_is_skipped_with_its_transition(self, qtbot, chart, actions):
+        rules = {'calibrate': ActionRule(enabled_in=(IDLE,), transition='calibrate')}  # shared with a CalibratedChart
+        bind_workflow_actions(actions, chart, rules=rules)  # no 'calibrate' action here: skipped, not refused
+
     def test_without_move_chart_the_rules_given_still_move_it(self, qtbot, actions):
         chart = make(qtbot, CalibratedChart)
         actions.add_action('calibrate', 'Calibrate')
@@ -499,6 +509,25 @@ class TestRequirements:
         qtbot.waitUntil(lambda: dark.state == INITIALIZED, timeout=2000)
         assert workflow.ready and workflow.status() == 'warning'
         assert workflow.label() == 'Ready, dark calibration: last attempt failed'
+
+    def test_a_start_rule_of_ones_own_keeps_the_start_guards(self, qtbot, charts, actions):
+        dark, wavelength, workflow = charts
+        guard = []
+        for rule in (dict(guards=lambda: True), ActionRule(enabled_in=(IDLE,), transition='start')):
+            binding = bind_workflow_actions(actions, workflow, start_guards=lambda: bool(guard), rules={'start': rule})
+            assert not actions.is_action_enabled('start')  # neither the start guards nor the requirements are met
+            binding.unbind()
+        initialize(qtbot, dark)
+        initialize(qtbot, wavelength)
+        binding = bind_workflow_actions(actions, workflow, start_guards=lambda: bool(guard),
+                                        rules={'start': dict(guards=lambda: True)})
+        assert not actions.is_action_enabled('start')  # still the start guard
+        guard.append(True)
+        binding.resync()
+        assert actions.is_action_enabled('start')
+        binding.unbind()
+        binding = bind_workflow_actions(actions, workflow, rules={'start': dict(guards=lambda: False)})
+        assert not actions.is_action_enabled('start')  # a guard of the rule's own still restricts Start
 
 
 class TestInitAction:

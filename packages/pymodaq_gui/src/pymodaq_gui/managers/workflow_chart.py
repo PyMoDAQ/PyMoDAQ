@@ -592,6 +592,13 @@ class WorkflowBinding:
         self.bound = False
 
 
+def _guard_tuple(guards: Guards) -> tuple[Callable[[], bool], ...]:
+    """*guards* as a tuple, read once: a generator would be used up by the first check"""
+    if guards is None:
+        return ()
+    return (guards,) if callable(guards) else tuple(guards)
+
+
 def _guards_ok(guards: Guards) -> bool:
     if guards is None:
         return True
@@ -616,24 +623,27 @@ def bind_workflow_actions(actions: ActionManager, chart: WorkflowChart,
 
     *rules* adds or changes some, by key: an :class:`ActionRule` replaces the rule, a dict changes
     only the fields it names (``{'start': dict(enabled_in=('idle', 'calibrating'))}``), None drops it. An action
-    *actions* lacks is skipped; *names* maps a key to another action name.
+    *actions* lacks is skipped; *names* maps a key to another action name. Start's guards are kept whatever its rule:
+    the chart is ready, and every *start_guards*; a rule's own guards are checked on top.
 
     With *move_chart* False, a click on Start, Stop or Pause only calls the slot, which moves the chart itself (a
     worker running the lifecycle); the rules given in *rules* still take their transition.
     """
+    # Start's guards, whatever its rule: kept apart, so that a rule given in *rules* cannot drop them
+    start_guards = _guard_tuple(start_guards)
     if isinstance(chart, WorkflowChart):
-        guards = [] if start_guards is None else [start_guards] if callable(start_guards) else list(start_guards)
-        start_guards = [lambda: chart.ready, *guards]
-    defaults = workflow_rules(on_start, on_stop, on_pause, start_guards)
+        start_guards = (lambda: chart.ready, *start_guards)
+    defaults = workflow_rules(on_start, on_stop, on_pause)
     if not move_chart:
         defaults = {key: replace(rule, transition=None, uncheck_transition=None) for key, rule in defaults.items()}
     rules = _merge_rules(defaults, rules)
-    for key, rule in rules.items():
+    names = {key: names[key] if names and key in names else key for key in rules}
+    bound = {key: replace(rule, guards=(*(start_guards if key == 'start' else ()), *_guard_tuple(rule.guards)))
+             for key, rule in rules.items() if actions.has_action(names[key])}
+    for key, rule in bound.items():  # an action the app lacks is skipped first: a shared rule map can be given
         for name in (rule.transition, rule.uncheck_transition):
             if name is not None and name not in chart.transition_names:
                 raise ValueError(f'rule {key!r}: {type(chart).__name__} has no transition {name!r}')
-    names = {key: names[key] if names and key in names else key for key in rules}
-    bound = {key: rule for key, rule in rules.items() if actions.has_action(names[key])}
     for key, rule in bound.items():
         if rule.checked_in:
             actions.get_action(names[key]).setCheckable(True)
