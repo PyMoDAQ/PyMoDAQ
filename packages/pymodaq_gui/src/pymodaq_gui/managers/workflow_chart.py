@@ -204,6 +204,13 @@ class StateChart(QObject):
         else:
             self._signal(name).emit()
 
+    @property
+    def defers(self) -> bool:
+        """True if a transition triggered now is kept to be applied later: before the machine has started, and while
+        a click's slot runs (called from one of the chart's listeners, a transition is held by Qt itself: not seen
+        here, it is applied once the current one is done, still before the listener's caller returns)"""
+        return self._deferred is not None
+
     def _defer(self) -> list[str]:
         """Keep the transitions triggered from now on, until :meth:`_apply_deferred`, and return the queue (it may
         hold some already: before the machine has started)"""

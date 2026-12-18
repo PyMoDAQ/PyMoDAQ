@@ -68,7 +68,8 @@ def bound(qtbot):
 
 
 def wait(qtbot, worker, state):
-    qtbot.waitUntil(lambda: worker.chart.state == state, timeout=2000)
+    """Until the chart is in *state* and applies a transition on the line that triggers it (its machine started)"""
+    qtbot.waitUntil(lambda: worker.chart.state == state and not worker.chart.defers, timeout=2000)
 
 
 def test_start_waits_for_its_guards(qtbot, bound):
@@ -144,7 +145,25 @@ def test_start_is_disabled_on_the_line_that_starts_the_worker(qtbot):
     app.bind_workflow_actions(worker)
     wait(qtbot, worker, IDLE)
     worker.start()
-    assert worker.busy and not app.is_action_enabled('start')  # before the chart has moved
+    assert worker.busy and worker.chart.state == RUNNING and not app.is_action_enabled('start')
+    worker.chart.machine.stop()
+
+
+def test_a_start_the_chart_would_apply_later_is_refused(qtbot):
+    """Before the chart's machine has started, a run would go on while busy says IDLE: it is refused, and told"""
+    app = App()
+    qtbot.addWidget(app.toolbar)
+    worker = ExtensionWorker(app)
+    started, failures = [], []
+    worker._init_saver_worker_and_start_it = lambda: started.append(True)
+    worker._start = lambda: None
+    worker.start_failed.connect(failures.append)
+    app.bind_workflow_actions(worker)
+    worker.start()  # on the line that made it
+    assert not started and len(failures) == 1 and not worker.busy
+    wait(qtbot, worker, IDLE)
+    worker.start()
+    assert started and worker.busy
     worker.chart.machine.stop()
 
 
