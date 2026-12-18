@@ -277,7 +277,7 @@ This *config_template.toml* file holds any mandatory preference values needed fr
 scripts. The first time the plugin package is used, this file will be copied into the system-wide folder, and
 modified values will be stored in the user folder, as for PyMoDAQ's own preferences.
 
-Another file is mandatory, the `utils.py` at the root of the plugin package. In there, will be defined the particular `Config` class of the plugin:
+Another file is mandatory, the ``utils.py`` at the root of the plugin package. In there, will be defined the particular `Config` class of the plugin:
 
 .. code-block::
 
@@ -286,12 +286,12 @@ Another file is mandatory, the `utils.py` at the root of the plugin package. In 
         config_template_path = Path(__file__).parent.joinpath('resources/config_template.toml')
         config_name = f"config_{__package__.split('pymodaq_plugins_')[1]}"
 
-The file name comes from `config_name`. For instance, in a plugin package called `pymodaq_plugins_myplugin`,
+The file name comes from ``config_name``. For instance, in a plugin package called ``pymodaq_plugins_myplugin``,
 the preferences file will be called *config_myplugin.toml*.
 
 When PyMoDAQ discovers the installed plugins, it registers this class into ``GlobalConfig``, under the plugin
 name without the ``pymodaq_plugins_`` prefix: ``'myplugin'``. So you don't need to decorate it yourself.
-If the *config_template.toml* of `pymodaq_plugins_myplugin` contains:
+If the *config_template.toml* of ``pymodaq_plugins_myplugin`` contains:
 
 .. code-block:: toml
 

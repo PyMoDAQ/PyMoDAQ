@@ -43,7 +43,7 @@ function of the parameters, while it will only sample roughly where the signal i
 Of course there are some limitations:
 
 * The first one is to decide what *observable* will be used by the algorithm to
-  perform the sampling learning. It has to be a 0D pymodaq data, either raw from a detector, calculated though a ROI or
+  perform the sampling learning. It has to be a 0D pymodaq data, either raw from a detector, calculated through a ROI or
   a more complex one using the :ref:`datamixer_extension`.
 * The second is related to the fact that the parameter space will be probed kind of randomly where from
   one step to another, a scanned parameter value can vary a lot. This could be a problem if:
@@ -54,7 +54,7 @@ Of course there are some limitations:
 * Because the algorithm learns from variation of measurements, the results of a measurement of the *observable* should
   not be too noisy.
 
-Figure :numref:`adaptive_running_gui_fig` displays the Adaptive GUI. Most of its features are similar to the
+:numref:`adaptive_running_gui_fig` displays the Adaptive GUI. Most of its features are similar to the
 :ref:`bayesian_extension` extension (as they both inherit from the Optimizer set of base classes). See the
 :ref:`bayesian_usage` for more details on how to init/use the extension.
 
@@ -65,8 +65,8 @@ Figure :numref:`adaptive_running_gui_fig` displays the Adaptive GUI. Most of its
 
    User Interface of the Adaptive Optimization extension during a run, sampling non-linearly a 1D Gaussian shaped data.
 
-The algorithm use a *loss* function to determine the next probed coordinates (actuators value). They are categorized
-given the number of selected actuators: Loss1D, Loss2D, LossND with subtypes allowing to tune the algorithm. See figure
+The algorithm uses a *loss* function to determine the next probed coordinates (actuators value). They are categorized
+given the number of selected actuators: Loss1D, Loss2D, LossND with subtypes to tune the algorithm. See figure
 :numref:`adaptive_loss1D_fig` for the result of various Loss1D subtypes.
 
 
@@ -86,7 +86,7 @@ given the number of selected actuators: Loss1D, Loss2D, LossND with subtypes all
   It is entirely possible and very easy to develop a custom loss function. PyMoDAQ uses a factory pattern
   to register new loss function and they can be added in the `pymodaq.extensions.adaptive.loss_function`
   module. See the `adaptive tutorials <https://adaptive.readthedocs.io/en/latest/tutorial/tutorial/>`__ for some
-  exemples.
+  examples.
 
 .. note::
 

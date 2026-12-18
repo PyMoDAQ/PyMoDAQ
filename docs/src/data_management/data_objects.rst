@@ -19,17 +19,17 @@ Data in PyMoDAQ are objects with many characteristics:
    What is PyMoDAQ's data?.
 
 
-Because of this variety, PyMoDAQ introduce a set of objects including metadata (for instance the time of acquisition)
+Because of this variety, PyMoDAQ introduces a set of objects including metadata (for instance the time of acquisition)
 and various methods and properties to manipulate those (getting name, slicing, concatenating...). The most basic object
-is ``DataLowLevel`` whose all data objects will inherit. It is very basic and will only store a name as a string and a
+is ``DataLowLevel``, from which all data objects inherit. It is very basic and will only store a name as a string and a
 timestamp from its time of creation.
 
-Then one have ``DataBase`` objects that stores homogeneous data (data of same type) having the same shape as a list of numpy arrays.
+Then there are ``DataBase`` objects, which store homogeneous data (data of same type) having the same shape as a list of numpy arrays.
 
 Numpy is fundamental in python and it was obvious to choose that. However, instruments can acquire data having the same
 type and shape but from different channels. It then makes sense to have a list of numpy arrays.
 
-Figure :numref:`zoology` presents the different types of data objects introduced by
+:numref:`zoology` presents the different types of data objects introduced by
 PyMoDAQ, which are also described below with examples on how to use them.
 
   .. _zoology:
@@ -43,11 +43,11 @@ PyMoDAQ, which are also described below with examples on how to use them.
 DataBase
 --------
 
-`DataBase`, see :ref:`data_api`, is the most basic object to store data (it should in fact not be used for real cases,
+``DataBase``, see :ref:`data_api`, is the most basic object to store data (it should in fact not be used for real cases,
 please use DataWithAxes). It takes as argument a name,
 a :term:`DataSource`, a :term:`DataDim`, a :term:`DataDistribution`, the actual data
 as a list of numpy arrays (even for scalars), labels (a name for each element
-in the list), eventually an origin (a string from which module it originates) and
+in the list) and possibly an origin (a string from which module it originates) and
 optional named arguments.
 
 
@@ -82,9 +82,9 @@ in the numpy arrays), the shape (shape of the numpy arrays).
 3
 
 One can also make mathematical operations between data
-objects (sum, substraction, averaging) or appending numpy arrays (of same type and shape) to the data object and
-iterating over the numpy arrays with the standard `for` loop. The summation/substraction of two data object involve to
-first convert them in the same units (will raise an error if not possible)
+objects (sum, subtraction, averaging) or appending numpy arrays (of same type and shape) to the data object and
+iterating over the numpy arrays with the standard `for` loop. The summation/subtraction of two data objects first converts them
+to the same units (will raise an error if not possible)
 
 >>> for subdata in data:
       print(subdata)
@@ -97,7 +97,7 @@ first convert them in the same units (will raise an error if not possible)
 For a full description see :ref:`data_objects`.
 
 Of course for data that are not scalar, a very important information is the axis associated with the data (one axis
-for waveforms, two for 2D data or more for hyperspectral data). PyMoDAQ therefore introduces `Axis` and `DataWithAxes`
+for waveforms, two for 2D data or more for hyperspectral data). PyMoDAQ therefore introduces `Axis` and ``DataWithAxes``
 objects.
 
 .. _data_axis:
@@ -220,7 +220,7 @@ Uncertainty/error bars
 The result of a measurement can be captured through averaging of several identical data. This
 batch of data can be saved as a higher dimensionality data (see :ref:`DAQ_Scan_module` averaging).
 However the data could also be represented by the mean of this average and the standard deviation from
-the mean. `DataWithAxes` introduces therefore this concept as another object attribute: `errors`.
+the mean. ``DataWithAxes`` introduces therefore this concept as another object attribute: `errors`.
 
 .. code-block::
 
@@ -309,7 +309,7 @@ Uniform and Spread Data
 -----------------------
 
 So far, everything we've said can be well understood for data taken on a uniform grid (1D, 2D or more). But
-some scanning possibilities of the DAQ_Scan (Tabular) allows to scan on specifics (and possibly random) values
+some scanning possibilities of the DAQ_Scan (Tabular) let you scan on specific (and possibly random) values
 of the actuators. In that case the distribution is ``DataDistribution['spread']``. Such distribution will be
 differently plotted and differently saved in a h5file. It's dimensionality will be DataND and a specific AxesManager
 will be used. Let's consider an example:
@@ -367,7 +367,7 @@ In general a given instrument (hence its PyMoDAQ's Instrument plugin) will gener
 Data1D waveforms for each channel of an oscilloscope). Such data can be completely defined using ``DataWithAxes`` as we
 saw above.
 
-However, when then plotting such data, the user can decide to use ROI to extract some meaningfull information to be
+However, when then plotting such data, the user can decide to use ROI to extract some meaningful information to be
 displayed in a live DAQ_Scan plot. This means that the corresponding DAQ_Viewer will produce both Data1D's data but also
 several Data0D's ones depending on the number of used ROIs. To export (emit signals) or save (to h5), it would be much
 better to have a specialized object to deal with these non-similar data. This is the role of the ``DataToExport``

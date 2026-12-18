@@ -78,7 +78,7 @@ Here are some hints about the use of LECO in PyMoDAQ, that you might write your 
 Overview
 ........
 
-Both, the *Actor* and the *Director* have a ``pyleco.Listener`` which offers some methods via JSON-RPC_, which is used by LECO.
+Both the *Actor* and the *Director* have a ``pyleco.Listener`` which offers some methods via JSON-RPC_, which is used by LECO.
 
 .. _JSON-RPC: https://www.jsonrpc.org/specification
 
@@ -86,7 +86,7 @@ The Actor offers methods to do an action like initializing a movement or request
 After the movement or data acquisition has finished, it will call a method on some remote Component.
 If you want, that the Actor sends the request to your Director, you have to tell the Actor about your name via the ``set_remote_name()`` method.
 
-The :mod:`pymodaq.utils.leco.director_utils` module offers director classes, which makes it easier to call the corresponding methods of the Actor.
+The :mod:`pymodaq.utils.leco.director_utils` module offers director classes, which make it easier to call the corresponding methods of the Actor.
 
 .. _leco_communication_serialization:
 

@@ -12,7 +12,7 @@ Metadata are saved for each dataset and then for each scan and can be later retr
 
 Main Control Window
 -------------------
-The main control window is comprised of various toolbars, a *Scan Command* panel to set all parameters and
+The main control window consists of various toolbars, a *Scan Command* panel to set all parameters and
 a *Live Plots* panel displaying live data taken during a scan.
 
    .. _daq_scan_main:
@@ -24,12 +24,12 @@ a *Live Plots* panel displaying live data taken during a scan.
    selection (top), the *Scan Parameters* and the *Plotting Parameters* (bottom). Right: the *Live Plots* panel.
 
 
-*  The toolbars (top) allow to start, stop and pause a scan and to show or hide some panels, see
+*  The toolbars (top) let you start, stop and pause a scan and show or hide some panels, see
    :ref:`daq_scan_toolbar`
-*  The *Actuators* and *Detectors* panels allow to quickly select the actuators and the detectors to use for the next
+*  The *Actuators* and *Detectors* panels let you quickly select the actuators and the detectors to use for the next
    scan, and to probe them
-*  The *Scan Parameters* panel allows to select the type of scan and to set its values
-*  The *Plotting Parameters* panel allows to select which data produced from the selected detectors should be rendered
+*  The *Scan Parameters* panel lets you select the type of scan and set its values
+*  The *Plotting Parameters* panel lets you select which data produced from the selected detectors should be rendered
    live
 *  The *Live Plots* panel renders the data as a function of the varying parameters, as selected in the *Plotting
    Parameters*. It is shown automatically when a scan starts (see *Auto-show on scan start* below) and can be
@@ -83,7 +83,7 @@ Selecting the data to render live
 
 For a data acquisition system to be efficient, live data must be plotted in order to follow the
 experiment behaviour and check if something is going wrong or successfully without the need to perform a
-full data analysis. For this PyMoDAQ live data display will allows the user to select data to be plotted from
+full data analysis. For this PyMoDAQ live data display lets the user to select data to be plotted from
 the selected detectors.
 
 The list of all possible data to be plotted is obtained by clicking on the *Probe detectors* button: the selected
@@ -125,14 +125,14 @@ as shown on :numref:`daq_scan_main` (this can be changed using the *Group 0D dat
 live plots: **Plot every N steps** sets how often they are refreshed (1 for each scan point, 0 to disable live plotting
 during the scan) and **Auto-show on scan start** shows the *Live Plots* panel automatically when a scan starts.
 
-The viewer type will be chosen (Viewer1D or 2D) given the dimensionality of the data to be ploted and the number
+The viewer type will be chosen (Viewer1D or 2D) given the dimensionality of the data to be plotted and the number
 of selected actuators.
 
 * if the scan is 1D:
 
-  * exported 0D datas will be displayed on a ``Viewer1D`` panel as a line as a function of the actuator
+  * exported 0D data will be displayed on a ``Viewer1D`` panel as a line as a function of the actuator
     *position*, see :numref:`daq_scan_main`.
-  * exported 1D datas will be displayed on a ``Viewer2D`` panel as color levels as a function of the
+  * exported 1D data will be displayed on a ``Viewer2D`` panel as color levels as a function of the
     actuator *position*, see :numref:`scan1D_1D`.
 
    .. _scan1D_1D:
@@ -148,7 +148,7 @@ of selected actuators.
 
 * if the scan is 2D:
 
-  * exported 0D datas will be displayed on a ``Viewer2D`` panel as a pixel map where each pixel coordinates
+  * exported 0D data will be displayed on a ``Viewer2D`` panel as a pixel map where each pixel coordinates
     represents a scan coordinate. The color and intensity of the pixels refer to channels and data
     values, see :numref:`scan2D_0D` for a *linear* 2D scan.
 
@@ -159,7 +159,7 @@ of selected actuators.
    :figwidth: 500 px
 
    An example of a detector exporting 0D live data (two channels, in red and green) plotted as a function of the 2
-   actuators's *position* (*Temperature* and *Power*), scan in progress. The white rectangle is the last acquired
+   actuators' *position* (*Temperature* and *Power*), scan in progress. The white rectangle is the last acquired
    point.
 
 So at maximum, 2D dimensionality can be represented. In order to see live data from 2D detectors, one
@@ -174,7 +174,7 @@ Various settings
 
 Toolbar
 +++++++
-The scan toolbar (see :numref:`daq_scan_toolbar_fig`) is comprised of buttons to start, pause and stop a scan, to show
+The scan toolbar (see :numref:`daq_scan_toolbar_fig`) consists of buttons to start, pause and stop a scan, to show
 or hide panels and to move the actuators:
 
    .. _daq_scan_toolbar_fig:
@@ -194,7 +194,7 @@ or hide panels and to move the actuators:
 * **Move at double clicked**: when checked, allows currently selected actuators to be moved by double clicking on a
   position in the live plots
 
-The top toolbar, shared with the Dashboard, allows to quit the application (red cross: it will shut down all modules,
+The top toolbar, shared with the Dashboard, lets you quit the application (red cross: it will shut down all modules,
 redundant with the *File/Quit* menu), to show the Dashboard and to load an experiment or a state. The *Actions* menu
 duplicates the actions of the scan toolbar.
 
@@ -280,13 +280,13 @@ section of the *pymodaq* configuration file (see :ref:`configfile`).
 
    The *General Settings* panel of the DAQ_Scan.
 
-It is comprised of:
+It consists of:
 
 * **Time Flow**
 
-  * **Wait time step**: extra time the application wait before moving on to the next scan step. Enable
+  * **Wait time step**: extra time the application waits before moving on to the next scan step. Enable
     rough timing if needed
-  * **Wait time between**: extra time the application wait before starting a detector's grab after the actuators
+  * **Wait time between**: extra time the application waits before starting a detector's grab after the actuators
     reached their final value.
 
 * **Scan options** :

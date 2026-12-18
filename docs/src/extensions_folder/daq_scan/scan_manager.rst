@@ -3,8 +3,8 @@
 Scan Manager
 ------------
 
-The *Scan Manager* allows to define a complete scan once, save it under a name and call it later on. It is one of the
-managers sharing the same structure as the *DashBoard Managers* (see :ref:`dashboard_manager`): a GUI to create, copy,
+The *Scan Manager* lets you define a complete scan once, save it under a name and call it later on. It is one of the
+managers sharing the same structure as the *Dashboard Managers* (see :ref:`dashboard_manager`): a GUI to create, copy,
 save, reload, delete and execute *entries*, here scans, saved as ``.scan`` files in the ``scans`` folder of the PyMoDAQ
 configuration folder (see :ref:`configfile`).
 

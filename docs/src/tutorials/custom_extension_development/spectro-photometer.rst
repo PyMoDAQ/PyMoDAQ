@@ -20,7 +20,7 @@ Inside the plugin file, a single class MockSpectro implements the interface to P
     class DAQ_1DViewer_MockSpectro(DAQ_Viewer_base):
 	"""Simulated Spectrometer Instrument plugin class for a 1D viewer.
 
-	Besides testing spectrometer applications, this plugin permits to
+	Besides testing spectrometer applications, this plugin lets you
 	simulate real detectors with realistic noise settings.
 	"""
 
