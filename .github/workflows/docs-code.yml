@@ -1,0 +1,74 @@
+name: Code of the docs
+
+# The Python code blocks of the documentation parse, and their PyMoDAQ imports exist and are not deprecated
+# (docs/tests/code_blocks_test.py), and the pages written as doctests run and give the outputs they show.
+# Runs when the docs or the code they import change.
+
+on:
+  workflow_dispatch:
+
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'packages/*/src/**'
+      - '.github/workflows/docs-code.yml'
+    branches:
+      - '*'
+      - '!badges'
+  push:
+    paths:
+      - 'docs/**'
+      - 'packages/*/src/**'
+      - '.github/workflows/docs-code.yml'
+    branches:
+      - '*'
+      - '!badges'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code-blocks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTEST_QT_API: pyqt6
+    steps:
+      - name: Checkout the repo
+        uses: actions/checkout@v5.0.0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6.0.0
+        with:
+          python-version: '3.12'
+
+      # all the packages the docs import, the optional ones included (pymodaq_ontology)
+      - name: Install the PyMoDAQ packages
+        run: |
+          python -m pip install --upgrade pip
+          python install-packages.py -d --all -qt pyqt6
+
+      # update the package index first: the one of the runner image may point to versions no longer on the mirrors
+      - name: Install the libraries Qt needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1 libegl1 libxkbcommon-x11-0
+
+      - name: Create global pymodaq folder
+        run: |
+          sudo mkdir -p /etc/.pymodaq
+          sudo chmod uo+rw /etc/.pymodaq
+
+      - name: Check the code blocks of the docs
+        run: python -m pytest docs/tests -p no:cacheprovider -q
+
+      # run from a temporary folder: the pages create files (an h5 file...) in the current directory
+      - name: Run the doctests of the docs
+        working-directory: ${{ runner.temp }}
+        run: >-
+          python -m pytest -p no:cacheprovider -q --doctest-glob="*.rst"
+          -o doctest_optionflags="ELLIPSIS NORMALIZE_WHITESPACE"
+          ${{ github.workspace }}/docs/src/data_management/data_objects.rst
+          ${{ github.workspace }}/docs/src/data_management/saving_loading_data.rst

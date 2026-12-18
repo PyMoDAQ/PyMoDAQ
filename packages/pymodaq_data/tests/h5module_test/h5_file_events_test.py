@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from pymodaq_data.h5modules import backends
-from pymodaq_data.h5modules.file_actions import FileAction, FileActions
+from pymodaq_data.h5modules.h5_file_events import H5FileListener, H5FileEvents
 
 tested_backend = [b for b in ['tables', 'h5py'] if b in backends.backends_available]
 
@@ -20,30 +20,30 @@ def backend_name(request):
 def events():
     """Register an action recording the events and removes it afterwards"""
     recorded = []
-    FileActions.register('recorder',
+    H5FileEvents.register('recorder',
                          on_opened=lambda path: recorded.append(('opened', path)),
                          on_closed=lambda path: recorded.append(('closed', path)))
     yield recorded
-    FileActions.unregister('recorder')
+    H5FileEvents.unregister('recorder')
 
 
 def test_registry():
-    FileActions.register('some_action', on_closed=lambda path: None)
-    assert 'some_action' in FileActions.names()
-    FileActions.unregister('some_action')
-    assert 'some_action' not in FileActions.names()
-    FileActions.unregister('some_action')  # unknown names are ignored
+    H5FileEvents.register('some_action', on_closed=lambda path: None)
+    assert 'some_action' in H5FileEvents.names()
+    H5FileEvents.unregister('some_action')
+    assert 'some_action' not in H5FileEvents.names()
+    H5FileEvents.unregister('some_action')  # unknown names are ignored
 
 
 def test_failing_action_does_not_stop_the_others(events):
     def failing(path):
         raise RuntimeError('boom')
 
-    FileActions.register('failing', on_closed=failing)
+    H5FileEvents.register('failing', on_closed=failing)
     try:
-        FileActions.notify_closed(Path('a.h5'))
+        H5FileEvents.notify_closed(Path('a.h5'))
     finally:
-        FileActions.unregister('failing')
+        H5FileEvents.unregister('failing')
     assert events == [('closed', Path('a.h5'))]
 
 
@@ -87,10 +87,10 @@ def test_file_kept_open_is_not_notified_as_closed(tmp_path, events):
 
 def test_registry_cannot_be_instantiated():
     with pytest.raises(TypeError):
-        FileActions()
+        H5FileEvents()
 
 
 def test_file_action_is_immutable():
-    action = FileAction(on_closed=print)
+    action = H5FileListener(on_closed=print)
     with pytest.raises(dataclasses.FrozenInstanceError):
         action.on_closed = None

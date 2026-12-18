@@ -121,6 +121,8 @@ Contributing to PyMoDAQ core
    /developer_folder/plugins
    /developer_folder/extension_workflow
    /developer_folder/sequencer_development
+   /developer_folder/custom_app
+   /developer_folder/saving_events
    /developer_folder/make_component_leco_available
 
 .. toctree::

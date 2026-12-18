@@ -132,7 +132,7 @@ class TestDataPreparers:
 
         assert calls == []
 
-    def test_registered_functions_run_before_the_hook_without_super(self):
+    def test_registered_functions_saving_before_the_hook_without_super(self):
         calls = []
 
         class MyWorker(ExtensionWorker):
@@ -145,3 +145,31 @@ class TestDataPreparers:
         worker.emit_data_to_save(make_bundle())
 
         assert calls == ['preparer', 'hook']
+
+
+class TestSavingEnd:
+    """The worker takes the picture of its saving and tells the app that this saving is over"""
+
+    def make(self, tmp_path, saving_id='abc'):
+        calls = []
+        app = SimpleNamespace(
+            current_saving_id=lambda: saving_id,
+            take_saving_snapshot=lambda saving: tmp_path / f'{saving}.png',
+            notify_saving_end=lambda path, saving: calls.append((path, saving)))
+        return ExtensionWorker(app), calls
+
+    def test_picture_and_saving_id_are_given_to_the_app(self, tmp_path):
+        worker, calls = self.make(tmp_path)
+        saving_id = worker._current_saving_id()
+
+        worker._end_saving(worker._take_snapshot(saving_id), saving_id)
+
+        assert calls == [(tmp_path / 'abc.png', 'abc')]
+
+    def test_app_without_saving_is_left_alone(self, tmp_path):
+        worker, calls = self.make(tmp_path, saving_id=None)
+        saving_id = worker._current_saving_id()
+
+        assert worker._take_snapshot(saving_id) is None
+        worker._end_saving(None, saving_id)
+        assert calls == []

@@ -15,6 +15,7 @@
 
 - [CustomApp and CustomExt](https://pymodaq.cnrs.fr/en/latest/developer_folder/custom_app.html): write a standalone application or a Dashboard extension.
 - [Extension plugins](https://pymodaq.cnrs.fr/en/latest/developer_folder/extension_plugins.html): the extensions shipped with PyMoDAQ and how to write one.
+- [Saving events and file events](https://pymodaq.cnrs.fr/en/latest/developer_folder/saving_events.html): how PyMoDAQ tells other code when a file is closed and when an extension starts and ends a saving.
 
 ## Data model
 

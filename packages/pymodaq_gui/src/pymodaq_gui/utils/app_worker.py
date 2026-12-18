@@ -1,6 +1,7 @@
 import numpy as np
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Callable
+from pathlib import Path
+from typing import TYPE_CHECKING, Callable, Optional
 from qtpy import QtCore
 from qtpy.QtCore import QObject, Signal
 
@@ -271,15 +272,19 @@ class ExtensionWorker(QObject):
             pass
 
         # 3 terminate the saver worker once its queue is empty
-        if self.settings[SaverWorker.worker_setting_name, 'worker_tasks'] == 0:
-            self.terminate_workers()
-        else:
+        saving_pending = self.settings[SaverWorker.worker_setting_name, 'worker_tasks'] != 0
+        if saving_pending:
             self._workers_done.connect(self.terminate_workers)
+        else:
+            self.terminate_workers()
 
-        # 4 update the GUI
+        # 4 update the GUI: Start stays disabled while the data are still being saved (see terminate_workers)
         self._app.enable_workflow_actions(True,
+                                         excepted=(WorkFlowActions.START,) if saving_pending else (),
                                          opposite=WorkFlowActions.PAUSE)
         self._update_status(msg)
+        if saving_pending:
+            self._update_status("The run is over, the data are still being saved...")
 
     def _init_saver_worker_and_start_it(self):
         try:
@@ -339,18 +344,39 @@ class ExtensionWorker(QObject):
             self.thread_manager.exit_worker_thread(ProcessorWorker.name, delete_worker=True)
         self.thread_manager.exit_worker_thread(SaverWorker.name, delete_worker=True)
 
-        # 4 flushing/closing the file to be able to create new groups...
+        # 4 taking a picture of the extension, flushing/closing the file to be able to create new groups...
+        saving_id = self._current_saving_id()
+        snapshot_path = self._take_snapshot(saving_id)
         self.h5_manager.close_file()
         self.h5_manager.update_file_status_led()
+        self._end_saving(snapshot_path, saving_id)
 
         # 5 updating GUI info
-        if hasattr(self._app, 'enable_start_stop'):
-            self._app.enable_start_stop(True)
+        if self._app.has_action(WorkFlowActions.START):
+            self._app.set_action_enabled(WorkFlowActions.START, True)
         self.settings[SaverWorker.worker_setting_name, 'worker_running'] = False
         if self.has_data_processor:
             self.settings[self._processor_worker_class.worker_setting_name, 'worker_running'] = False
 
         self.workers_terminated.emit()
+
+    def _current_saving_id(self) -> Optional[str]:
+        """The id of the last saving of the app that did not end (None if there is none)"""
+        return self._app.current_saving_id()
+
+    def _take_snapshot(self, saving_id: Optional[str]) -> Optional[Path]:
+        """Save the picture of the extension (see ``CustomApp.snapshot_widget``) and return its path, or None
+
+        The picture is of the given saving, and is taken in the thread of the user interface.
+        """
+        if saving_id is None:
+            return None
+        return self._app.take_saving_snapshot(saving_id)
+
+    def _end_saving(self, snapshot_path: Optional[Path], saving_id: Optional[str]):
+        """Tell that the given saving of this worker is over (the extension has finished writing it)"""
+        if saving_id is not None:
+            self._app.notify_saving_end(snapshot_path, saving_id)
 
     def _on_workers_terminated(self):
         """ Method to reimplement to finalize things after all workers terminated their jobs in their threads

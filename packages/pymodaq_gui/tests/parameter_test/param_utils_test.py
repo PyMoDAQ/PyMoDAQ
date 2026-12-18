@@ -5,11 +5,14 @@ Created the 28/10/2022
 @author: Sebastien Weber
 """
 import numpy as np
+import pint.errors
 import pytest
 from qtpy import QtWidgets
 from pymodaq_gui.parameter import Parameter, ParameterTree
 from pymodaq_gui.parameter import utils as putils
 from pymodaq_utils.utils import find_objects_in_list_from_attr_name_val
+from pymodaq_data import Q_
+
 
 params = [
     {'title': 'Main Settings:', 'name': 'main_settings', 'expanded': False, 'type': 'group', 'children': [
@@ -364,3 +367,56 @@ def test_set_param_values_unknown_name(values, missing):
     assert 'valid children' in str(excinfo.value)
     putils.set_param_values(settings, {**values, 'a_float': 2.}, ignore_unknown=True)
     assert settings['a_float'] == 2.
+
+
+def test_param_from_q():
+    settings = Parameter.create(name='settings', type='group', children=[
+        {'title': 'Length:', 'name': 'length', 'type': 'float', 'value': 1.5, 'suffix': 'mm'},
+        {'title': 'Velocity:', 'name': 'velocity', 'type': 'float', 'value': 2., 'suffix': 'mm/s'},
+        {'title': 'Number:', 'name': 'number', 'type': 'int', 'value': 3},
+        {'title': 'bool:', 'name': 'bool', 'type': 'bool', 'value': True},
+    ])
+
+    LENGTH = Q_(23, 'km')
+    VELOCITY = Q_('78m/s')
+    VELOCITY2 = Q_('78µm/s')
+
+    putils.param_from_q(LENGTH, settings.child('length'))
+    assert putils.q_from_param(settings.child('length')) == LENGTH
+
+    putils.param_from_q(VELOCITY, settings.child('velocity'))
+    assert putils.q_from_param(settings.child('velocity')) == VELOCITY
+
+    putils.param_from_q(VELOCITY2, settings.child('velocity'), update_units=True)
+    assert putils.q_from_param(settings.child('velocity')) == VELOCITY2
+
+    with pytest.raises(TypeError):
+        putils.param_from_q(VELOCITY2, settings.child('bool'))
+
+    with pytest.raises(pint.errors.DimensionalityError):
+        putils.param_from_q(VELOCITY, settings.child('length'))
+
+    # changing the units to another dimension is allowed with update_units
+    putils.param_from_q(VELOCITY, settings.child('length'), update_units=True)
+    assert putils.q_from_param(settings.child('length')) == VELOCITY
+
+
+def test_param_from_q_suffix_is_a_string():
+    param = Parameter.create(name='velocity', type='float', value=2., suffix='mm/s')
+
+    putils.param_from_q(Q_('78um/s'), param, update_units=True)
+
+    # displayed and serialized: must not be a pint Unit
+    assert isinstance(param.opts['suffix'], str)
+    assert putils.q_from_param(param) == Q_('78um/s')  # the suffix can be parsed back by pint
+    assert param.value() == pytest.approx(78.)
+
+
+def test_param_from_q_without_suffix_is_dimensionless():
+    param = Parameter.create(name='number', type='float', value=3.)
+
+    putils.param_from_q(Q_(5, ''), param)
+    assert param.value() == 5
+
+    with pytest.raises(pint.errors.DimensionalityError):
+        putils.param_from_q(Q_(5, 'mm'), param)

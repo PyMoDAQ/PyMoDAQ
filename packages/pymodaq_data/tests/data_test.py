@@ -701,16 +701,22 @@ class TestDataWithAxesUniform:
 
     @mark.parametrize('index', [-1, 0, 1, 3])
     def test_axis_index(self, index):
-        with pytest.raises(ValueError):
-            init_data(DATA2D, 2, axes=[init_axis(np.zeros((DATA2D.shape[1],)), -1)])
-        index = 0
-        data = init_data(DATA2D, 2, axes=[init_axis(np.zeros((10,)), index)])
-        assert len(data.get_axis_from_index(0)[0]) == DATA2D.shape[index]
+        if index == -1:
+            with pytest.raises(ValueError):
+                init_data(DATA2D, 2, axes=[init_axis(np.zeros((DATA2D.shape[1],)), index)])
+        elif index in (0, 1):
+            data = init_data(DATA2D, 2, axes=[init_axis(np.zeros((DATA2D.shape[index],)), index)])
+            assert len(data.get_axis_from_index(index)[0]) == DATA2D.shape[index]
+        else:
+            with pytest.raises(IndexError):
+                init_data(DATA2D, 2, axes=[init_axis(np.zeros((DATA2D.shape[1],)), index)])
 
-        index = 1
-        data = init_data(DATA2D, 2, axes=[init_axis(np.zeros((DATA2D.shape[index],)), index)])
-        assert len(data.get_axis_from_index(index)[0]) == DATA2D.shape[index]
+    def test_axis_size_mismatch_is_resized(self):
+        with pytest.warns(data_mod.DataSizeWarning):
+            data = init_data(DATA2D, 2, axes=[init_axis(np.zeros((10,)), 0)])
+        assert len(data.get_axis_from_index(0)[0]) == DATA2D.shape[0]
 
+    def test_axis_index_out_of_dimension(self):
         with pytest.raises(IndexError):
             init_data(DATA2D, 2, axes=[init_axis(np.zeros((DATA2D.shape[1],)), 2)])
 

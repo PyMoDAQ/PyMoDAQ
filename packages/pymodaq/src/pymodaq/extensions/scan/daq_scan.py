@@ -778,6 +778,18 @@ class DAQScan(CustomExt):
         self._metada_dataset_set = False
         self.update_file_settings()
 
+    def snapshot_widget(self):
+        """The picture of a scan shows its live plots"""
+        return self.live_plot_dockarea
+
+    def saving_payload(self) -> dict:
+        """What describes the scan for the actions listening to the saving events (a notebook entry for instance)"""
+        return dict(scan_type=self.scanner.scan_type,
+                    scan_sub_type=self.scanner.scan_sub_type,
+                    detectors=', '.join(self.modules_manager.selected_detectors_name),
+                    actuators=', '.join(self.modules_manager.selected_actuators_name),
+                    scan_average=self.settings['scan_options', 'scan_average'])
+
     def save_metadata(self, node, type_info='dataset_info'):
         """
             Switch the type_info value with :
@@ -1451,6 +1463,16 @@ class DAQScanAcquisition(ExtensionWorker):
         self._current_dte_to_be_plotted: DataToExport = None
         self._current_indexes: tuple[int] = None
 
+        # single shot timers (instead of QTimer.singleShot) so that pending steps can be cancelled when the scan
+        # is stopped: otherwise they fire in the next scan and consume its first step (skipped pixels)
+        self._step_timer = QTimer(self)
+        self._step_timer.setSingleShot(True)
+        self._step_timer.timeout.connect(self._on_scan_step_done)
+
+        self._grab_timer = QTimer(self)
+        self._grab_timer.setSingleShot(True)
+        self._grab_timer.timeout.connect(self.grab_data)
+
     @property
     def app(self) -> DAQScan:
         return self._app
@@ -1488,10 +1510,16 @@ class DAQScanAcquisition(ExtensionWorker):
         self.set_ini_positions()
 
     def _pause(self, do_pause: bool = True):
-        if not do_pause:
+        if do_pause:
+            # a pending step must not fire on top of the advance() triggered by the resume
+            # (the grab timer is left alone: the step in progress must still be grabbed)
+            self._step_timer.stop()
+        else:
             self.advance()
 
     def _stop(self, msg: str = None):
+        self._step_timer.stop()
+        self._grab_timer.stop()
 
         #2 disconnect all other signals
         try:
@@ -1507,13 +1535,21 @@ class DAQScanAcquisition(ExtensionWorker):
         except (TypeError, AttributeError):
             pass
 
-        #4 update the GUI
-        self._app.status_sig.emit(utils.ThreadCommand("Scan_done"))
+        #4 update the GUI (the end of the scan is told once the data are saved, see _on_workers_terminated)
         if msg is not None:
             self._app.status_manager.set_permanent_status(msg)
+        # Start is enabled again by "Scan_done", once the data are saved
         self.app.enable_workflow_actions(True,
+                                         excepted=(WorkFlowActions.START,),
                                          other_actions='ini_positions',
                                          opposite=WorkFlowActions.PAUSE)
+
+    def _on_workers_terminated(self):
+        """The scan is done once its data are saved, its picture taken and its saving ended
+
+        So the next scan (of a batch for instance) cannot start before the end of the saving of this one.
+        """
+        self._app.status_sig.emit(utils.ThreadCommand("Scan_done"))
 
     def _update_status(self, msg: str):
         """ convenience method to update the status signal """
@@ -1610,8 +1646,7 @@ class DAQScanAcquisition(ExtensionWorker):
         try:
             self.modules_manager.order_positions(move_dte)
 
-            QTimer.singleShot(int(self.settings['time_flow', 'wait_time_between']),
-                              self.grab_data)
+            self._grab_timer.start(int(self.settings['time_flow', 'wait_time_between']))
         except Exception as e:
             self.scan_step_failed_signal.emit(ScanStepError(f"Error at move_done step:\n"
                                                             f"ind_step: {self._ind_scan}:\n"
@@ -1693,8 +1728,7 @@ class DAQScanAcquisition(ExtensionWorker):
                      distribution=self.scanner.distribution,
                      ))
 
-        QTimer.singleShot(int(self.settings['time_flow', 'wait_time']),
-                          self._on_scan_step_done)
+        self._step_timer.start(int(self.settings['time_flow', 'wait_time']))
 
     def _on_scan_step_done(self):
         try:

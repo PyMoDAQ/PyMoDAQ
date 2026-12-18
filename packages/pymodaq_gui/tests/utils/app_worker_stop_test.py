@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 from qtpy import QtCore
 
 from pymodaq_gui.utils.app_worker import ExtensionWorker
+from pymodaq_gui.utils.custom_app import WorkFlowActions
 
 
 def _worker_with_calls():
@@ -28,3 +29,24 @@ def test_stop_unlocks_the_modules_first():
     assert calls[0] == ('enable_modules', True)
     assert ('_stop', 'stopped') in calls
     assert [c for c in calls if c[0] == 'enable_modules'] == [('enable_modules', True)]
+
+
+def _start_is_excepted(worker):
+    kwargs = worker._app.enable_workflow_actions.call_args.kwargs
+    return WorkFlowActions.START in kwargs.get('excepted', ())
+
+
+def test_start_stays_disabled_while_the_data_are_being_saved():
+    worker, calls = _worker_with_calls()
+    worker._app.settings.__getitem__.return_value = 3
+    worker.stop('stopped')
+    assert ('terminate_workers',) not in calls
+    assert _start_is_excepted(worker)
+    assert calls[-1][0] == 'status' and 'saved' in calls[-1][1]
+
+
+def test_start_is_enabled_when_nothing_is_left_to_save():
+    worker, calls = _worker_with_calls()
+    worker.stop('stopped')
+    assert ('terminate_workers',) in calls
+    assert not _start_is_excepted(worker)

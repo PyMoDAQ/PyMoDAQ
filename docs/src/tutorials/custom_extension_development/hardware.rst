@@ -89,15 +89,15 @@ Without light exposure detectors show some dark signal which is mostly coming fr
            data = np.where(data < max_adc, np.floor(data), max_adc)
            return data, time.time()
 
-    if __name__ == '__main__':
-        ...
-        plt.show()
+   if __name__ == '__main__':
+       ...
+       plt.show()
 
-        dark, time_stamp = \
-        spectrograph.simulate_spectrum(shutter_open=False, sample=False)
-	plt.plot(dark)
-	plt.title('dark')
-	plt.show()
+       dark, time_stamp = \
+           spectrograph.simulate_spectrum(shutter_open=False, sample=False)
+       plt.plot(dark)
+       plt.title('dark')
+       plt.show()
 
 
 .. image:: /image/tutorial_extension/background.png

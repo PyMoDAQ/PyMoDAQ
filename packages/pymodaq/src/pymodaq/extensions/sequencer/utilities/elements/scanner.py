@@ -1,4 +1,4 @@
-import weakref
+import functools
 from typing import Any, TYPE_CHECKING
 
 from serializall import SerializableFactory
@@ -40,7 +40,8 @@ class ScannerElt(SeqEltBase):
 
         self._ind_execute = 0
         self.scanner = Scanner()
-        self.scanner_ref: weakref.ref[Scanner] = None
+        # Scanner backing the editor popup: strongly held while the editor exists, as nothing else owns it
+        self._editor_scanner: Scanner | None = None
 
         self._actuators_all_to_restore: list[str] = None
         self._actuators_selected_to_restore: list[str] = None
@@ -73,24 +74,39 @@ class ScannerElt(SeqEltBase):
         self.scanner.actuators = act_selected_to_restore
 
     def _create_widget(self, base_widget: WidgetWithToolbar) -> WidgetWithToolbar:
-        self.scanner_ref = weakref.ref(Scanner(actuators=self.scanner.actuators_all,
-                                               selected_actuators=self.scanner.actuators,
-                                               orientation=Orientation.HORIZONTAL))
+        self._editor_scanner = Scanner(actuators=self.scanner.actuators_all,
+                                       selected_actuators=self.scanner.actuators,
+                                       orientation=Orientation.HORIZONTAL)
 
-        base_widget.insert_widget(self.scanner_ref().parent_widget)
-        self.scanner_ref().settings.child('actuators').show()
-        self.scanner_ref().from_dict(self.scanner.to_dict(use_real_actuators=True))
+        base_widget.insert_widget(self._editor_scanner.parent_widget)
+        self._editor_scanner.settings.child('actuators').show()
+        self._editor_scanner.from_dict(self.scanner.to_dict(use_real_actuators=True))
 
-        if base_widget.parent() is not None:
+        if (base_widget.parent() is not None and
+                hasattr(base_widget.parent(), 'popup_hiding')):
             base_widget.parent().popup_hiding.connect(self._on_editor_closing)
 
         return base_widget
 
     def _on_editor_closing(self):
-        if self.scanner_ref is not None and self.scanner_ref() is not None:
-            self.scanner.from_dict(self.scanner_ref().to_dict(use_real_actuators=True))
-            self.scanner.scanner.evaluate_steps()
-            self.scanner.save_scanner_settings()
+        """ Called while the editor popup is being hidden: only schedules the copy of the editor's scanner
+
+        The work is deferred to the event loop because the popup is hidden from within its own ``hideEvent`` and
+        copying the settings back rebuilds the scanner widgets (``Scanner.set_scanner`` processes events), which
+        lets Qt delete the popup while it is still in its ``hideEvent`` (the "C++ object already deleted" error).
+        """
+        editor_scanner = self._editor_scanner
+        if editor_scanner is None:
+            return
+        self._editor_scanner = None
+        QtCore.QTimer.singleShot(0, lambda: self._commit_editor_scanner(editor_scanner))
+
+    def _commit_editor_scanner(self, editor_scanner: Scanner):
+        """ Copy the settings of the editor's scanner back into this element's scanner"""
+        self.scanner.from_dict(editor_scanner.to_dict(use_real_actuators=True))
+        self.scanner.scanner.evaluate_steps()
+        self.scanner.save_scanner_settings()
+        if self.parent_sequence is not None:
             index_to_update = self.parent_sequence.model.index_from_element(self)
             self.parent_sequence.model.dataChanged.emit(index_to_update,
                                                         index_to_update,
@@ -101,11 +117,12 @@ class ScannerElt(SeqEltBase):
             self.scanner.set_scan()
 
         if self._ind_execute < self.scanner.n_steps:
-            next_values = self.scanner.positions_at(self._ind_execute)
+            step = self._ind_execute
+            next_values = self.scanner.positions_at(step)
             self.dashboard.modules_manager.move_actuators_with_callback(
                 dte_act = next_values,
                 mode= MoveType.ABS,
-                callback = self._on_move_done,
+                callback = functools.partial(self._on_move_done, step=step),
                 do_connect_modules=True,
                 detach_after_callback=True)
 
@@ -119,7 +136,7 @@ class ScannerElt(SeqEltBase):
             self._ind_execute = 0
             self.done_signal.emit()
 
-    def _on_move_done(self, dte: DataToExport):
+    def _on_move_done(self, dte: DataToExport, step: int):
         """ Called once the current step is done
 
         Parameters
@@ -127,8 +144,11 @@ class ScannerElt(SeqEltBase):
         dte: DataToExport
             Contains the actuators dwa at the moment when the move has been set as done
             (may be slightly different from the actual target dwa due to epsilon)
+        step: int
+            Index of the scan step that has just been reached. It cannot be read from self._ind_execute that has
+            already been incremented to prepare the next step (and is n_steps after the last one)
         """
-        self.save_data(self.scanner.positions_at(self._ind_execute), done=False)
+        self.save_data(self.scanner.positions_at(step), done=False)
 
         self.children_signal.emit()  # triggers the execution of this elt's first child
 

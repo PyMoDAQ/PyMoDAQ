@@ -22,7 +22,7 @@ correctly data need a specific layout and metadata in the hdf5 file, higher leve
 used to save and load data. They insure that any data loaded from the hdf5 file will have a correct type:
 :ref:`datawithaxes` or :ref:`datatoexport` and that these data objects will be saved with the appropriate layout
 and metadata to insure their reconstruction when loading. These objects are defined in the
-``pymodaq.utils.h5modules.data_saving`` module. Their specificity is described below but for a more detailed
+``pymodaq_data.h5modules.data_saving`` module. Their specificity is described below but for a more detailed
 description, see :ref:`data_saving_loading`.
 
 All these high level saving objects have under the hood a ``H5Saver`` object dealing with the actual saving. User
@@ -71,10 +71,49 @@ during the copy (otherwise the copy starts again, up to three times).
 A copy that fails is logged and the file is kept in a small file of the configuration folder
 (``pending_copies.json``): it is tried again the next time the copy is enabled.
 
-Other code can react to the files written by PyMoDAQ with the registry of file actions
-(:class:`~pymodaq_data.h5modules.file_actions.FileActions`): an action is called when a file is opened to write and when
+Other code can react to the files written by PyMoDAQ with the registry of file events
+(:class:`~pymodaq_data.h5modules.h5_file_events.H5FileEvents`): an action is called when a file is opened to write and when
 it is really closed (not when the file is kept open by ``finalize_swmr(keep_open=True)``). Files opened only to read, and
 the files of an HSDS server, do not trigger them. The copy is one of these actions, named ``copy``.
+
+
+.. _saving_events:
+
+Events of a saving
+------------------
+
+An extension that saves data (the scan, the logger, the sequencer, the ramping or the optimizers) makes one saving
+for each scan, logging, ramp... in its own group of the h5 file. Other code can be told when a saving starts and when it ends with the registry of saving events
+(:class:`~pymodaq_data.h5modules.saving_events.SavingEvents`), as the file events tell when a file is closed. The time at which the saving really started is also written in its group, as the
+``saving_start`` attribute, and ``info.group_path`` is the path of that group: with ``info.h5_path`` it links the
+start event and the end event of a saving::
+
+    from pymodaq_data.h5modules.saving_events import SavingEvents
+
+    def saving_started(info):
+        print(info.extension, info.started_at, info.payload)
+
+    def saving_ended(info):
+        print(info.ended_at, info.h5_path, info.snapshot_path)
+
+    SavingEvents.register('my_action', on_started=saving_started, on_ended=saving_ended)
+
+Both functions receive a :class:`~pymodaq_data.h5modules.saving_events.SavingInfo`:
+
+* the title of the extension, the h5 file in which the data of the saving are written and a free ``payload`` given by the extension
+  (for the scan: the scan type, the detectors, the actuators and the average)
+* the time of the start and of the end, in ISO 8601 with the offset to UTC, taken when each event happens
+* at the end, the path of a PNG picture of the extension, or None
+
+A saving starts when the extension creates a new group in the file, and ends when the extension has finished writing
+that group. The h5 file itself may stay open (the restart of an optimizer goes on in the same file):
+the closing of the file is told by the file events, see above. The picture is a file written by PyMoDAQ: it is announced to the file events as a closed file, so
+the copy of the closed files copies it with the h5 file. A failing action is logged and never stops the saving.
+
+The flow of the two kinds of events, who sends them and when, is explained in :ref:`saving_events_flow` of the developer's guide.
+
+An extension chooses what is photographed by reimplementing ``snapshot_widget`` (the main window by default, the live
+plots for the scan; None for no picture) and what it tells about its saving by reimplementing ``saving_payload``.
 
 
 DataSaver/DataLoader
@@ -118,11 +157,11 @@ I save the Axis object in the /RawData node (always created using H5Saver)
 I can check the content of the file:
 
 >>> for node in h5saver.walk_nodes('/'):
->>>     print(node)
+...     print(node)
 / (GROUP) 'PyMoDAQ file'
 /RawData (GROUP) 'Data from PyMoDAQ modules'
-/RawData/Logger (VLARRAY) ''
 /RawData/Axis00 (CARRAY) 'myaxis'
+/RawData/Logger (VLARRAY) ''
 
 And load back from it, an Axis object identical to the initial one (but not the same one)
 
@@ -150,15 +189,15 @@ to be saved as background data type.
 Here I create my data and background object:
 
 >>> from pymodaq_data.data import DataWithAxes, DataSource, DataDim, DataDistribution
->>> data = DataWithAxes('mydata', source=DataSource['raw'], dim=DataDim['Data2D'], \
-distribution=DataDistribution['uniform'], data=[np.array([[1,2,3], [4,5,6]])],\
-axes=[Axis('vaxis', index=0, data=np.array([-1, 1])),
-Axis('haxis', index=1, data=np.array([10, 11, 12]))])
+>>> data = DataWithAxes('mydata', source=DataSource['raw'], dim=DataDim['Data2D'],
+...                     distribution=DataDistribution['uniform'], data=[np.array([[1,2,3], [4,5,6]])],
+...                     axes=[Axis('vaxis', index=0, data=np.array([-1, 1])),
+...                           Axis('haxis', index=1, data=np.array([10, 11, 12]))])
 >>> bkg = data.deepcopy()
 >>> data
-<DataWithAxes, mydata, (|2, 3)>
+<DataWithAxes: mydata <u: > <len:1> (|2, 3)>
 >>> bkg
-<DataWithAxes, mydata, (|2, 3)>
+<DataWithAxes: mydata <u: > <len:1> (|2, 3)>
 
 I add a *detector* node in the h5file:
 
@@ -175,21 +214,21 @@ and save in this node the data:
 and check the file content:
 
 >>> for node in h5saver.walk_nodes('/'):
->>>     print(node)
+...     print(node)
 / (GROUP) 'PyMoDAQ file'
 /RawData (GROUP) 'Data from PyMoDAQ modules'
-/Axis00 (CARRAY) 'myaxis'
-/RawData/Logger (VLARRAY) ''
+/RawData/Axis00 (CARRAY) 'myaxis'
 /RawData/Detector000 (GROUP) 'Example'
-/RawData/Detector000/Data00 (CARRAY) 'mydata'
+/RawData/Logger (VLARRAY) ''
 /RawData/Detector000/Axis00 (CARRAY) 'vaxis'
 /RawData/Detector000/Axis01 (CARRAY) 'haxis'
+/RawData/Detector000/Data00 (CARRAY) 'mydata'
 
 It saved automatically the Axis objects associated with the data
 
 >>> loaded_data = datasaver.load_data('/RawData/Detector000/Data00')
 >>> loaded_data
-<DataWithAxes, mydata, (|2, 3)>
+<DataWithAxes: mydata <u: > <len:1> (|2, 3)>
 >>> loaded_data == data
 True
 >>> loaded_data is data
@@ -204,18 +243,18 @@ Now about the background:
 no need to save the axes as they are shared between data and its background
 
 >>> for node in h5saver.walk_nodes('/RawData/Detector000'):
->>>     print(node)
+...     print(node)
 /RawData/Detector000 (GROUP) 'Example'
-/RawData/Detector000/Data00 (CARRAY) 'mydata'
 /RawData/Detector000/Axis00 (CARRAY) 'vaxis'
 /RawData/Detector000/Axis01 (CARRAY) 'haxis'
 /RawData/Detector000/Bkg00 (CARRAY) 'mydata'
+/RawData/Detector000/Data00 (CARRAY) 'mydata'
 
 I now have a Bkg data type and can load data with or without bkg included:
 
 >>> loaded_data_bkg = datasaver.load_data('/RawData/Detector000/Data00', with_bkg=True)
 >>> loaded_data_bkg
-<DataWithAxes, mydata, (|2, 3)>
+<DataWithAxes: mydata <u: > <len:1> (|2, 3)>
 >>> loaded_data_bkg == loaded_data
 False
 >>> loaded_data_bkg.data[0]
@@ -234,8 +273,16 @@ Finally the same apply for ``DataToExport`` containing multiple DataWithAxes. It
 The only difference here, is that it won't be able to load the data back to a dte
 
 
-Let's say I create a ``DataToExport`` containing 0D, 1D and 2D DataWithAxes (see the tests file):
+Let's say I create a ``DataToExport`` containing 0D, 1D and 2D DataWithAxes, each with two channels:
 
+>>> from pymodaq_data.data import DataRaw, DataToExport
+>>> data2D = DataRaw('mydata2D', data=[np.zeros((2, 3)), np.ones((2, 3))],
+...                  axes=[Axis('myaxis0', index=0, data=np.array([0., 1.])),
+...                        Axis('myaxis1', index=1, data=np.array([0., 1., 2.]))])
+>>> data1D = DataRaw('mydata1D', data=[np.zeros(3), np.ones(3)],
+...                  axes=[Axis('myaxis0', index=0, data=np.array([0., 1., 2.]))])
+>>> data0D = DataRaw('mydata0D', data=[np.array([1.]), np.array([2.])])
+>>> data0Dbis = DataRaw('mydata0Dbis', data=[np.array([3.]), np.array([4.])])
 >>> dte = DataToExport(name='mybigdata', data=[data2D, data0D, data1D, data0Dbis])
 >>> from pymodaq_data.h5modules.data_saving import DataToExportSaver
 >>> dte_saver = DataToExportSaver(h5saver)
@@ -249,7 +296,7 @@ Let's say I create a ``DataToExport`` containing 0D, 1D and 2D DataWithAxes (see
 
 
 >>> for node in h5saver.walk_nodes('/RawData/Detector001'):
->>>     print(node)
+...     print(node)
 /RawData/Detector001 (GROUP) 'Example dte'
 /RawData/Detector001/Data0D (GROUP) ''
 /RawData/Detector001/Data1D (GROUP) ''
@@ -258,19 +305,21 @@ Let's say I create a ``DataToExport`` containing 0D, 1D and 2D DataWithAxes (see
 /RawData/Detector001/Data0D/CH01 (GROUP) 'mydata0Dbis'
 /RawData/Detector001/Data1D/CH00 (GROUP) 'mydata1D'
 /RawData/Detector001/Data2D/CH00 (GROUP) 'mydata2D'
-/RawData/Detector001/Data2D/CH00/Data00 (CARRAY) 'mydata2D'
-/RawData/Detector001/Data2D/CH00/Data01 (CARRAY) 'mydata2D'
 /RawData/Detector001/Data2D/CH00/Axis00 (CARRAY) 'myaxis0'
 /RawData/Detector001/Data2D/CH00/Axis01 (CARRAY) 'myaxis1'
+/RawData/Detector001/Data2D/CH00/Data00 (CARRAY) 'mydata2D'
+/RawData/Detector001/Data2D/CH00/Data01 (CARRAY) 'mydata2D'
+/RawData/Detector001/Data1D/CH00/Axis00 (CARRAY) 'myaxis0'
 /RawData/Detector001/Data1D/CH00/Data00 (CARRAY) 'mydata1D'
 /RawData/Detector001/Data1D/CH00/Data01 (CARRAY) 'mydata1D'
-/RawData/Detector001/Data1D/CH00/Axis00 (CARRAY) 'myaxis0'
 /RawData/Detector001/Data0D/CH00/Data00 (CARRAY) 'mydata0D'
 /RawData/Detector001/Data0D/CH00/Data01 (CARRAY) 'mydata0D'
 /RawData/Detector001/Data0D/CH01/Data00 (CARRAY) 'mydata0Dbis'
 /RawData/Detector001/Data0D/CH01/Data01 (CARRAY) 'mydata0Dbis'
 
-Here a bunch of nodes has been created to store all the data present in the dte object.
+Here a bunch of nodes has been created to store all the data present in the dte object. Once done, close the file:
+
+>>> h5saver.close_file()
 
 
 DataLoader

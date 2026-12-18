@@ -1,5 +1,8 @@
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Sequence, TYPE_CHECKING
+from typing import Optional, Sequence, TYPE_CHECKING
+
+from serializall import SerializableFactory
 
 from pymodaq_utils.utils import read_binary_and_deserialize
 
@@ -7,17 +10,58 @@ from pymodaq_gui.managers.settings.runner import SubEntryRunner
 from pymodaq_gui.managers.settings.subentries import SubEntry, SubEntryHandlerFactory
 from pymodaq_gui.parameter import Parameter
 
+from pymodaq.utils.managers.state.concepts import StateConcept
+
+ser_factory = SerializableFactory()
+
 if TYPE_CHECKING:
     from pymodaq.dashboard import DashBoard
     from pymodaq_gui.managers.settings.utils import SettingsManagerModel
 
 
-def subentries_from_state_data(data: list) -> list[SubEntry]:
-    """ Drop the header of the data of a state file: parallel flag, then the blocking flag (absent in older files)"""
-    data = data[1:]
+@dataclass
+class StateContent:
+    """ What a state file holds: its header (options and concept) and its sub-entries"""
+    parallel: bool = False
+    blocking: bool = True
+    concept: Optional[StateConcept] = None
+    subentries: list[SubEntry] = field(default_factory=list)
+
+
+def parse_state_data(data: list) -> StateContent:
+    """ Read the deserialized content of a state file
+
+    The header is the parallel flag, then the blocking flag (absent in older files), then the concept (absent
+    when the state has none, and in older files). The sub-entries follow.
+    """
+    content = StateContent()
+    data = list(data)
+    if data:
+        content.parallel = bool(data.pop(0))
     if data and isinstance(data[0], bool):
-        data = data[1:]
-    return data
+        blocking = data.pop(0)
+        content.blocking = blocking if content.parallel else True  # only for a parallel execution it is a choice
+    if data and isinstance(data[0], list):
+        content.concept = StateConcept.from_list(data.pop(0))
+    content.subentries = data
+    return content
+
+
+def serialize_state_header(parallel: bool, blocking: bool, concept: Optional[StateConcept] = None) -> bytes:
+    """ The header of a state file, to be followed by the sub-entries"""
+    header = ser_factory.get_apply_serializer(parallel) + ser_factory.get_apply_serializer(blocking)
+    if concept is not None:
+        header += ser_factory.get_apply_serializer(concept.to_list())
+    return header
+
+
+def subentries_from_state_data(data: list) -> list[SubEntry]:
+    """ The sub-entries of the data of a state file, the header being dropped"""
+    return parse_state_data(data).subentries
+
+
+def read_state_content(path: Path) -> StateContent:
+    return parse_state_data(read_binary_and_deserialize(Path(path)))
 
 
 def read_state_file(path: Path) -> tuple[bool, bool, list[SubEntry]]:
@@ -31,10 +75,8 @@ def read_state_file(path: Path) -> tuple[bool, bool, list[SubEntry]]:
         Whether, in a parallel execution, each sub-entry waits for its module
     subentries: list of SubEntry
     """
-    data = read_binary_and_deserialize(Path(path))
-    parallel = bool(data[0]) if data else False
-    blocking = data[1] if parallel and len(data) > 1 and isinstance(data[1], bool) else True
-    return parallel, blocking, subentries_from_state_data(data)
+    content = read_state_content(path)
+    return content.parallel, content.blocking, content.subentries
 
 
 class StateRunner(SubEntryRunner):
