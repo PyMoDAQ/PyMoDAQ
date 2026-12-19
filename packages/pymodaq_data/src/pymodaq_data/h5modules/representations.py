@@ -396,6 +396,30 @@ def data_summary(info: DataInfo, infos: Iterable[DataInfo] = ()):
     return DataSummary.from_attributes(info.attrs, axes)
 
 
+def node_summary(node):
+    """``DataSummary`` of a data node of an open h5 file (and of the axes saved next to it), from the attributes
+    only: nothing is loaded. None if the node is not a data node."""
+    if node.attrs['CLASS'] == 'GROUP' or 'data_type' not in node.attrs.attrs_name \
+            or str(node.attrs['data_type']) != 'data':
+        return None
+    def info_of(n, **kwargs):
+        return DataInfo(n.path, str(n.attrs['label']) if 'label' in n.attrs.attrs_name else n.name,
+                        attrs={name: n.attrs[name] for name in n.attrs.attrs_name}, **kwargs)
+    siblings = [info_of(n, kind='axis') for n in node.parent_node.children().values()
+                if n.attrs['CLASS'] != 'GROUP' and 'data_type' in n.attrs.attrs_name
+                and str(n.attrs['data_type']) == 'axis']
+    info = info_of(node)
+    return data_summary(info, siblings)
+
+
+def python_snippet(file: str, name: str, origin: str = '') -> str:
+    """Python code loading a data of a file by its name and origin, to paste in a script or a notebook"""
+    origin_arg = f', {origin!r}' if origin else ''
+    return ('from pymodaq_data.h5modules.data_saving import DataLoader\n\n'
+            f'with DataLoader({str(file)!r}) as loader:\n'
+            f'    dwa = loader.load_data_from_name_origin({name!r}{origin_arg})\n')
+
+
 def _leaf(info: DataInfo, multi_file: bool, with_group: bool = False) -> RepItem:
     label = info.label
     group = main_group(info.path) if with_group else ''

@@ -52,8 +52,8 @@ MAX_ONTOLOGY_FILES = 10
 
 def rep_item_to_qtree(item: representations.RepItem) -> QtWidgets.QTreeWidgetItem:
     """Convert a RepItem tree into a QTreeWidgetItem tree with the same columns as h5tree_to_QTree:
-    [name, '', h5 path], the path being empty for items that do not stand for a node."""
-    qitem = QtWidgets.QTreeWidgetItem([item.label, '', item.path or ''])
+    [name, summary, h5 path], the path being empty for items that do not stand for a node."""
+    qitem = QtWidgets.QTreeWidgetItem([item.label, item.summary, item.path or ''])
     if item.tooltip:
         qitem.setToolTip(0, item.tooltip)
     for child in item.children:
@@ -87,7 +87,7 @@ class View(QObject):
 
         widget = QtWidgets.QWidget()
         # self.ui.h5file_tree = TreeLayout(Form,col_counts=2,labels=["Node",'Pixmap'])
-        self.h5file_tree = TreeLayout(widget, col_counts=1, labels=["Node"])
+        self.h5file_tree = TreeLayout(widget, col_counts=2, labels=["Node", "Summary"])
         self.h5file_tree.tree.setMinimumWidth(300)
 
         self.h5file_tree.item_clicked_sig.connect(self.item_clicked_sig.emit)
@@ -108,6 +108,13 @@ class View(QObject):
             lambda _: self.semantics_changed_sig.emit(self.semantics_combo.currentData()))
         tree_layout.addWidget(self.semantics_combo)
         tree_layout.addWidget(widget)
+        # what the selected data holds, read from its attributes (nothing is loaded)
+        self.summary_label = QtWidgets.QLabel()
+        self.summary_label.setWordWrap(True)
+        self.summary_label.setTextFormat(Qt.RichText)
+        self.summary_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.summary_label.setVisible(False)
+        tree_layout.addWidget(self.summary_label)
         tree_container.setLayout(tree_layout)
 
         v_splitter.addWidget(tree_container)
@@ -300,13 +307,17 @@ class H5Browser(CustomApp):
                                                                                    ' substraction if possible',
                         auto_toolbar=False)
 
+        self.add_action('copy_snippet', 'Copy Python snippet', 'file_copy',
+                        tip='Copy the Python code loading this data (by name and origin) to the clipboard',
+                        auto_toolbar=False)
         self.add_action('copy_path', 'Copy node path', 'file_copy', tip='Copy the full h5 path of the node to the clipboard',
                         auto_toolbar=False)
 
         self.view.add_actions([self.get_action('export'), self.get_action('comment'),
                                self.get_action('plot_node'), self.get_action('plot_nodes'),
                                self.get_action('plot_node_with_bkg'),
-                               self.get_action('plot_nodes_with_bkg'), self.get_action('copy_path')])
+                               self.get_action('plot_nodes_with_bkg'), self.get_action('copy_path'),
+                               self.get_action('copy_snippet')])
 
         self.add_action('load', 'Load File', 'file_open', tip='Open a new file', menu=MenuToolbarNames.FILE)
         self.add_action('save', 'Save File as', 'file_save', tip='Save as another file', menu=MenuToolbarNames.FILE)
@@ -321,6 +332,7 @@ class H5Browser(CustomApp):
         self.connect_action('save', self.save_file)
         self.connect_action('refresh', self.refresh_file)
         self.connect_action('copy_path', self.copy_node_path)
+        self.connect_action('copy_snippet', self.copy_python_snippet)
         self.view.h5file_tree.tree.currentItemChanged.connect(lambda *_: self._update_copy_path_action())
 
         self.connect_action('plot_node', lambda: self.get_node_and_plot(False))
@@ -498,9 +510,44 @@ class H5Browser(CustomApp):
         if path:
             QtWidgets.QApplication.clipboard().setText(path)
 
+    def copy_python_snippet(self):
+        """Copy to the clipboard the Python code loading the selected data by its name and origin"""
+        node = self._selected_data_node()
+        file = getattr(self.h5utils.h5file, 'filename', None) if self.h5utils.h5file is not None else None
+        if node is not None and file:
+            attrs = node.attrs
+            origin = str(attrs['origin']) if 'origin' in attrs.attrs_name else ''
+            QtWidgets.QApplication.clipboard().setText(
+                representations.python_snippet(file, str(attrs['title']), origin))
+
+    def _selected_data_node(self):
+        """The selected node if it is a data node, else None"""
+        path = self.get_tree_node_path()
+        if not path:
+            return None
+        node = self.h5utils.get_node(path)
+        if node.attrs['CLASS'] == 'GROUP' or 'data_type' not in node.attrs.attrs_name \
+                or str(node.attrs['data_type']) != 'data':
+            return None
+        return node
+
+    def show_summary(self):
+        """Tell what the selected data holds above the tree, without loading it"""
+        try:
+            node = self._selected_data_node()
+            summary = representations.node_summary(node) if node is not None else None
+        except Exception as e:
+            logger.debug(str(e))
+            summary = None
+        self.view.summary_label.setVisible(summary is not None)
+        if summary is not None:
+            self.view.summary_label.setText(summary.to_html())
+
     def _update_copy_path_action(self):
         # items that only group (a concept, a unit...) do not point to a node
         self.get_action('copy_path').setEnabled(bool(self.get_tree_node_path()))
+        self.get_action('copy_snippet').setEnabled(self._selected_data_node() is not None)
+        self.show_summary()
 
     def get_tree_node_path(self):
         """Get the node path of the currently selected node in the UI"""
