@@ -1,0 +1,259 @@
+"""Readable summaries of data objects.
+
+One :class:`DataSummary` describes a ``DataWithAxes`` (name, origin, units, channels, axes with their size, range and
+units...). It gives the one-line text used by ``repr``, the multi-line text used by ``print`` and an HTML view for
+Jupyter. It is built from plain values, so the same summary can be built from the attributes saved in an h5 file
+(without loading the data) with :meth:`DataSummary.from_attributes`.
+
+Shape notation: the navigation axes come first, then ``|``, then the signal axes. The bar is only written when there
+are navigation axes: ``(pos: 5 | wl: 10, t: 20)`` is 5 positions of a 10 x 20 signal, ``(wl: 10)`` is a spectrum.
+"""
+from __future__ import annotations
+
+import html
+import warnings
+from dataclasses import dataclass, field
+from typing import Any, Iterable, List, Optional, Sequence, Tuple
+
+MAX_CHANNELS_SHOWN = 6
+
+
+def format_number(value: Any) -> str:
+    """Short text of a number (4 significant digits), the text of anything else"""
+    try:
+        return f'{float(value):.4g}'
+    except (TypeError, ValueError):
+        return str(value)
+
+
+@dataclass
+class AxisSummary:
+    """What is told of one axis"""
+    label: str
+    units: str = ''
+    index: int = 0
+    size: int = 0
+    start: Optional[float] = None
+    stop: Optional[float] = None
+    navigation: bool = False
+
+    @property
+    def range_text(self) -> str:
+        """``0 … 10 ps``, empty if the range is unknown"""
+        if self.start is None or self.stop is None:
+            return ''
+        text = f'{format_number(self.start)} … {format_number(self.stop)}'
+        return f'{text} {self.units}' if self.units else text
+
+    def short_text(self) -> str:
+        """``wl: 10``"""
+        return f'{self.label}: {self.size}'
+
+
+@dataclass
+class DataSummary:
+    """Summary of a DataWithAxes, see the module documentation"""
+    class_name: str = 'DataWithAxes'
+    name: str = ''
+    origin: str = ''
+    units: str = ''
+    source: str = ''
+    dim: str = ''
+    spread: bool = False
+    labels: List[str] = field(default_factory=list)
+    shape: Tuple[int, ...] = ()
+    axes: List[AxisSummary] = field(default_factory=list)
+    errors: bool = False
+    averaged: bool = False
+    n_averaged: int = 0
+    term: str = ''  # label or IRI of the ontology term assigned to the data, if any
+
+    @classmethod
+    def from_data(cls, dwa) -> 'DataSummary':
+        """Summary of a DataWithAxes object"""
+        shape = tuple(int(s) for s in dwa.shape)
+        nav_indexes = tuple(dwa.nav_indexes)
+        axes: List[AxisSummary] = []
+        for index in range(len(shape)):
+            try:
+                with warnings.catch_warnings():  # a dimension without axis is told, not warned about
+                    warnings.simplefilter('ignore')
+                    found = dwa.get_axis_from_index(index)
+            except Exception:
+                found = []
+            found = [axis for axis in (found or []) if axis is not None] or [None]
+            for axis in found:
+                axes.append(_axis_summary(axis, index, shape, index in nav_indexes))
+        term = getattr(dwa, 'semantic_iri', '')
+        return cls(class_name=dwa.__class__.__name__, name=dwa.name, origin=dwa.origin or '', units=dwa.units or '',
+                   source=getattr(dwa.source, 'name', str(dwa.source)), dim=getattr(dwa.dim, 'name', str(dwa.dim)),
+                   spread=getattr(dwa.distribution, 'name', '') == 'spread',
+                   labels=list(dwa.labels), shape=shape, axes=axes,
+                   errors=dwa.errors is not None, averaged=bool(dwa.averaged), n_averaged=int(dwa.n_averaged),
+                   term=term if isinstance(term, str) else ', '.join(sorted(set(term))))
+
+    @classmethod
+    def from_attributes(cls, attrs: dict, axes: Iterable[AxisSummary] = (), class_name: str = '') -> 'DataSummary':
+        """Summary from the attributes of a data node of an h5 file (``label``, ``shape``, ``nav_indexes``,
+        ``units``, ``origin``...) and, if known, its axes. Nothing is read from the data array."""
+        shape = tuple(int(s) for s in attrs.get('shape', ()))
+        nav_indexes = tuple(int(i) for i in attrs.get('nav_indexes', ()))
+        axes = list(axes)
+        for axis in axes:
+            axis.navigation = axis.index in nav_indexes
+        if not axes:  # the axes are not known: name the dimensions by their index
+            axes = [AxisSummary(f'axis {index}', '', index, size, navigation=index in nav_indexes)
+                    for index, size in enumerate(shape)]
+        labels = attrs.get('labels', attrs.get('label', ''))
+        labels = [str(labels)] if isinstance(labels, str) else [str(lab) for lab in labels]
+        term = attrs.get('semantic_iri', '')
+        return cls(class_name=class_name or str(attrs.get('CLASS', '') or 'Data'),
+                   name=str(attrs.get('title', attrs.get('label', ''))), origin=str(attrs.get('origin', '') or ''),
+                   units=str(attrs.get('units', '') or ''), source=str(attrs.get('source', '')),
+                   dim=str(attrs.get('dim', '')), spread=str(attrs.get('distribution', '')) == 'spread',
+                   labels=labels, shape=shape, axes=axes, errors=bool(attrs.get('errors', False)),
+                   averaged=bool(attrs.get('averaged', False)), n_averaged=int(attrs.get('n_averaged', 0) or 0),
+                   term=term if isinstance(term, str) else ', '.join(str(t) for t in term))
+
+    @property
+    def navigation_axes(self) -> List[AxisSummary]:
+        return [axis for axis in self.axes if axis.navigation]
+
+    @property
+    def signal_axes(self) -> List[AxisSummary]:
+        return [axis for axis in self.axes if not axis.navigation]
+
+    @property
+    def is_point(self) -> bool:
+        """True for the data of a detector giving one value per channel (no signal axis to tell)"""
+        if not self.signal_axes:
+            return True
+        return self.dim == 'Data0D' and all(axis.label.startswith('axis ') for axis in self.signal_axes)
+
+    def shape_text(self) -> str:
+        """``(pos: 5 | wl: 10, t: 20)``, the bar only if there are navigation axes"""
+        nav = ', '.join(axis.short_text() for axis in self.navigation_axes)
+        sig = 'point' if self.is_point else ', '.join(axis.short_text() for axis in self.signal_axes)
+        if nav:
+            return f'({nav} | {sig})' if sig else f'({nav} |)'
+        return f'({sig})'
+
+    def one_line(self) -> str:
+        """``<DataRaw 'spectro' [V] (pos: 5 | wl: 10, t: 20)>``"""
+        units = f' [{self.units}]' if self.units else ''
+        return f"<{self.class_name} '{self.name}'{units} {self.shape_text()}>"
+
+    def summary_line(self) -> str:
+        """``DataND (pos: 5 | wl: 10, t: 20) [V]``: what a tree needs next to the name of a data"""
+        units = f' [{self.units}]' if self.units else ''
+        return f'{self.dim} {self.shape_text()}{units}'.strip()
+
+    def _channels_text(self) -> str:
+        n = len(self.labels)
+        shown = ', '.join(self.labels[:MAX_CHANNELS_SHOWN])
+        if n > MAX_CHANNELS_SHOWN:
+            shown += f', … ({n} in all)'
+        return f'{n} channel{"s" if n != 1 else ""}' + (f': {shown}' if shown else '')
+
+    def _rows(self) -> List[Tuple[str, AxisSummary]]:
+        rows = []
+        for title, axes in (('navigation', self.navigation_axes),
+                            ('signal', [] if self.is_point else self.signal_axes)):
+            for ind, axis in enumerate(axes):
+                rows.append((title if ind == 0 else '', axis))
+        return rows
+
+    def to_text(self) -> str:
+        """The multi-line text shown by ``print``"""
+        head = f"{self.class_name} '{self.name}'"
+        if self.origin:
+            head += f'  from {self.origin}'
+        if self.units:
+            head += f'  [{self.units}]'
+        head += '  ' + '  '.join(text for text in (self.source, self.dim, 'spread' if self.spread else '') if text)
+        lines = [head.rstrip(), '  ' + self._channels_text()]
+        rows = self._rows()
+        if rows:
+            width = max(len(axis.label) for _, axis in rows)
+            for title, axis in rows:
+                size = f'{axis.size} pts'
+                lines.append(f'  {title:<11} {axis.label:<{width}}  {size:>7}   {axis.range_text}'.rstrip())
+        if self.term:
+            lines.append(f'  term: {self.term}')
+        lines.append(f'  errors: {"yes" if self.errors else "no"}   averaged: '
+                     + (f'yes ({self.n_averaged})' if self.averaged else 'no'))
+        return '\n'.join(lines)
+
+    def to_html(self) -> str:
+        """HTML for Jupyter: a title line and a table of the axes"""
+        esc = html.escape
+        title = f'<b>{esc(self.class_name)}</b> &lsquo;{esc(self.name)}&rsquo;'
+        if self.origin:
+            title += f' from {esc(self.origin)}'
+        if self.units:
+            title += f' [{esc(self.units)}]'
+        details = ' &middot; '.join(esc(text) for text in (self.source, self.dim, 'spread' if self.spread else '',
+                                                          self._channels_text()) if text)
+        rows = ''.join(f'<tr><td>{esc(title_)}</td><td>{esc(axis.label)}</td><td style="text-align:right">'
+                       f'{axis.size}</td><td>{esc(axis.range_text)}</td></tr>' for title_, axis in self._rows())
+        table = (f'<table><thead><tr><th></th><th>axis</th><th>points</th><th>range</th></tr></thead>'
+                 f'<tbody>{rows}</tbody></table>') if rows else ''
+        extra = []
+        if self.term:
+            extra.append(f'term: {esc(self.term)}')
+        extra.append(f'errors: {"yes" if self.errors else "no"}')
+        extra.append('averaged: ' + (f'yes ({self.n_averaged})' if self.averaged else 'no'))
+        return (f'<div>{title}<br><small>{details}</small>{table}<small>{" &middot; ".join(extra)}</small></div>')
+
+    def __str__(self) -> str:
+        return self.to_text()
+
+    def _repr_html_(self) -> str:
+        return self.to_html()
+
+
+def _axis_summary(axis, index: int, shape: Sequence[int], navigation: bool) -> AxisSummary:
+    """Summary of the axis ``axis`` (None if the dimension has no axis) of the dimension ``index``"""
+    size = int(shape[index]) if index < len(shape) else 0
+    if axis is None:
+        return AxisSummary(f'axis {index}', '', index, size, navigation=navigation)
+    try:
+        if getattr(axis, '_data', None) is None and axis.scaling is not None:  # linear axis, no array stored
+            start, stop = float(axis.offset), float(axis.offset + (size - 1) * axis.scaling)
+        else:
+            values = axis.get_data()
+            start, stop = float(values[0]), float(values[-1])
+    except Exception:
+        start = stop = None
+    return AxisSummary(axis.label or f'axis {index}', axis.units or '', index, size, start, stop, navigation)
+
+
+def group_by_origin(summaries: Iterable[DataSummary]) -> List[Tuple[str, List[DataSummary]]]:
+    """The summaries grouped by origin, in order of first appearance"""
+    groups: dict = {}
+    for summary in summaries:
+        groups.setdefault(summary.origin, []).append(summary)
+    return list(groups.items())
+
+
+def dte_text(name: str, summaries: Sequence[DataSummary]) -> str:
+    """Text of a DataToExport: its data grouped by origin, one line each"""
+    lines = [f"DataToExport '{name}' ({len(summaries)})"]
+    for origin, group in group_by_origin(summaries):
+        lines.append(f'  {origin or "(no origin)"}')
+        width = max(len(summary.name) for summary in group)
+        for summary in group:
+            lines.append(f'    {summary.name:<{width}}  {summary.summary_line()}')
+    return '\n'.join(lines)
+
+
+def dte_html(name: str, summaries: Sequence[DataSummary]) -> str:
+    """HTML of a DataToExport for Jupyter: one table, the data grouped by origin"""
+    esc = html.escape
+    rows = ''
+    for origin, group in group_by_origin(summaries):
+        rows += f'<tr><th colspan="3" style="text-align:left">{esc(origin or "(no origin)")}</th></tr>'
+        rows += ''.join(f'<tr><td>&nbsp;&nbsp;{esc(s.name)}</td><td>{esc(s.dim)} {esc(s.shape_text())}</td>'
+                        f'<td>{esc(s.units)}</td></tr>' for s in group)
+    return (f'<div><b>DataToExport</b> &lsquo;{esc(name)}&rsquo; ({len(summaries)})'
+            f'<table><tbody>{rows}</tbody></table></div>')

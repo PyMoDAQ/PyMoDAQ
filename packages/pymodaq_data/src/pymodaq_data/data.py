@@ -40,6 +40,7 @@ from pymodaq_data.plotting.plotter.plotter import PlotterFactory
 from pymodaq_data.numpy_func import HANDLED_FUNCTIONS, HANDLED_UFUNCS, process_arguments_for_ufuncs
 from pymodaq_data import Q_, ureg, Unit
 from pymodaq_data.slicing import SpecialSlicersData
+from pymodaq_data.summary import DataSummary, dte_text, dte_html
 from serializall import SerializableFactory, SerializableBase
 
 config = Config()
@@ -2436,10 +2437,31 @@ class DataWithAxes(DataBase, SerializableBase):
                         return False
         return is_equal
 
+    def summary(self) -> DataSummary:
+        """The readable description of this data: one-line text (``repr``), multi-line text (``print``), HTML
+
+        See Also
+        --------
+        pymodaq_data.summary.DataSummary
+        """
+        return DataSummary.from_data(self)
+
     def __repr__(self):
-        return (f'<{self.__class__.__name__}: {self.name} '
-                f'<u: {self.units}> '
-                f'<len:{self.length}> {self._am}>')
+        """One line naming the axes: ``<DataRaw 'spectro' [V] (pos: 5 | wl: 10, t: 20)>``"""
+        try:
+            return self.summary().one_line()
+        except Exception:  # a repr must never fail, even on a data being built
+            return f'<{self.__class__.__name__}: {self.name}>'
+
+    def __str__(self):
+        """Several lines: name, origin, units, channels, and each axis with its size, range and units"""
+        try:
+            return self.summary().to_text()
+        except Exception:
+            return repr(self)
+
+    def _repr_html_(self):  # displayed by Jupyter when the data is the last expression of a cell
+        return self.summary().to_html()
 
     def sort_data(self, axis_index: int = 0, spread_index=0, inplace=False) -> DataWithAxes:
         """ Sort data along a given axis, default is 0
@@ -3896,10 +3918,14 @@ class DataToExport(ExtraAttributesMixin, DataLowLevel, SerializableBase):
         return None
 
     def __repr__(self):
-        repr = f'{self.__class__.__name__}: {self.name} <len:{len(self)}>\n'
-        for dwa in self:
-            repr += f'    * {str(dwa)}\n'
-        return repr
+        """The data grouped by origin, one line each: name, dim, named shape and units"""
+        try:
+            return dte_text(self.name, [dwa.summary() for dwa in self.data])
+        except Exception:
+            return f'DataToExport: {self.name} <len:{len(self)}>'
+
+    def _repr_html_(self):  # displayed by Jupyter when the object is the last expression of a cell
+        return dte_html(self.name, [dwa.summary() for dwa in self.data])
 
     def __len__(self):
         return len(self.data)
