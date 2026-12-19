@@ -83,3 +83,34 @@ called *H5Opener.bat* (for instance) with the following contents:
 After creating the file, simply right click on any .h5 file, choose **Open with**, *Try an app on this PC*, you should see a list of programs, at the bottom
 you have to tick *Always use this app to open .h5 files* and then click *Look for another app on this PC*. You can browse to the location
 of *H5Opener.bat* and you are done. Double clicking any .h5 file will now open the H5Browser directly loading the selected file.
+
+
+Representation modes, summary and snippets
+------------------------------------------
+
+Besides the HDF5 hierarchy, the tree can be shown *By concept*, *By module* (the detector or viewer that produced
+the data, then the data name) or *By quantity and unit*. The *Summary* column, and the panel under the tree for the
+selected data, tell the shape, the axes and the units of the data without loading it.
+
+A right click on a data gives *Copy Python snippet*, the code to load it in a script or a notebook:
+
+.. code-block:: python
+
+    from pymodaq_data.h5modules.data_saving import DataLoader
+
+    with DataLoader('scan_000.h5') as loader:
+        dwa = loader.load_data_from_name_origin('spectro', 'Spectrometer')
+
+The same trees are available from a script:
+
+>>> from pymodaq_data.h5modules.representations import build_tree
+>>> tree = build_tree('scan_000.h5', 'module')
+>>> print(tree.to_text(summaries=True))
+By module
+  Camera
+    cam  2 channels
+      a  Data2D (axis 0: 4, axis 1: 4)  -> /RawData/Run/Data2D/CH00/Data00
+      b  Data2D (axis 0: 4, axis 1: 4)  -> /RawData/Run/Data2D/CH00/Data01
+  Spectrometer
+    spectro  DataND (pos: 5 | wl: 10) [V]  -> /RawData/Run/DataND/CH00/Data00
+>>> dwa = tree.find('Spectrometer').find('spectro').load()

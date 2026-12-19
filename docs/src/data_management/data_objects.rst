@@ -404,3 +404,81 @@ or get dwa from their dimensionality, their name, the number of axes they have .
 Dwa can also be appended or removed to/from a ``DataToExport``.
 
 For more details see :ref:`datatoexport_api`
+
+
+Friendlier access to the data
+-----------------------------
+
+The objects tell what they are and let you reach their parts by name rather than by index
+(the model is `xarray <https://docs.xarray.dev>`_).
+
+Printing
+^^^^^^^^
+
+The repr names the axes; the ones before the bar are navigation axes, the others signal axes. ``print`` gives the
+full description and a Jupyter notebook shows it as an HTML table.
+
+>>> dwa = DataRaw('spectro', units='V', data=[np.random.rand(5, 10)], origin='Spectrometer',
+...               axes=[Axis('pos', units='mm', data=np.arange(5.)),
+...                     Axis('wl', units='nm', data=np.linspace(500, 600, 10))],
+...               nav_indexes=('pos',))
+>>> dwa
+<DataRaw 'spectro' [V] (pos: 5 | wl: 10)>
+>>> print(dwa)
+DataRaw 'spectro'  from Spectrometer  [V]  raw  DataND
+1 channel: CH00
+navigation  pos    5 pts   0 … 4 mm
+signal      wl    10 pts   500 … 600 nm
+errors: no   averaged: no
+
+The index of an axis is the position of the axis in the list, and the navigation axes can be given by label.
+
+Slicing and selecting by label
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Slicing with ``inav``/``isig`` keeps the class, the units and the other attributes. ``sel`` selects with values in
+the units of the axis (a tuple is an inclusive range, ``None`` an open end), ``isel`` with indexes:
+
+>>> dwa.inav[2].units
+'V'
+>>> dwa.sel(wl=(512, 535))
+<DataRaw 'spectro' [V] (pos: 5 | wl: 2)>
+>>> dwa.sel(pos=2.0, wl=(512, 535))     # nearest position, a range of wavelengths
+>>> dwa.sel.wl[512:535]                 # same as dwa.sel(wl=(512, 535))
+>>> dwa.isel.pos[1:3]
+>>> dwa.axis('wl')
+Axis: <label: wl> - <units: nm> - <index: 1>
+
+Getting the arrays
+^^^^^^^^^^^^^^^^^^
+
+>>> dwa['CH00'].shape       # a channel by its label
+(5, 10)
+>>> dwa.array.shape         # the first channel
+(5, 10)
+>>> dwa.quantity.units      # a pint quantity, with the units
+Unit("volt")
+
+A ``DataToExport`` is grouped by origin and gives its data by name, or by ``origin/name``:
+
+>>> dte = DataToExport('run', data=[dwa, camera_dwa])
+>>> dte
+DataToExport 'run' (2)
+  Spectrometer
+    spectro  DataND (pos: 5 | wl: 10) [V]
+  Camera
+    cam  Data2D (axis 0: 4, axis 1: 4)
+>>> dte['spectro']
+>>> dte['Camera/cam']
+
+Loading from a file by name and origin
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Both the name and the origin are optional, and the whole file is searched. With ``all_matches=True`` a
+``DataToExport`` with none, one or several data is returned:
+
+>>> with DataLoader('scan_000.h5') as loader:
+...     dwa = loader.load_data_from_name_origin('spectro')
+...     from_camera = loader.load_data_from_name_origin(origin='Camera', all_matches=True)
+
+A runnable before/now comparison is in ``packages/pymodaq_data/examples/before_now_data_objects.ipynb``.
