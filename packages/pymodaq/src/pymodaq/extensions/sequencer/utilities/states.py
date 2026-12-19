@@ -1,8 +1,9 @@
 import weakref
 from typing import Callable, Optional, TYPE_CHECKING, Any, Union
-import qtpy
 from qtpy import QtCore
 
+from pymodaq_gui.utils.qt_statemachine import (QAbstractTransition, QFinalState, QHistoryState, QSignalTransition,
+                                                QState, QStateMachine)
 from pymodaq_utils.logger import set_logger, get_module_name
 
 if TYPE_CHECKING:
@@ -10,13 +11,6 @@ if TYPE_CHECKING:
 
 
 logger = set_logger(get_module_name(__file__))
-
-if qtpy.PYQT6:
-    from PyQt6.QtStateMachine import QStateMachine, QState, QFinalState, QSignalTransition, QAbstractTransition, QHistoryState
-elif qtpy.PYSIDE6:
-    from qtpy.QtStateMachine import QStateMachine, QState, QFinalState, QSignalTransition, QAbstractTransition, QHistoryState
-elif qtpy.PYQT5:
-    from PyQt5.QtCore import QStateMachine, QState, QFinalState, QSignalTransition, QAbstractTransition, QHistoryState
 
 
 class MyState(QState):

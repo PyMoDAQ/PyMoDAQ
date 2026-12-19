@@ -21,6 +21,7 @@ from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.parameter.utils import tree_change_blocker
 from pymodaq_gui.plotting.data_viewers import ViewerDispatcher
 from pymodaq_gui.utils import Dock, QSpinBox_ro
+from pymodaq_gui.managers.workflow_chart import WorkflowStates
 from pymodaq_gui.utils.custom_app import WorkFlowActions
 from pymodaq_gui.utils.shared_ui import MenuToolbarNames
 
@@ -214,7 +215,7 @@ class RampExtension(CustomExt):
         self.display_control_modules()
         self._module_and_data_saver = RampSaver(self)
 
-        self.enable_workflow_actions(True, other_actions='ini_positions')
+        self.set_action_enabled('ini_positions', True)
 
     def display_control_modules(self):
         selected = self.settings['detectors']['selected']
@@ -237,7 +238,6 @@ class RampExtension(CustomExt):
 
     def do_things_after_ui_setup(self):
         self.create_dashboard_toolbar(add_break=False)
-        self.enable_workflow_actions(False)  # enabled once an experiment is applied
 
     def setup_actions(self):
         """Method where to create actions to be subclassed. Mandatory
@@ -256,9 +256,10 @@ class RampExtension(CustomExt):
 
     def connect_things(self):
         """Connect actions and/or other widgets signal to methods"""
-        self.connect_action(WorkFlowActions.START, self.ramping_worker.start)
-        self.connect_action(WorkFlowActions.STOP, self.ramping_worker.stop)
-        self.connect_action(WorkFlowActions.PAUSE, self.ramping_worker.pause)
+        # Log can be changed during a ramp: it is read for each data point and shows the histogram docks
+        self.bind_workflow_actions(self.ramping_worker,
+                                   rules={'log': dict(enabled_in=(WorkflowStates.IDLE, WorkflowStates.RUNNING,
+                                                                  WorkflowStates.PAUSED))})
 
         self.connect_action('ini_positions', self.ramping_worker.go_to_ini_ramp)
         self.connect_action('update_histogram', self.h5_histogrammer.update_histogramer)
@@ -590,12 +591,6 @@ class RampingWorker(ExtensionWorker):
 
             self.total_ramp_timer.start()
 
-
-
-        self.app.enable_workflow_actions(False, excepted=(WorkFlowActions.PAUSE,
-                                                          WorkFlowActions.STOP,
-                                                          WorkFlowActions.LOG))
-
     def update_ramp(self):
         if self._start_time is None:
             self._start_time = Q_(perf_counter(), 's')
@@ -655,7 +650,8 @@ class RampingWorker(ExtensionWorker):
 
     def _on_workers_terminated(self):
         self.h5_browser.live = False
-        self.h5_browser.update_settings_from_file(self.h5_manager.get_h5saver(mode='r').file_path)
+        if not self.saving_error:  # else the file may not be readable
+            self.h5_browser.update_settings_from_file(self.h5_manager.get_h5saver(mode='r').file_path)
 
 
 def main():

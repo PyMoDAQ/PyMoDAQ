@@ -186,7 +186,7 @@ or hide panels and to move the actuators:
    Settings, Show Live Plots, Init. Positions and Move at double clicked.
 
 * **Start**: will start the currently set scan (first it will set it then start it)
-* **Stop**: stop the currently running scan
+* **Stop**: stop the currently running scan. During a batch of scans, it ends the whole batch
 * **Pause**: toggle pause/resume on a running scan. The scan loop will wait until unpaused or stopped.
 * **Show General Settings**: show or hide the *General Settings* panel, see :ref:`general_settings_daq_scan`
 * **Show Live Plots**: show or hide the *Live Plots* panel

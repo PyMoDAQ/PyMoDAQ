@@ -4,6 +4,8 @@ Created the 07/11/2023
 
 @author: Sebastien Weber
 """
+from pathlib import Path
+
 import pytest
 import qt_themes
 from qtpy import QtWidgets
@@ -162,3 +164,36 @@ def test_preset_names_still_work_and_warn():
 
     assert not get_set_state_path().joinpath(name).exists()
     assert hasattr(ExperimentManager, 'list_control_modules_from_experiment')
+
+
+class TestReplacingAnExperiment:
+    """The experiment applied gates Start (CustomExt.bind_workflow_actions with needs_experiment)"""
+
+    @pytest.fixture
+    def manager(self, monkeypatch):
+        from unittest.mock import Mock
+        from pymodaq.utils.managers.experiment import experiment_manager as module
+        manager = Mock()
+        manager.entry_applied = True
+        manager.dashboard.actuators_modules = ['move']
+        manager.dashboard.detector_modules = []
+        manager.dashboard.dockarea.tempAreas = []
+        manager.list_control_modules_from_experiment.return_value = ([], '')
+        manager.applied_during_removal = []
+        manager.dashboard.remove_actuators.side_effect = \
+            lambda modules: manager.applied_during_removal.append(manager.entry_applied)
+        self.answer = True
+        monkeypatch.setattr(module, 'dialog', lambda **kwargs: self.answer)
+        return manager
+
+    def test_declining_keeps_the_experiment_applied(self, manager):
+        from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
+        self.answer = False
+        assert ExperimentManager._execute_entry(manager, Path('B.xml')) is None  # not False: nothing changed
+        assert manager.entry_applied is True
+        manager.dashboard.remove_actuators.assert_not_called()
+
+    def test_a_confirmed_replacement_unapplies_it_before_removing_the_modules(self, manager):
+        from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
+        ExperimentManager._execute_entry(manager, Path('B.xml'))
+        assert manager.applied_during_removal == [False] and manager.entry_applied is False

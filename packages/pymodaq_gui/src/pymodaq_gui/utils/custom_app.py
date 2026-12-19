@@ -1,6 +1,6 @@
 import inspect
 from pathlib import Path
-from typing import Any, Union, TYPE_CHECKING, Dict, List, Optional, Iterable
+from typing import Any, Callable, Union, TYPE_CHECKING, Dict, List, Optional, Iterable
 
 import qt_themes
 from qt_themes import Theme
@@ -25,6 +25,12 @@ from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.parameter import ParameterTree
 from pymodaq_gui.utils.splash import get_splash_sc
 from pymodaq_gui.utils.styling import ThemeColor
+from pymodaq_gui.managers.workflow_chart import (Guards, InitChart, RuleUpdate, WorkflowBinding, WorkflowChart,
+                                                 bind_init_action, bind_workflow_actions)
+from pymodaq_gui.utils.widgets.workflow_status import WorkflowStatus
+
+if TYPE_CHECKING:
+    from pymodaq_gui.utils.app_worker import ExtensionWorker
 
 logger = set_logger(get_module_name(__file__))
 config = Config()
@@ -36,6 +42,11 @@ class WorkFlowActions(StrEnum):
     STOP = 'stop'
     PAUSE = 'pause'
     LOG = 'log'
+
+
+#: the Material Symbols (https://fonts.google.com/icons) of the workflow actions, see CustomApp.workflow_icons
+WORKFLOW_ICONS: Dict[str, str] = {WorkFlowActions.START: 'motion_play', WorkFlowActions.STOP: 'stop_circle',
+                                  WorkFlowActions.PAUSE: 'pause_circle', WorkFlowActions.LOG: 'home_storage'}
 
 
 class CustomApp(QObject, ActionManager, ParameterManager):
@@ -124,6 +135,10 @@ class CustomApp(QObject, ActionManager, ParameterManager):
     log_signal = QtCore.Signal(str)
     show_h5file_statusbar_widgets = False
     show_workflow_actions = False
+    #: icons of the workflow actions replacing the default ones (:data:`WORKFLOW_ICONS`), by action:
+    #: ``{'start': 'experiment'}``. A name is one of the Material Symbols bundled with PyMoDAQ (see
+    #: ``pymodaq_gui/resources/icons.toml``), or a path to an image
+    workflow_icons: Dict[str, Union[str, Path]] = {}
 
     h5_base_group_name = 'AppData'  # rename that in your app/extension to give a meaningful name to your base group
     params: List[Any] = []  # the parameters (list of dicts) shown in the settings tree
@@ -195,6 +210,15 @@ class CustomApp(QObject, ActionManager, ParameterManager):
 
         self._h5_manager = H5Manager(self, show_not=h5_actions_not)
         self._worker_thread_manager = WorkerThreadManager(parent=self)
+
+        #: the workflow's lifecycle and the actions bound to it, see bind_workflow_actions
+        self.workflow_chart: Optional[WorkflowChart] = None
+        self.workflow_binding: Optional[WorkflowBinding] = None
+        #: the initializations a run needs, by action name (see :meth:`add_initialization`)
+        self.initializations: Dict[str, InitChart] = {}
+        self._initialization_bindings: Dict[str, WorkflowBinding] = {}
+        self._initialization_options: Dict[str, dict] = {}  # the arguments of bind_init_action, by name
+        self.workflow_status: Optional[WorkflowStatus] = None
 
     def get_help_markdown(self) -> str:
         """Markdown text describing how to use this application, shown by the Help action
@@ -500,17 +524,18 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         if 'actions' not in self.menus:
             self.add_menu('actions', 'Actions', parent_menu=self.menubar)
 
-        self.add_action(WorkFlowActions.START, 'Start Workflow', 'motion_play',
+        icons = {**WORKFLOW_ICONS, **self.workflow_icons}
+        self.add_action(WorkFlowActions.START, 'Start Workflow', icons[WorkFlowActions.START],
                         "Start the workflow",
                         menu='actions', icon_color=ThemeColor.GREEN)
-        self.add_action(WorkFlowActions.STOP, 'Stop Workflow', 'stop_circle', "Stop the workflow",
+        self.add_action(WorkFlowActions.STOP, 'Stop Workflow', icons[WorkFlowActions.STOP], "Stop the workflow",
                         menu='actions', icon_color=ThemeColor.RED)
-        self.add_action(WorkFlowActions.PAUSE, 'Pause Workflow', 'pause_circle', "Pause/resume the workflow",
-                        checkable=True, menu='actions',
+        self.add_action(WorkFlowActions.PAUSE, 'Pause Workflow', icons[WorkFlowActions.PAUSE],
+                        "Pause/resume the workflow", checkable=True, menu='actions',
                         icon_checked_color=ThemeColor.ORANGE)
 
         self.toolbar.addSeparator()
-        self.add_action(WorkFlowActions.LOG, 'Do Logging', 'home_storage',
+        self.add_action(WorkFlowActions.LOG, 'Do Logging', icons[WorkFlowActions.LOG],
                         tip='Log all data generated within the workflow',
                         menu='actions',
                         icon_checked_color=ThemeColor.GREEN,
@@ -519,12 +544,138 @@ class CustomApp(QObject, ActionManager, ParameterManager):
                         checked=True)
         self.toolbar.addSeparator()
 
+    def bind_workflow_actions(self, worker: Optional['ExtensionWorker'] = None,
+                              on_start: Optional[Callable[[], Optional[bool]]] = None,
+                              on_stop: Optional[Callable[[], Optional[bool]]] = None,
+                              on_pause: Optional[Callable[[bool], Optional[bool]]] = None,
+                              start_guards: Guards = None,
+                              chart: Optional[WorkflowChart] = None,
+                              rules: Optional[Dict[str, RuleUpdate]] = None,
+                              show_status: bool = True) -> WorkflowBinding:
+        """Bind the workflow actions (see :meth:`setup_workflow_actions`) to the workflow's lifecycle, a
+        :class:`~pymodaq_gui.managers.workflow_chart.WorkflowChart`. Call it in :meth:`connect_things`.
+
+        Start is then enabled in IDLE (when every *start_guards* returns True and every initialization added with
+        :meth:`add_initialization` is initialized), Stop and Pause while running or paused, Pause checked while
+        paused, Log only in IDLE; never by hand. A click calls
+        *on_start()*, *on_stop()* or *on_pause(pausing)*, which may refuse it by returning False, then moves the
+        chart. Call ``self.workflow_binding.resync()`` when the input of a start guard changes.
+
+        With a *worker* (an :class:`~pymodaq_gui.utils.app_worker.ExtensionWorker`), the worker runs the lifecycle:
+        the slots default to its start, stop and pause methods, which move its chart, and the end of its saving
+        finishes it. Without one, the app owns the chart: call :meth:`end_workflow` once the work is over (it ended,
+        or a stop has been carried out).
+
+        *chart* replaces the default chart by one with more states or transitions (a WorkflowChart subclass), and
+        *rules* binds more actions to it or changes the rule of one, see
+        :func:`~pymodaq_gui.managers.workflow_chart.bind_workflow_actions`.
+
+        With *show_status*, the status bar shows the workflow's state (:attr:`workflow_status`): an LED and a label.
+        """
+        if self.workflow_binding is not None:
+            self.workflow_binding.unbind()
+        if worker is not None:
+            if chart is not None and chart is not worker.chart:
+                worker.chart.machine.stop()
+                worker.chart = chart
+            chart = worker.chart
+            on_start = on_start or worker.start
+            on_stop = on_stop or worker.stop
+            on_pause = on_pause or worker.pause
+        elif chart is None:
+            chart = WorkflowChart(self)
+        self.workflow_chart = chart
+        if isinstance(chart, WorkflowChart):
+            chart.requires = [*chart.requires, *(init for init in self.initializations.values()
+                                                 if init not in chart.requires)]
+        self.workflow_binding = bind_workflow_actions(self, chart, on_start=on_start, on_stop=on_stop,
+                                                      on_pause=on_pause, start_guards=start_guards,
+                                                      move_chart=worker is None, rules=rules)
+        for name in self.initializations:  # their actions follow the new chart
+            self._bind_initialization(name)
+        if worker is not None:
+            worker.workflow_binding = self.workflow_binding
+        if show_status:
+            self._show_workflow_status(chart)
+        return self.workflow_binding
+
+    def add_initialization(self, name: str, title: str, on_initialize: Optional[Callable[[], object]] = None,
+                           requires: Iterable[Union[str, InitChart]] = (),
+                           icon_name: Union[str, Path] = 'tune', icon_color: Optional[ThemeColor] = None,
+                           tip: str = '', toggle: bool = False,
+                           on_deinitialize: Optional[Callable[[], object]] = None) -> InitChart:
+        """Add an initialization a run needs (a calibration, a model...): Start waits for it
+
+        It is an :class:`~pymodaq_gui.managers.workflow_chart.InitChart` (``self.initializations[name]``), and the
+        action *name* starts it: created before Start, in the Actions menu if there is one (labelled *title*, its icon
+        *icon_name*: a Material Symbol bundled with PyMoDAQ, ``tune`` by default, or a path, coloured *icon_color* if
+        given), unless the app already has an action of that name. The action is enabled when the run is IDLE, the
+        initializations it *requires* (names or charts) are initialized, and it is not initializing. Clicked once
+        initialized, it initializes again (a calibration), or with *toggle* it deinitializes (an instrument: connect,
+        disconnect). *on_initialize()* is called once the chart is INITIALIZING, in its sub-state NEW or REDO; it tells
+        the outcome on the chart, right away or later: ``succeed()``, ``fail(message)`` (nothing valid is left; with
+        ``keep_previous`` the previous one still holds) or ``cancel()``. Call ``deinitialize()`` when it is lost (a
+        setting it needs changed, the instrument disconnected); *on_deinitialize()* is called once it is (from the
+        action too), or once a redo failed without keeping the previous one: close what was opened. The action shows the
+        state: checked (green) once initialized, filled while initializing, the state in its tooltip.
+
+        It can be called before or after :meth:`bind_workflow_actions`, once per *name* (ValueError otherwise). The
+        initializations it requires are lost with it: re-initialized or deinitialized, they deinitialize it.
+        """
+        if name in self.initializations:
+            raise ValueError(f'{type(self).__name__} already has an initialization named {name!r}')
+        required: List[InitChart] = [self.initializations[item] if isinstance(item, str) else item
+                                     for item in requires]
+        init = InitChart(title, requires=required, parent=self)
+        self.initializations[name] = init
+        self._initialization_options[name] = dict(on_initialize=on_initialize, on_deinitialize=on_deinitialize,
+                                                  toggle=toggle)
+        if not self.has_action(name):
+            default_tip = f'{title}: needed before a run, click again to {"undo" if toggle else "redo"} it'
+            self.add_action(name, title, icon_name, tip or default_tip,
+                            before=WorkFlowActions.START if self.has_action(WorkFlowActions.START) else None,
+                            menu='actions' if self.has_menu('actions') else None, icon_color=icon_color,
+                            checkable=True, icon_checked_color=ThemeColor.GREEN)  # checked once initialized
+        if isinstance(self.workflow_chart, WorkflowChart):
+            self.workflow_chart.require(init)
+        self._bind_initialization(name)
+        return init
+
+    def _bind_initialization(self, name: str) -> None:
+        if name in self._initialization_bindings:
+            self._initialization_bindings[name].unbind()
+        self._initialization_bindings[name] = bind_init_action(self, self.initializations[name], name,
+                                                               workflow=self.workflow_chart,
+                                                               **self._initialization_options[name])
+
+    def _show_workflow_status(self, chart: WorkflowChart) -> None:
+        status: Optional[WorkflowStatus] = getattr(self, 'workflow_status', None)
+        if status is not None:
+            status.set_chart(chart)
+            return
+        statusbar = getattr(self, 'statusbar', None)
+        if statusbar is None:
+            return
+        self.workflow_status = WorkflowStatus(chart)
+        statusbar.addPermanentWidget(self.workflow_status)
+
+    def end_workflow(self) -> None:
+        """The workflow is over (it ended, or a stop has been carried out): its chart goes back to IDLE
+
+        Only for an app owning its chart (:meth:`bind_workflow_actions` without a worker): a worker ends its own.
+        """
+        if self.workflow_chart is not None:
+            self.workflow_chart.finish()
+
     def enable_workflow_actions(self,
                                 enable: bool = True,
                                 excepted: Iterable[str | WorkFlowActions] = (),
                                 opposite: Iterable[str | WorkFlowActions] = (),
                                 other_actions: Iterable[str | WorkFlowActions] = ()) -> None:
         """ Enable/Disable workflow actions (start, stop, pause) + other specified ones
+
+        Legacy: prefer :meth:`bind_workflow_actions`, which enables them from the workflow's state; once bound, do
+        not call this one.
 
         if an action is specified in excepted, nothing is done on it
         if an action is specified in opposite, the opposite boolean is applied to its enabled status

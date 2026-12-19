@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """Tests for pymodaq.extensions.scan.daq_scan"""
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import numpy as np
 from dataclasses import dataclass
@@ -45,6 +45,9 @@ def scan_acquisition(qtbot, scan_settings, monkeypatch):
             self.has_action = Mock(return_value=False)
 
         def set_action_checked(self, action: str, status: bool):
+            pass
+
+        def set_action_enabled(self, action: str, enabled: bool = True):
             pass
 
         def enable_workflow_actions(self, *args, **kwargs):
@@ -92,6 +95,13 @@ class TestMoveFailed:
         scan_acquisition.modules_manager.move_failed_signal.emit('X_axis', 'the board refused the position')
 
         assert not scan_acquisition.app.batch_started
+
+    def test_a_step_failure_ends_the_batch(self, qtbot, scan_acquisition):
+        scan_acquisition._running = True
+        scan_acquisition.app.batch_started = True
+        scan_acquisition._on_scan_step_failed(Exception('the detector did not answer'))
+
+        assert not scan_acquisition.app.batch_started and not scan_acquisition.is_running
 
 
 @pytest.mark.skip
@@ -256,12 +266,18 @@ class TestScannerProcessData:
 
 
 class TestDoScan:
-    """do_scan must not raise whatever the state of the START action (issue #1503)"""
+    """do_scan must not raise whatever the state of the scan (issue #1503), and reads the worker, not the START
+    action, which follows the workflow chart: it may not have moved yet"""
 
     @pytest.fixture
     def scan(self):
         scan = Mock()
         scan.get_action.side_effect = lambda name: self.actions[name]
+        scan.scan_acquisition.busy = False
+        scan.batch_started = False
+        scan._experiment_applied.return_value = True
+        scan.scan_acquisition.chart.ready = True
+        scan.is_action_enabled.return_value = False  # e.g. the previous scan has just ended: not re-enabled yet
         return scan
 
     @pytest.fixture(autouse=True)
@@ -270,19 +286,140 @@ class TestDoScan:
         self.actions = {WorkFlowActions.START: Mock(), WorkFlowActions.STOP: Mock()}
         self.workflow = WorkFlowActions
 
-    def test_start_when_enabled(self, scan):
-        scan.is_action_enabled.return_value = True
+    def test_starts_once_the_previous_scan_is_saved(self, scan):
         DAQScan.do_scan(scan, True)
-        self.actions[self.workflow.START].trigger.assert_called_once()
+        scan.start_scan.assert_called_once()
 
-    def test_start_when_disabled_does_nothing(self, scan):
-        scan.is_action_enabled.return_value = False
+    @pytest.mark.parametrize('refusal', ['busy', 'batch', 'not initialized', 'no experiment'])
+    def test_does_nothing_while_it_cannot_start(self, scan, refusal):
+        if refusal == 'busy':
+            scan.scan_acquisition.busy = True
+        elif refusal == 'batch':
+            scan.batch_started = True
+        elif refusal == 'not initialized':  # an initialization added with add_initialization is not done
+            scan.scan_acquisition.chart.ready = False
+        else:
+            scan._experiment_applied.return_value = False
         DAQScan.do_scan(scan, True)
-        self.actions[self.workflow.START].trigger.assert_not_called()
+        scan.start_scan.assert_not_called()
 
-    def test_stop(self, scan):
+    def test_a_direct_start_waits_for_the_initializations(self, scan):
+        """A batch and the sequencer call start_scan directly, not through do_scan"""
+        scan.scan_acquisition.chart.ready = False
+        assert DAQScan.start_scan(scan) is False
+        scan.set_scan.assert_not_called()
+
+    def test_stop_at_once_not_through_the_action(self, scan):
+        scan.scan_acquisition.busy = True  # started on this very turn: the Stop action is not enabled yet
         DAQScan.do_scan(scan, False)
-        self.actions[self.workflow.STOP].trigger.assert_called_once()
+        scan.stop_scan.assert_called_once()
+
+    def test_stop_with_no_scan_running_does_nothing(self, scan):
+        DAQScan.do_scan(scan, False)
+        scan.stop_scan.assert_not_called()
+
+
+class TestBatch:
+    @pytest.fixture
+    def scan(self):
+        scan = MagicMock()
+        scan.batcher.scans_names = ['first', 'second']
+        scan.batcher.get_act_dets.return_value = ({name: ['X'] for name in ('first', 'second')},
+                                                  {name: ['det'] for name in ('first', 'second')})
+        scan.batch_started = True
+        scan.end_scan_batch.side_effect = lambda: DAQScan.end_scan_batch(scan)
+        return scan
+
+    def test_a_refused_scan_ends_the_batch(self, scan):
+        scan.ind_batch = 0
+        scan.start_scan.return_value = False
+        DAQScan.loop_scan_batch(scan)
+        assert not scan.batch_started
+        scan.workflow_binding.resync.assert_called_once()  # Start enabled again
+
+    def test_a_started_scan_goes_on_with_the_batch(self, scan):
+        scan.ind_batch = 0
+        scan.start_scan.return_value = True
+        DAQScan.loop_scan_batch(scan)
+        assert scan.batch_started
+
+    def test_the_batch_ends_after_its_last_scan_without_stopping_again(self, scan):
+        scan.ind_batch = 2
+        DAQScan.loop_scan_batch(scan)
+        assert not scan.batch_started
+        scan.start_scan.assert_not_called()
+        scan.stop_scan.assert_not_called()  # the last scan has already stopped
+
+    def test_a_stop_ends_the_batch(self, scan):
+        DAQScan.stop_scan(scan)
+        assert not scan.batch_started
+
+    def test_a_scan_that_could_not_start_ends_the_batch_and_gives_the_controls_back(self, scan):
+        scan._give_controls_back.side_effect = lambda: DAQScan._give_controls_back(scan)
+        DAQScan._on_scan_start_failed(scan, 'the file cannot be opened')
+        assert not scan.batch_started
+        scan.workflow_binding.resync.assert_called_once()  # Start enabled again
+        scan._set_selection_enabled.assert_called_once_with(True)
+        scan.dashboard.remote_manager.activate_all.assert_called_once_with(True)
+        scan.status_manager.set_permanent_status.assert_called_once_with(
+            'The scan could not start: the file cannot be opened')
+
+
+class TestScanDone:
+    def test_scan_done_signal_comes_after_the_end_of_the_scan(self):
+        """A script may start the next scan from it: nothing of this scan's end must come after"""
+        scan = MagicMock()
+        scan.batch_started = False
+        scan.scan_acquisition.saving_error = ''
+        DAQScan.thread_status(scan, ThreadCommand('Scan_done'))
+        names = [call[0] for call in scan.mock_calls]
+        assert names.index('scan_done_signal.emit') > names.index('_give_controls_back')
+        assert names.index('scan_done_signal.emit') > names.index('h5_manager.close_file')
+
+
+    def test_a_scan_whose_saving_failed_ends_the_batch(self):
+        scan = MagicMock()
+        scan.batch_started = True
+        scan.ind_batch = 0
+        scan.scan_acquisition.saving_error = 'disk full'
+        scan.end_scan_batch.side_effect = lambda: DAQScan.end_scan_batch(scan)
+        DAQScan.thread_status(scan, ThreadCommand('Scan_done'))
+        assert not scan.batch_started
+        scan.loop_scan_batch.assert_not_called()  # not the next scan on a file in an unknown state
+        scan.status_manager.set_permanent_status.assert_called_with('The saving of the scan failed: disk full')
+        scan.scan_done_signal.emit.assert_called_once()  # a script waiting for the scan is told all the same
+
+
+class TestStartScan:
+    @pytest.fixture
+    def scan(self):
+        scan = MagicMock()
+        scan.scan_acquisition.busy = False
+        scan.settings = {('scan_options', 'scan_average'): 1}
+        return scan
+
+    def test_a_scan_the_worker_could_not_start_is_not_started(self, scan):
+        assert DAQScan.start_scan(scan) is False  # the worker stayed not busy: start_failed told the rest
+        scan.status_manager.set_permanent_status.assert_not_called()
+
+    def test_a_started_scan(self, scan):
+        scan.command_daq_signal.emit.side_effect = lambda command: setattr(scan.scan_acquisition, 'busy', True)
+        assert DAQScan.start_scan(scan) is True
+        scan.status_manager.set_permanent_status.assert_called_once_with('Running acquisition')
+
+
+class TestFailedStart:
+    def test_the_run_signals_and_timers_are_undone(self, qtbot, scan_acquisition):
+        scan_acquisition._step_timer.start(10_000)
+        scan_acquisition._abort_start()
+        assert not scan_acquisition._step_timer.isActive()
+
+    def test_the_worker_tells_the_scan(self, qtbot, scan_acquisition):
+        with qtbot.waitSignal(scan_acquisition.start_failed, timeout=1000) as blocker:
+            scan_acquisition._start = lambda: (_ for _ in ()).throw(OSError('the file cannot be opened'))
+            scan_acquisition._init_saver_worker_and_start_it = lambda: None
+            scan_acquisition.start()
+        assert blocker.args == ['the file cannot be opened'] and not scan_acquisition.busy
 
 
 class TestSaveMetadata:

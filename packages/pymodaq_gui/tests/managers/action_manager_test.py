@@ -840,3 +840,18 @@ def test_action_manager_without_toolbar_or_menu(qtbot):
     action = action_manager.get_action('standalone')
     assert isinstance(action, QtWidgets.QAction)
 
+
+
+@pytest.mark.parametrize('transform', [{}, {'rotate': 90}, {'flip_h': True}])
+def test_a_filled_icon_keeps_its_colour_when_disabled(qtbot, transform):
+    """Also flipped or rotated: the colour is set before the transform, which makes a plain QIcon"""
+    manager = ActionManager(toolbar=QtWidgets.QToolBar())
+    qtbot.addWidget(manager.toolbar)
+    manager.add_action('start', 'Start', 'motion_play', icon_color='red', **transform)
+    action = manager.get_action('start')
+    action.set_filled(True)
+    image = action.icon().pixmap(QtCore.QSize(40, 40), QtGui.QIcon.Mode.Disabled, QtGui.QIcon.State.Off).toImage()
+    colours = {image.pixelColor(x, y).name() for x in range(image.width()) for y in range(image.height())
+               if image.pixelColor(x, y).alpha() == 255}
+    from pymodaq_gui.utils.styling import create_color
+    assert colours == {create_color('red').name()}  # the theme's red

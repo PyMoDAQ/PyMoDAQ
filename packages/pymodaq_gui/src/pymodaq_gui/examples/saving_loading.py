@@ -146,8 +146,6 @@ class MySaverLoader(CustomApp):
 
         self.setup_ui()
 
-        self.enable_workflow_actions(True)
-
     @property
     def module_and_data_saver(self) -> DataToExportTimedSaver:
         return DataToExportTimedSaver(self.h5_manager.h5saver)
@@ -196,9 +194,7 @@ class MySaverLoader(CustomApp):
 
     def connect_things(self):
         """Connect actions and/or other widgets signal to methods"""
-        self.connect_action(WorkFlowActions.START, self.worker.start)
-        self.connect_action(WorkFlowActions.STOP, self.worker.stop)
-        self.connect_action(WorkFlowActions.PAUSE, self.worker.pause)
+        self.bind_workflow_actions(self.worker)  # Start, Stop and Pause drive the worker and follow its lifecycle
 
 
         self.connect_action(WorkFlowActions.LOG, lambda show: self.saving_dock.setVisible(show))
@@ -290,7 +286,6 @@ class MySaverLoaderWorker(ExtensionWorker):
         self.processor_worker.data_processed_signal.connect(self.show_data)
 
         QtCore.QTimer.singleShot(int(self.settings['refresh_plot']), self.process_data)
-        self.app.enable_workflow_actions(False, excepted=('pause', 'stop'))
 
     def show_data(self, dte: DataToExport):
         self.thread_manager.n_jobs[ProcessorWorker.name] += 1
