@@ -4141,13 +4141,15 @@ class DataToExport(ExtraAttributesMixin, DataLowLevel, SerializableBase):
             if names.count(key) > 1:
                 raise DataKeyError(f"Several data have the full name '{key}' in {self.name}")
             return self.get_data_from_full_name(key)
-        if len(self.get_data_from_names(key)) > 1:
+        # matches are collected directly in self.data: get_data_from_names would build a DataToExport (changing the
+        # origin of members without one) and would reset the container's iterator
+        matches = [dwa for dwa in self.data if dwa.name == key]
+        if len(matches) > 1:
             raise DataKeyError(f"Several data are named '{key}' in {self.name}, use the full name: "
-                               f"{[dwa.get_full_name() for dwa in self.get_data_from_names(key)]}")
-        data = self.get_data_from_name(key)
-        if data is None:
+                               f"{[dwa.get_full_name() for dwa in matches]}")
+        if not matches:
             raise DataKeyError(f"No data named '{key}' in {self.name}, the data are: {names}")
-        return data
+        return matches[0]
 
     def __setitem__(self, key, value: DataWithAxes):
         if isinstance(key, int) and 0 <= key < len(self) and isinstance(value, DataWithAxes):

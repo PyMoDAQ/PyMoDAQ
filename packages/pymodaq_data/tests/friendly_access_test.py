@@ -131,3 +131,21 @@ class TestReviewedInference:
         dte = data_mod.DataToExport('t', data=[a, b])
         with pytest.raises(KeyError):
             dte['O/x']
+
+
+class TestNameLookupSideEffects:
+    def test_lookup_keeps_iteration(self):
+        dte = data_mod.DataToExport('scan', data=[data_mod.DataRaw(n, data=[np.arange(3.)], origin='o') for n in ('a', 'b', 'c')])
+        seen = []
+        for item in dte:
+            dte['a']
+            seen.append(item.name)
+        assert seen == ['a', 'b', 'c']
+
+    def test_lookup_keeps_empty_origin(self):
+        dte = data_mod.DataToExport('scan')
+        dte.append(data_mod.DataRaw('a', data=[np.arange(3.)]))
+        full = dte.data[0].get_full_name()
+        dte['a']
+        assert dte.data[0].get_full_name() == full
+        assert dte[full] is dte.data[0]
