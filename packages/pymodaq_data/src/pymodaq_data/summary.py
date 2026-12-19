@@ -26,6 +26,15 @@ def format_number(value: Any) -> str:
         return str(value)
 
 
+class _CaseInsensitive(dict):
+    """The attributes of the h5 nodes are stored with a mix of cases (``TITLE`` and ``label``)"""
+    def __init__(self, attrs):
+        super().__init__({str(k).lower(): v for k, v in dict(attrs).items()})
+
+    def get(self, key, default=None):
+        return super().get(str(key).lower(), default)
+
+
 @dataclass
 class AxisSummary:
     """What is told of one axis"""
@@ -96,6 +105,7 @@ class DataSummary:
     def from_attributes(cls, attrs: dict, axes: Iterable[AxisSummary] = (), class_name: str = '') -> 'DataSummary':
         """Summary from the attributes of a data node of an h5 file (``label``, ``shape``, ``nav_indexes``,
         ``units``, ``origin``...) and, if known, its axes. Nothing is read from the data array."""
+        attrs = _CaseInsensitive(attrs)
         shape = tuple(int(s) for s in attrs.get('shape', ()))
         nav_indexes = tuple(int(i) for i in attrs.get('nav_indexes', ()))
         axes = list(axes)
@@ -110,7 +120,7 @@ class DataSummary:
         return cls(class_name=class_name or str(attrs.get('CLASS', '') or 'Data'),
                    name=str(attrs.get('title', attrs.get('label', ''))), origin=str(attrs.get('origin', '') or ''),
                    units=str(attrs.get('units', '') or ''), source=str(attrs.get('source', '')),
-                   dim=str(attrs.get('dim', '')), spread=str(attrs.get('distribution', '')) == 'spread',
+                   dim=str(attrs.get('data_dimension', attrs.get('dim', ''))), spread=str(attrs.get('distribution', '')) == 'spread',
                    labels=labels, shape=shape, axes=axes, errors=bool(attrs.get('errors', False)),
                    averaged=bool(attrs.get('averaged', False)), n_averaged=int(attrs.get('n_averaged', 0) or 0),
                    term=term if isinstance(term, str) else ', '.join(str(t) for t in term))
