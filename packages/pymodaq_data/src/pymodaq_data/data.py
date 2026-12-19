@@ -281,7 +281,7 @@ def _infer_axes_indexes(axes: Iterable[Axis], distribution) -> None:
             axis._index_is_default = False
 
 
-def _nav_indexes_from_labels(nav_indexes, axes) -> Tuple[int, ...]:
+def _nav_indexes_from_labels(nav_indexes, axes) -> Any:
     """The navigation indexes, the labels of the axes being replaced by the index of the axis"""
     if nav_indexes is None or isinstance(nav_indexes, (int, np.integer)):
         return nav_indexes
@@ -1266,7 +1266,7 @@ class DataBase(ExtraAttributesMixin, DataLowLevel, NDArrayOperatorsMixin):
         return self.data[0]
 
     @property
-    def quantity(self) -> Q_:
+    def quantity(self) -> Any:
         """The single array of the data with its units, as a pint quantity (see :attr:`array`)"""
         return Q_(self.array, self.units)
 
