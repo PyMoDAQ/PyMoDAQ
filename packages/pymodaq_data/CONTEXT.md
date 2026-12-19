@@ -1,0 +1,42 @@
+# pymodaq_data: domain vocabulary
+
+Draft from the 2026-10-24 design grilling. It is meant to go in `packages/pymodaq_data/CONTEXT.md`.
+
+## Terms
+
+- **DataWithAxes (DWA)**: one or more arrays of the same shape (the *channels*), plus their axes, units and metadata.
+  Subclasses: `DataRaw` (from a detector), `DataCalculated` (computed), `DataFromRoi`.
+- **Channel**: one array of a DWA, named by its *label* (`CH00`, ...). Get it with `dwa['CH00']`; when there is only one, use `dwa.array`
+  (and `dwa.quantity` to get it with units).
+- **Axis**: the coordinates of one array dimension, with a *label*, *units* and an *index* (which dimension it
+  describes). It is identified by its label: `dwa.axis('wl')`.
+- **Navigation axis**: an axis that a scan steps along (`pos` in a 1D scan of spectra). It is written before `|` in the shape.
+- **Signal axis**: an axis that is part of what the detector returns (`wl` of a spectrum). It is written after `|`.
+- **Shape notation**: `(pos: 5 | wl: 10, t: 20)`: navigation axes on the left of `|`, signal axes on the right.
+- **Dim** (`DataDim`): Data0D/1D/2D/ND, the dimensionality of the signal.
+- **Distribution**: *uniform* (on a grid: each axis describes one dimension) or *spread* (scattered points:
+  several navigation axes share one dimension). xarray can't hold spread data, which is one reason we borrow xarray's API
+  rather than wrapping it.
+- **Name / origin**: a DWA's own name, and the name of the module that produced it. Together they form the *full name*
+  `origin/name`.
+- **DataToExport (DTE)**: a collection of DWAs, for instance everything one grab or scan produced. It can be indexed by
+  position, `name` or `origin/name`.
+- **Summary**: the readable description of a DWA, shown by `print(dwa)`, in Jupyter and in the H5Browser. The *repr* is its
+  one-line version.
+
+## Selection vocabulary
+
+- `inav` / `isig`: slice by index along the navigation or signal axes. `vnav` / `vsig`: the same by value.
+- `isel(label=i)`: select by index on a named axis. `sel(label=v)`: select by value (nearest point).
+- Ranges in the call form: a tuple `(a, b)` (both ends included; `None` leaves an end open) or a `slice(a, b)`.
+  A tuple is a range (`None` for an open end): `dwa.sel(pos=2, wl=(512, 535))`. A list of separate points is not supported yet.
+- Named indexers (call and bracket forms are both available): `dwa.sel.wl[512:535]` by value and `dwa.isel.pos[1:3]` by index.
+  A label that is not a valid Python name or clashes with an attribute: `dwa.sel['wave length', 512:535]`.
+- `dwa[a:b]` is left as it is (slice of the channel list); it is not used for axis selection.
+- All of these keep the subclass, name, origin, units, labels, errors and extra attributes.
+
+## Loading and browsing
+
+- **Loading by name/origin**: `DataLoader.load_data_from_name_origin(name=None, origin=None, all_matches=False)`. Name and origin are optional (any), the whole file is searched. With `all_matches=True` a `DataToExport` (none, one or several data) is returned; otherwise the first match, with a warning if there are others, and `NameError` if there is none.
+- **Representation mode**: a way to organise the data of a file in the H5Browser tree or in `build_tree`: `hdf5`, `concept`, `module`, `quantity`.
+- **Summary**: `DataSummary`, what a data holds (class, units, axes, shape). It is built from a loaded object (repr) or from the h5 attributes of a node without loading it (browser summary column and panel).
