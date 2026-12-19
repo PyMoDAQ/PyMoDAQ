@@ -4,7 +4,7 @@ Created the 07/11/2022
 
 @author: Sebastien Weber
 """
-from typing import Union, List, TYPE_CHECKING
+from typing import Union, List, Optional, TYPE_CHECKING
 import numpy as np
 
 if TYPE_CHECKING:
@@ -52,3 +52,143 @@ class SpecialSlicersData(SpecialSlicers):
 
     def __len__(self):
         return self.obj.axes_manager.sig_shape[0]
+
+
+class LabelSlicers:
+    """Select along the axes of a data object by the label of the axis (``dwa.sel`` by value, ``dwa.isel`` by index)
+
+    Three equivalent ways to write the same selection::
+
+        dwa.sel(pos=2, wl=(512, 535))     # call: a tuple is a range, both ends included, None leaves an end open
+        dwa.sel.wl[512:535]               # named indexer: an axis label, then a slice
+        dwa.sel['wave length', 512:535]   # for a label that is not a valid Python name
+
+    ``sel`` takes values in the units of the axis (or pint quantities) and picks the nearest point for a single value;
+    ``isel`` takes indexes (an int or a slice). Whatever the selection, the result has the same kind as the data and
+    keeps its name, origin, units, labels and attributes. The axes selected with a single value are removed.
+    """
+
+    def __init__(self, obj: 'DataWithAxes', is_index: bool):
+        self._obj = obj
+        self._is_index = is_index
+
+    def __call__(self, indexers: Optional[dict] = None, **kwargs) -> 'DataWithAxes':
+        indexers = {**(indexers or {}), **kwargs}
+        # all the selections are resolved on the original data, then applied at once: the order of the keywords does
+        # not matter and an axis of size one is not lost before its own selection
+        selections = {}
+        for label, selection in indexers.items():
+            axis = self._obj.axis[label]
+            if (not self._is_index and axis.index in self._obj.nav_indexes
+                    and self._obj.distribution.name == 'spread'):
+                raise NotImplementedError('Impossible to select by value along the navigation axes of a spread data '
+                                          'object, use isel')
+            if axis.index in selections:
+                raise ValueError(f'Several selections along the same dimension (axis {label})')
+            selections[axis.index] = _index_selection(axis, selection, self._is_index)
+        if not selections:
+            return self._obj
+        return self._obj._select_indexes(selections)
+
+    def __getattr__(self, label: str) -> '_LabelIndexer':
+        if label.startswith('_'):  # not an axis label: keeps copy, pickle... working
+            raise AttributeError(label)
+        return _LabelIndexer(self, label)
+
+    def __getitem__(self, key) -> 'DataWithAxes':
+        if isinstance(key, tuple) and len(key) == 2 and isinstance(key[0], str):
+            return self({key[0]: key[1]})
+        raise TypeError("Use sel['axis label', a:b] or sel.label[a:b], or call sel(label=...)")
+
+
+class _LabelIndexer:
+    """``dwa.sel.wl``: waits for the selection to apply along the axis ``wl``"""
+
+    def __init__(self, slicers: LabelSlicers, label: str):
+        self._slicers = slicers
+        self._label = label
+
+    def __getitem__(self, selection) -> 'DataWithAxes':
+        return self._slicers({self._label: selection})
+
+
+def _index_selection(axis: 'Axis', selection, is_index: bool) -> Union[int, slice]:
+    """The index (int) or the slice of indexes an axis selection stands for"""
+    if isinstance(selection, (list, np.ndarray)):
+        raise NotImplementedError('A list of points is not supported yet: use a tuple for a range of values or a '
+                                  'slice for a range of indexes')
+    if isinstance(selection, slice) and selection.step not in (None, 1) and not is_index:
+        raise ValueError('A step cannot be given in a selection by value')
+    if is_index:
+        if isinstance(selection, (int, np.integer)):
+            return int(selection)
+        if isinstance(selection, slice):
+            return selection
+        raise TypeError(f'isel takes an int or a slice for the axis {axis.label}, not {selection!r}')
+    values = np.asarray(axis.get_data(), dtype=float)
+    if isinstance(selection, tuple):
+        if len(selection) != 2:
+            raise ValueError('A range is a tuple (start, stop)')
+        selection = slice(*selection)
+    if isinstance(selection, slice):
+        low = _as_axis_units(axis, selection.start)
+        high = _as_axis_units(axis, selection.stop)
+        if low is not None and high is not None and low > high:
+            low, high = high, low  # explicit bounds can be given in any order
+        mask = np.ones(values.shape, dtype=bool)  # an open end does not bound anything
+        if low is not None:
+            mask &= values >= low
+        if high is not None:
+            mask &= values <= high
+        found = np.flatnonzero(mask)
+        if found.size == 0:
+            raise ValueError(f'No point of the axis {axis.label} (range: {values.min():.4g} - {values.max():.4g} '
+                             f'{axis.units}) between {low} and {high}')
+        if found.size > 1 and np.any(np.diff(found) != 1):
+            raise NotImplementedError(f'The points of the axis {axis.label} selected by the range are not contiguous '
+                                      f'(axis not sorted), a selection of separate points is not supported yet')
+        return slice(int(found[0]), int(found[-1]) + 1)
+    return int(np.argmin(np.abs(values - _as_axis_units(axis, selection))))
+
+
+def _as_axis_units(axis: 'Axis', value) -> Optional[float]:
+    """A number in the units of the axis (a pint quantity is converted), None stays None"""
+    if value is None:
+        return None
+    if hasattr(value, 'm_as'):
+        return float(value.m_as(axis.units))
+    return float(value)
+
+
+class AxisAccessor:
+    """Get an axis of a data by its label or by its index, with brackets or with a call
+
+    >>> dwa.axis['wl']      # by label
+    >>> dwa.axis[1]         # the axis having index 1 (the dimension of the data it describes)
+    >>> dwa.axis('wl')      # same as dwa.axis['wl']
+
+    A KeyError listing the axes is raised if there is none. For spread data, several navigation axes share the same
+    index: a list of them is then returned when asking for this index.
+    """
+    def __init__(self, dwa):
+        self._dwa = dwa
+
+    def __getitem__(self, key):
+        axes = list(self._dwa.axes)
+        if isinstance(key, str):
+            found = [axis for axis in axes if axis.label == key]
+            if not found:
+                raise KeyError(f"No axis labelled '{key}', the axes are: {[axis.label for axis in axes]}")
+            return found[0]
+        if isinstance(key, (int, np.integer)):
+            found = [axis for axis in axes if axis.index == key]
+            if not found:
+                raise KeyError(f"No axis with index {key}, the axes are: "
+                               f"{[(axis.index, axis.label) for axis in axes]}")
+            return found[0] if len(found) == 1 else found
+        raise TypeError(f'An axis is got by its label (str) or its index (int), not {key!r}')
+
+    __call__ = __getitem__
+
+    def __repr__(self):
+        return f'<axes of {self._dwa.name!r}: {[axis.label for axis in self._dwa.axes]}>'
