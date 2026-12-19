@@ -12,6 +12,7 @@ saved on each data node (``semantic_iri``, ``quantity_kind``, ``unit_iri``, ``un
 """
 import html
 import re
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Iterable, Iterator, List, Optional
 
@@ -33,6 +34,8 @@ class DataInfo:
     path: str                     # h5 path of the node (what the viewer loads)
     label: str                    # name of the data or of the axis
     file: str = ''                # file name, to tell apart nodes of several open files
+    file_path: str = ''           # full path of the file, to load the node from a script
+    summary: str = ''             # what the data holds (shape, axes, units), from its attributes only
     attrs: Dict[str, object] = field(default_factory=dict)  # all h5 attributes of the node
     kind: str = 'data'            # 'data' or 'axis'
     owner: str = ''               # axis only: label of the data stored next to it
@@ -46,6 +49,32 @@ class RepItem:
     path: Optional[str] = None    # h5 path if the item stands for a node (data or group), else None
     tooltip: str = ''
     children: List['RepItem'] = field(default_factory=list)
+    summary: str = ''             # what the node holds, e.g. ``Data2D (pos: 5 | wl: 10) [V]``, built without loading it
+    file_path: str = ''           # full path of the file the node belongs to
+
+    def load(self):
+        """Load the data of this item from its file: a ``DataWithAxes`` for a data item, a ``DataToExport`` with
+        all the data below for a grouping item (a concept, a module...)."""
+        from pymodaq_data.h5modules.data_saving import DataLoader
+        from pymodaq_data import DataToExport
+        leaves, seen = [], set()
+        for item in self.walk():  # the channels of one data are loaded together: load their group once
+            key = (item.file_path, (item.path or '').rsplit('/', 1)[0])
+            if item.path and item.file_path and key not in seen:
+                seen.add(key)
+                leaves.append(item)
+        if not leaves:
+            raise ValueError(f'Nothing to load below "{self.label}"')
+        loaded = []
+        with ExitStack() as stack:
+            loaders: Dict[str, DataLoader] = {}
+            for leaf in leaves:
+                if leaf.file_path not in loaders:
+                    loaders[leaf.file_path] = stack.enter_context(DataLoader(leaf.file_path))
+                loaded.append(loaders[leaf.file_path].load_data(leaf.path, load_all=True))
+        if self.path and len(loaded) == 1 and not self.children:
+            return loaded[0]
+        return DataToExport(self.label, data=loaded)
 
     def walk(self) -> Iterator['RepItem']:
         yield self
@@ -55,9 +84,10 @@ class RepItem:
     def find(self, label: str) -> Optional['RepItem']:
         return next((c for c in self.children if c.label == label), None)
 
-    def to_text(self, indent: int = 0) -> str:
-        lines = ['  ' * indent + self.label + (f'  -> {self.path}' if self.path else '')]
-        lines += [c.to_text(indent + 1) for c in self.children]
+    def to_text(self, indent: int = 0, summaries: bool = False) -> str:
+        lines = ['  ' * indent + self.label + (f'  {self.summary}' if summaries and self.summary else '') +
+                 (f'  -> {self.path}' if self.path else '')]
+        lines += [c.to_text(indent + 1, summaries) for c in self.children]
         return '\n'.join(lines)
 
     def to_html(self) -> str:
@@ -65,7 +95,8 @@ class RepItem:
         label = html.escape(self.label)
         if not self.children:
             path = f' <code>{html.escape(self.path)}</code>' if self.path else ''
-            return f'<div style="margin-left:1.2em">{label}{path}</div>'
+            summary = f' <i>{html.escape(self.summary)}</i>' if self.summary else ''
+            return f'<div style="margin-left:1.2em">{label}{summary}{path}</div>'
         inner = ''.join(c.to_html() for c in self.children)
         return (f'<details open style="margin-left:1.2em"><summary><b>{label}</b></summary>'
                 f'{inner}</details>')
@@ -248,7 +279,7 @@ def data_infos(root, file: str = '') -> List[DataInfo]:
 
     def info_of(node, **kwargs) -> DataInfo:
         attrs = {name: node.attrs[name] for name in node.attrs.attrs_name}
-        return DataInfo(node.path, str(attrs.get('label', node.name)), file, attrs, **kwargs)
+        return DataInfo(node.path, str(attrs.get('label', node.name)), file, attrs=attrs, **kwargs)
 
     def visit(node):
         if node.attrs['CLASS'] == 'GROUP':
@@ -264,6 +295,12 @@ def data_infos(root, file: str = '') -> List[DataInfo]:
                     visit(child)
 
     visit(root)
+    for info in infos:
+        if info.kind == 'data':
+            try:
+                info.summary = data_summary(info, infos).summary_line()
+            except Exception:  # an odd file must not prevent the tree from being displayed
+                pass
     return infos
 
 
@@ -341,6 +378,48 @@ def _show_groups(infos: List[DataInfo]) -> bool:
     return len({main_group(i.path) for i in infos}) > 1
 
 
+def data_summary(info: DataInfo, infos: Iterable[DataInfo] = ()):
+    """``DataSummary`` of a data node built from its attributes and those of the axes saved next to it, without
+    loading any array (the same summary as the repr of a ``DataWithAxes``)"""
+    from pymodaq_data.summary import DataSummary, AxisSummary
+    parent = info.path.rsplit('/', 1)[0]
+    axes = []
+    for other in infos:
+        if other.kind == 'axis' and other.path.rsplit('/', 1)[0] == parent:
+            attrs = {str(k).lower(): v for k, v in other.attrs.items()}
+            size = int(attrs.get('size', 0))
+            offset, scaling = float(attrs.get('offset', 0.)), float(attrs.get('scaling', 1.))
+            axes.append(AxisSummary(str(attrs.get('label', other.label)), str(attrs.get('units', '') or ''),
+                                    int(attrs.get('index', 0)), size,
+                                    start=offset, stop=offset + max(size - 1, 0) * scaling))
+    axes.sort(key=lambda a: a.index)
+    return DataSummary.from_attributes(info.attrs, axes)
+
+
+def node_summary(node):
+    """``DataSummary`` of a data node of an open h5 file (and of the axes saved next to it), from the attributes
+    only: nothing is loaded. None if the node is not a data node."""
+    if node.attrs['CLASS'] == 'GROUP' or 'data_type' not in node.attrs.attrs_name \
+            or str(node.attrs['data_type']) != 'data':
+        return None
+    def info_of(n, **kwargs):
+        return DataInfo(n.path, str(n.attrs['label']) if 'label' in n.attrs.attrs_name else n.name,
+                        attrs={name: n.attrs[name] for name in n.attrs.attrs_name}, **kwargs)
+    siblings = [info_of(n, kind='axis') for n in node.parent_node.children().values()
+                if n.attrs['CLASS'] != 'GROUP' and 'data_type' in n.attrs.attrs_name
+                and str(n.attrs['data_type']) == 'axis']
+    info = info_of(node)
+    return data_summary(info, siblings)
+
+
+def python_snippet(file: str, name: str, origin: str = '') -> str:
+    """Python code loading a data of a file by its name and origin, to paste in a script or a notebook"""
+    origin_arg = f', {origin!r}' if origin else ''
+    return ('from pymodaq_data.h5modules.data_saving import DataLoader\n\n'
+            f'with DataLoader({str(file)!r}) as loader:\n'
+            f'    dwa = loader.load_data_from_name_origin({name!r}{origin_arg})\n')
+
+
 def _leaf(info: DataInfo, multi_file: bool, with_group: bool = False) -> RepItem:
     label = info.label
     group = main_group(info.path) if with_group else ''
@@ -348,7 +427,7 @@ def _leaf(info: DataInfo, multi_file: bool, with_group: bool = False) -> RepItem
         label += f' · {group}'
     if multi_file and info.file:
         label += f' [{info.file}]'
-    return RepItem(label, info.path, tooltip=info.path)
+    return RepItem(label, info.path, tooltip=info.path, summary=info.summary, file_path=info.file_path)
 
 
 def _group_by(infos: List[DataInfo], key: Callable[[DataInfo], str], label: Callable[[str], str],
@@ -482,7 +561,10 @@ def build_tree(files, mode: str = 'concept', semantics: SemanticsBase = None) ->
             if mode == HIERARCHY_MODE:
                 hierarchies.append(hierarchy_tree(h5.root(), Path(file).stem))
             else:
-                infos += data_infos(h5.root(), Path(file).stem)
+                new = data_infos(h5.root(), Path(file).stem)
+                for info in new:
+                    info.file_path = str(file)
+                infos += new
         finally:
             h5.close_file()
     if mode == HIERARCHY_MODE:
@@ -533,5 +615,49 @@ def build_mode(name: str, infos: List[DataInfo], semantics: SemanticsBase = None
     return RepresentationModeFactory.builders[name](infos, semantics or SemanticsBase())
 
 
+def module_mode(infos: List[DataInfo], semantics: SemanticsBase) -> RepItem:
+    """Data grouped by the module that produced them (``origin``: a detector, a viewer...), then by data name."""
+    infos = [i for i in infos if i.kind == 'data']
+    multi = len({i.file for i in infos}) > 1
+    with_group = _show_groups(infos)
+    root = RepItem('By module')
+    modules: Dict[str, RepItem] = {}
+    for info in infos:
+        attrs = {str(k).lower(): v for k, v in info.attrs.items()}
+        origin = str(attrs.get('origin', '') or '')
+        name = str(attrs.get('title', '') or info.label)
+        module = modules.setdefault(origin, RepItem(origin or 'Unknown origin', tooltip=origin))
+        data = next((c for c in module.children if c.label == name), None)
+        if data is None:
+            data = RepItem(name)
+            module.children.append(data)
+        data.children.append(_leaf(info, multi, with_group))
+    for module in modules.values():
+        for data in module.children:
+            if len(data.children) == 1:  # one channel: the data item is the leaf
+                leaf = data.children[0]
+                data.path, data.tooltip, data.summary, data.file_path = leaf.path, leaf.tooltip, leaf.summary, leaf.file_path
+                data.children = []
+            else:
+                data.summary = f'{len(data.children)} channels'
+        module.children.sort(key=lambda c: c.label)
+    root.children = sorted(modules.values(), key=lambda m: (m.label == 'Unknown origin', m.label))
+    return root
+
+
+def load_by_concept(file, concept: str, semantics: SemanticsBase = None):
+    """Load from a file all the data annotated with a concept (or one of its narrower concepts), e.g.
+    ``load_by_concept('scan_000.h5', 'Spectrum')``. Returns a ``DataToExport``."""
+    tree = build_tree(file, 'concept', semantics)
+    wanted = concept.lower()
+    item = next((i for i in tree.walk() if i.label.lower() == wanted and not i.path), None)
+    if item is None:
+        known = sorted({i.label for i in tree.walk() if not i.path and i is not tree})
+        raise ValueError(f'No data annotated with "{concept}" in {file}, found: {known}')
+    loaded = item.load()
+    return loaded
+
+
 register_mode('concept', 'By concept')(concept_mode)
+register_mode('module', 'By module')(module_mode)
 register_mode('quantity', 'By quantity and unit')(quantity_mode)
