@@ -244,6 +244,9 @@ class ExtensionWorker(QObject):
         self.saver_worker.data_to_save_signal.emit(self.prepare_data_to_save(bundle))
 
     def start(self):
+        if self._busy:  # a run is on (until the end of its saving): it is not set up a second time
+            logger.warning('The run is not started: a run is on')
+            return
         self._running = True
         self.saving_error = ''
         for worker_name in self.thread_manager.n_jobs:

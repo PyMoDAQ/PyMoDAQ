@@ -272,3 +272,19 @@ def test_the_file_is_closed_even_if_the_picture_fails(qtbot):
     assert closed == [True] and ended == [(None, 'scan-1')] and worker.saving_error == 'no picture'
     assert not worker.busy
     worker.chart.machine.stop()
+
+
+def test_a_second_start_while_a_run_is_on_does_nothing(qtbot):
+    """Also from a listener of the chart, where the chart has not moved yet"""
+    app = App()
+    qtbot.addWidget(app.toolbar)
+    worker = ExtensionWorker(app)
+    setups = []
+    worker._init_saver_worker_and_start_it = lambda: setups.append(True)
+    worker._start = lambda: None
+    app.bind_workflow_actions(worker)
+    wait(qtbot, worker, IDLE)
+    worker.start()
+    worker.start()
+    assert setups == [True] and worker.busy
+    worker.chart.machine.stop()
