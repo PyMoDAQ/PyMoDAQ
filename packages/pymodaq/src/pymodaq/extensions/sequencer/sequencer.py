@@ -14,6 +14,7 @@ from pymodaq.extensions.sequencer.utilities.sequencer.sequence import Sequence
 from qtpy import QtWidgets, QtCore
 
 from pymodaq_gui import utils as gutils
+from pymodaq_gui.managers.workflow_chart import WorkflowStates
 from pymodaq_gui.utils.custom_app import WorkFlowActions
 from pymodaq_gui.utils.enums import MenuToolbarNames
 
@@ -220,9 +221,10 @@ class Sequencer(CustomExt):
         self.connect_action('load_sequence', lambda: self.load_sequence())
         self.connect_action('save_sequence', lambda: self.save_sequence())
 
-        self.connect_action(WorkFlowActions.START, self.sequence_worker.start)
-        self.connect_action(WorkFlowActions.STOP, self.sequence_worker.stop)
-        self.connect_action(WorkFlowActions.PAUSE, self.sequence_worker.pause)
+        # Log can be changed during a run, as before the workflow chart
+        self.bind_workflow_actions(self.sequence_worker, needs_experiment=False,
+                                   rules={'log': dict(enabled_in=(WorkflowStates.IDLE, WorkflowStates.RUNNING,
+                                                                  WorkflowStates.PAUSED))})
 
         self.h5_manager.connect_action(FileAction.SHOW_SETTINGS, self.show_settings)
 
@@ -320,12 +322,6 @@ class SequenceWorker(ExtensionWorker):
         for sequence in self.app.sequences:
             sequence.set_log_callback(self.save_callback if self.app.is_action_checked(WorkFlowActions.LOG)
                                       else None)
-
-
-        self.app.enable_workflow_actions(False, excepted=(WorkFlowActions.PAUSE,
-                                                          WorkFlowActions.STOP,
-                                                          WorkFlowActions.LOG))
-
         self.app.main_sequence.sequence_finished.connect(self.stopped)
         self.app.main_sequence.get_action(WorkFlowActions.START).trigger()
 
@@ -345,8 +341,6 @@ class SequenceWorker(ExtensionWorker):
         for sequence in self.app.sequences:
             sequence.recursive_disconnect_elts()
 
-        self.app.enable_workflow_actions(True,
-                                         opposite=WorkFlowActions.PAUSE)
         if msg is not None:
             self.app.update_status(msg)
             self.status_manager.set_permanent_status(msg)

@@ -196,3 +196,22 @@ def test_close_all_without_dashboard_only_closes_the_extension(close_all, qtbot)
     extension = Ext(DockArea(), None)
 
     assert extension.quit_fun() is True
+
+
+def test_a_quit_extension_with_workflow_actions_lets_its_dashboard_go(qtbot):
+    """The workflow binding (Start, Stop, Pause, Log) is undone at quit: left bound, it kept the Dashboard alive"""
+    import gc
+    import weakref
+
+    from qtpy import QtCore
+
+    from pymodaq.extensions.scan.daq_scan import DAQScan
+
+    with loaded_extension(DAQScan) as (dashboard, scan):
+        assert scan.workflow_binding.bound
+        gone = weakref.ref(dashboard)
+        del dashboard, scan
+    qtbot.wait(100)
+    QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+    gc.collect()
+    assert gone() is None

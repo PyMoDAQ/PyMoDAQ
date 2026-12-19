@@ -10,6 +10,7 @@ from pymodaq_data.h5modules.data_saving import DataLoader, DataBundle, DataToExp
     DataToExportEnlargeableSaver, DataToExportTimedSaver
 from pymodaq_gui.h5modules.saving import H5Saver
 from pymodaq_gui.managers.h5manager import H5Manager
+from pymodaq_gui.managers.workflow_chart import WorkflowBinding, WorkflowChart
 
 from pymodaq_gui.managers.runner_thread_manager import WorkerThreadManager, ThreadWorker, DataForProcessor, \
     get_thread_params
@@ -17,6 +18,7 @@ from pymodaq_gui.managers.runner_thread_manager import WorkerThreadManager, Thre
 from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.utils import CustomApp
 from pymodaq_gui.utils.custom_app import WorkFlowActions
+from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils.utils import ThreadCommand
 
 
@@ -29,6 +31,9 @@ if TYPE_CHECKING:  # only for the annotations, pymodaq_gui does not depend on py
 
 
 
+
+
+logger = set_logger(get_module_name(__file__))
 
 class SaverWorker(ThreadWorker):
     """ Worker in separated thread receiving the data ad DataBundle
@@ -103,6 +108,8 @@ class ExtensionWorker(QObject):
     """
     _workers_done = QtCore.Signal()
     workers_terminated = QtCore.Signal()
+    #: the setup of a run raised in :meth:`start` (the message): nothing runs, the chart is back to IDLE
+    start_failed = QtCore.Signal(str)
 
     has_data_processor = False
 
@@ -131,7 +138,16 @@ class ExtensionWorker(QObject):
         self._data_preparers: list[Callable[[DataBundle], DataBundle | None]] = []
 
         self._running = False
+        self._busy = False
+        #: why the end of the last run's saving failed (flush, close, picture...), '' if it did not: read it in
+        #: :meth:`_on_workers_terminated`
+        self.saving_error = ''
         self.workers_terminated.connect(self._on_workers_terminated)
+
+        #: the worker's lifecycle: start, pause / resume and stop move it, the end of the saving finishes it
+        self.chart = WorkflowChart(self)
+        #: set by CustomApp.bind_workflow_actions: the app's actions then follow the chart, the worker leaves them be
+        self.workflow_binding: Optional[WorkflowBinding] = None
 
     @property
     def processor_worker(self) -> ProcessorWorker:
@@ -140,6 +156,20 @@ class ExtensionWorker(QObject):
     @property
     def is_running(self) -> bool:
         return self._running
+
+    @property
+    def busy(self) -> bool:
+        """True from :meth:`start` until the end of the saving (:meth:`terminate_workers`), paused or not
+
+        It is current on the line that starts or ends the run, also where the chart has not moved yet (called from
+        one of the chart's listeners, or before its machine has started), and it stays True while the run stops and
+        saves: check it before starting the worker from code.
+        """
+        return self._busy
+
+    @property
+    def _actions_bound(self) -> bool:
+        return self.workflow_binding is not None and self.workflow_binding.bound
 
     @property
     def h5_manager(self) -> H5Manager:
@@ -214,22 +244,67 @@ class ExtensionWorker(QObject):
         self.saver_worker.data_to_save_signal.emit(self.prepare_data_to_save(bundle))
 
     def start(self):
+        if self._busy:  # a run is on (until the end of its saving): it is not set up a second time
+            logger.warning('The run is not started: a run is on')
+            return
         self._running = True
+        self.saving_error = ''
         for worker_name in self.thread_manager.n_jobs:
             self.thread_manager.n_jobs[worker_name] = 0
 
-        if self._app.has_action('start'):
+        self._busy = True
+        self.chart.start()
+        if self._app.has_action('start'):  # at once, also when bound: the chart may not have moved yet (see busy)
             self._app.set_action_enabled('start', False)
-        self._init_saver_worker_and_start_it()
-        if self.has_data_processor:
-            self._init_processor_worker_and_start_it()
-        self._start()
+        try:
+            self._init_saver_worker_and_start_it()
+            if self.has_data_processor:
+                self._init_processor_worker_and_start_it()
+            self._start()
+        except Exception as error:
+            # nothing runs: what was set up is undone and the chart goes back to IDLE (finish is applied after the
+            # start above). Not raised again: start runs in a slot, where PyQt aborts the application on an exception
+            logger.exception(f'The run could not start: {error}')
+            self._abort_start()
+            self._running = False
+            self._busy = False
+            self.chart.finish()
+            if self._app.has_action('start') and not self._actions_bound:
+                self._app.set_action_enabled('start', True)
+            self.start_failed.emit(str(error))
+
+    def _abort_start(self) -> None:
+        """Undo what a failed :meth:`start` set up: the saver and processor threads, the file, and end the saving the app
+        announced before starting it (DAQScan): with no snapshot, nothing was acquired"""
+        for name in (self._processor_worker_class.name, SaverWorker.name):
+            worker = self.thread_manager.get_worker(name)
+            if worker is not None:
+                try:
+                    worker.n_jobs_done_signal.disconnect(self.update_worker_ntask)
+                except (TypeError, RuntimeError):
+                    pass
+            self.thread_manager.exit_worker_thread(name, delete_worker=True)  # nothing if it was not started
+        for setting_name in (SaverWorker.worker_setting_name, self._processor_worker_class.worker_setting_name):
+            try:
+                self.settings[setting_name, 'worker_running'] = False
+            except Exception:
+                pass
+        try:
+            self.h5_manager.close_file()
+            self.h5_manager.update_file_status_led()
+        except Exception:
+            logger.exception('Could not close the file after a failed start')
+        try:
+            self._end_saving(None, self._current_saving_id())  # else it stays the app's current saving
+        except Exception:
+            logger.exception('Could not end the saving after a failed start')
 
     def pause(self, do_pause: bool = True):
         if do_pause:
             self._running = False
         else:
             self._running = True
+        self.chart.pause() if do_pause else self.chart.resume()
 
         if do_pause:
             message = "Extension has been paused"
@@ -245,6 +320,7 @@ class ExtensionWorker(QObject):
 
     def stop(self, msg: str = None):
         self._running = False
+        self.chart.stop()  # first: what follows may already finish it (terminate_workers)
 
         try:  # 0 give the controls of the modules back to the user as soon as the stop is fired
             self.modules_manager.enable_modules(True)
@@ -279,9 +355,10 @@ class ExtensionWorker(QObject):
             self.terminate_workers()
 
         # 4 update the GUI: Start stays disabled while the data are still being saved (see terminate_workers)
-        self._app.enable_workflow_actions(True,
-                                         excepted=(WorkFlowActions.START,) if saving_pending else (),
-                                         opposite=WorkFlowActions.PAUSE)
+        if not self._actions_bound:
+            self._app.enable_workflow_actions(True,
+                                             excepted=(WorkFlowActions.START,) if saving_pending else (),
+                                             opposite=WorkFlowActions.PAUSE)
         self._update_status(msg)
         if saving_pending:
             self._update_status("The run is over, the data are still being saved...")
@@ -345,20 +422,41 @@ class ExtensionWorker(QObject):
         self.thread_manager.exit_worker_thread(SaverWorker.name, delete_worker=True)
 
         # 4 taking a picture of the extension, flushing/closing the file to be able to create new groups...
-        saving_id = self._current_saving_id()
-        snapshot_path = self._take_snapshot(saving_id)
-        self.h5_manager.close_file()
-        self.h5_manager.update_file_status_led()
-        self._end_saving(snapshot_path, saving_id)
+        # An error is logged and kept in saving_error, not raised: this runs in a slot, where PyQt aborts the
+        # application on an exception. The run is over all the same: not busy for good
+        saving_id, snapshot_path = None, None
+        try:
+            saving_id = self._current_saving_id()
+            snapshot_path = self._take_snapshot(saving_id)
+        except Exception as error:
+            self._saving_failed('The picture of the saving could not be taken', error)
+        try:  # closed even without the picture
+            self.h5_manager.close_file()
+            self.h5_manager.update_file_status_led()
+        except Exception as error:
+            self._saving_failed('The saving could not end', error)
+        try:  # over, failed or not: no listener waits for it forever
+            self._end_saving(snapshot_path, saving_id)
+        except Exception as error:
+            logger.exception(f'Could not tell the end of the saving: {error}')
+            self.saving_error = self.saving_error or str(error) or type(error).__name__
 
-        # 5 updating GUI info
-        if self._app.has_action(WorkFlowActions.START):
-            self._app.set_action_enabled(WorkFlowActions.START, True)
+        # 5 updating GUI info. The worker first: the chart is IDLE on the line that finishes it, and a listener
+        # may start the next run right then
         self.settings[SaverWorker.worker_setting_name, 'worker_running'] = False
         if self.has_data_processor:
             self.settings[self._processor_worker_class.worker_setting_name, 'worker_running'] = False
-
+        self._busy = False
+        if self._app.has_action(WorkFlowActions.START) and not self._actions_bound:
+            self._app.set_action_enabled(WorkFlowActions.START, True)
+        self.chart.finish()
         self.workers_terminated.emit()
+
+    def _saving_failed(self, what: str, error: Exception) -> None:
+        """Log an error of the end of the saving, keep the first one in :attr:`saving_error` and show it"""
+        logger.exception(f'{what}: {error}')
+        self.saving_error = self.saving_error or str(error) or type(error).__name__
+        self._update_status(f'{what}: {str(error) or type(error).__name__}')
 
     def _current_saving_id(self) -> Optional[str]:
         """The id of the last saving of the app that did not end (None if there is none)"""
@@ -380,6 +478,8 @@ class ExtensionWorker(QObject):
 
     def _on_workers_terminated(self):
         """ Method to reimplement to finalize things after all workers terminated their jobs in their threads
+
+        :attr:`saving_error` tells whether the end of the saving failed (the file may not be usable).
 
         """
         pass

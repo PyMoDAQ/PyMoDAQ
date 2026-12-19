@@ -13,7 +13,8 @@ from qtpy.QtWidgets import QAction as QtQAction
 from pymodaq_gui.qt_utils import (apply_theme, theme_signaller, get_toolbar_button_style,
                                   toolbar_style_signaller, TOOLBAR_BUTTON_STYLES,
                                   ToolbarStyleChecks, ThemeChecks, MenuIconRefresher)
-from pymodaq_gui.utils.styling import create_icon, create_color, as_theme_role, get_current_theme, ThemeColor
+from pymodaq_gui.utils.styling import create_icon, create_color, as_theme_role, get_current_theme, ThemeColor, \
+    _flip_icon, _rotate_icon
 from pymodaq_gui.managers.action_group import ActionGroup, ActionGroupButton, Indicator  # re-exported
 from pymodaq_utils.utils import find_keys_from_val
 from pymodaq_utils.warnings import deprecation_msg
@@ -82,9 +83,18 @@ class QAction(QtQAction):
     def _build_icons(self):
         spec = self._icon_spec
         transforms = dict(flip_h=spec['flip_h'], flip_v=spec['flip_v'], rotate=spec['rotate'],
-                          fill=spec['fill'])
-        self.icon_unchecked = create_icon(spec['icon_unchecked'], spec['icon_color'],
-                                          spec['icon_checked_color'], **transforms)
+                          fill=True if spec.get('filled') else spec['fill'])
+        if spec.get('filled') and spec['icon_color'] is not None:
+            # filled: the work is on; keep the colour when disabled (it cannot be pressed again). Coloured before the
+            # flip and rotation: a transformed icon is a plain QIcon, its colours can no longer be set
+            icon = create_icon(spec['icon_unchecked'], spec['icon_color'], spec['icon_checked_color'],
+                               fill=transforms['fill'])
+            if hasattr(icon, 'set_color'):
+                icon.set_color(create_color(spec['icon_color']), QtGui.QIcon.Mode.Disabled, QtGui.QIcon.State.Off)
+            self.icon_unchecked = _rotate_icon(_flip_icon(icon, spec['flip_h'], spec['flip_v']), spec['rotate'])
+        else:
+            self.icon_unchecked = create_icon(spec['icon_unchecked'], spec['icon_color'],
+                                              spec['icon_checked_color'], **transforms)
         icon_checked = spec['icon_checked']
         if icon_checked is not None and not isinstance(icon_checked, QtGui.QIcon):
             icon_checked = create_icon(icon_checked, spec['icon_checked_color'],
@@ -138,6 +148,22 @@ class QAction(QtQAction):
         self._icon_spec['icon_checked_color'] = icon_checked_color
         self._icon_set_explicitly = False
         self.refresh_icon()
+
+    def set_filled(self, filled: bool = True) -> None:
+        """Show the icon filled, and in its colour even when disabled: the action's work is on (Start during a run)
+
+        Kept through theme changes. No-op for an icon that cannot be rebuilt or was replaced (see
+        :meth:`refresh_icon`).
+        """
+        if self._icon_spec is None or not self._icon_rebuildable or self._icon_set_explicitly:
+            return
+        if bool(self._icon_spec.get('filled')) == filled:
+            return
+        self._icon_spec['filled'] = filled
+        self.refresh_icon()
+
+    def is_filled(self) -> bool:
+        return self._icon_spec is not None and bool(self._icon_spec.get('filled'))
 
     def click(self) -> None:
         deprecation_msg("click for PyMoDAQ's QAction is deprecated, use *trigger*",

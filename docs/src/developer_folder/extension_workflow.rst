@@ -101,7 +101,9 @@ Text version:
    that are available (see :ref:`customext_experiment_state`).
 #. While running, the extension reacts to the user (``value_changed`` of the settings tree, actions) and to the signals of
    the control modules. Long work (a scan, a sequence, a ramp) is done by an ``ExtensionWorker`` (see
-   :ref:`custom_app_threads`).
+   :ref:`custom_app_threads`). Its Start, Stop, Pause and Log actions are bound to the workflow's lifecycle in
+   ``connect_things`` with ``self.bind_workflow_actions(worker)``: they follow it, and Start waits for an applied
+   experiment (see :ref:`custom_app_workflow`).
 #. When the window is closed, the Dashboard or the window calls ``quit_fun``, which calls your ``_quit_fun``. Return
    ``False`` (after telling the user) while the extension is running to refuse to quit, and ``True`` otherwise: the base
    implementation returns ``None``, which prevents the extension from closing. The base ``quit_fun`` then exits the worker

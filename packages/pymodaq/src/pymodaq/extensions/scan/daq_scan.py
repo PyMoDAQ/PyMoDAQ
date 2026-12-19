@@ -468,10 +468,10 @@ class DAQScan(CustomExt):
         self.scanner.scanner_changed_signal.connect(self.update_average_option)
 
         self.connect_action('ini_positions', self.set_ini_positions)
-        self.connect_action(WorkFlowActions.START, self.start_scan)
+        # Start checks the scan first (start_scan), then the acquisition worker runs it; not between batch scans
+        self.bind_workflow_actions(self.scan_acquisition, on_start=self.start_scan, on_stop=self.stop_scan,
+                                   on_pause=self.pause_scan, start_guards=lambda: not self.batch_started)
         self.connect_action('start_batch', self.start_scan_batch)
-        self.connect_action(WorkFlowActions.STOP, self.stop_scan)
-        self.connect_action(WorkFlowActions.PAUSE, self.pause_scan)
         self.connect_action('move_at', self.move_to_crosshair)
 
         self.connect_action('navigator', self.show_navigator)
@@ -497,7 +497,6 @@ class DAQScan(CustomExt):
                                 self.scanner.actuators == self.modules_manager.actuators)
 
     def do_things_after_ui_setup(self):
-        self.enable_workflow_actions(False)
         self.set_action_visible(WorkFlowActions.LOG, False)
 
         # created here, so that it exists when do_things_after_experiment_set is called at the end of setup_ui
@@ -519,7 +518,7 @@ class DAQScan(CustomExt):
         # set the module saver type and applies its h5saver to submodules
         self._module_and_data_saver = module_saving.ScanSaver(self)
 
-        self.enable_workflow_actions(True, other_actions='ini_positions')
+        self.set_action_enabled('ini_positions', True)
         self.ini_scan_manager()
 
     @property
@@ -602,14 +601,20 @@ class DAQScan(CustomExt):
         self.loop_scan_batch()
 
     def loop_scan_batch(self):
-        if self.ind_batch >= len(self.batcher.scans_names):
-            self.stop_scan()
-            return
-        self.scanner = self.batcher.get_scan(self.batcher.scans_names[self.ind_batch])
-        actuators, detectors = self.batcher.get_act_dets()
-        self.set_scan_batch(actuators[self.batcher.scans_names[self.ind_batch]],
-                            detectors[self.batcher.scans_names[self.ind_batch]])
-        self.start_scan()
+        """Start the batch scan of index ind_batch; the batch ends when none is left or the scan is refused"""
+        if self.ind_batch < len(self.batcher.scans_names):
+            scan_name = self.batcher.scans_names[self.ind_batch]
+            self.scanner = self.batcher.get_scan(scan_name)
+            actuators, detectors = self.batcher.get_act_dets()
+            self.set_scan_batch(actuators[scan_name], detectors[scan_name])
+            if self.start_scan():
+                return
+        self.end_scan_batch()
+
+    def end_scan_batch(self):
+        """No more scan of the batch is started (the one running, if any, goes on until it is done)"""
+        self.batch_started = False
+        self.workflow_binding.resync()  # Start again
 
     def set_scan_batch(self, actuators, detectors):
         self.modules_manager.selected_detectors_name = detectors
@@ -1091,7 +1096,6 @@ class DAQScan(CustomExt):
             self.modules_manager.reset_signals()
             self.status_manager.set_scan_done()
             self._set_selection_enabled(True)
-            self.scan_done_signal.emit()
             try:
                 self.module_and_data_saver.flush()
                 if self.h5saver.settings['close_after_scan']:
@@ -1103,21 +1107,20 @@ class DAQScan(CustomExt):
                 except Exception:
                     pass
 
+            saving_error = self.scan_acquisition.saving_error
+            if saving_error:  # not the next scan of a batch on a file in an unknown state
+                self.end_scan_batch()
+            if self.batch_started:  # the next scan of the batch, if any (else the batch ends here)
+                self.ind_batch += 1
+                self.loop_scan_batch()
             if not self.batch_started:
                 if self.settings['scan_options', 'go_to_ini_positions']:
                     self.set_ini_positions()
-                self.set_action_enabled('ini_positions', True)
-                self.set_action_enabled(WorkFlowActions.START, True)
-
-                # reactivate module controls using remote_control
-                remote_manager = getattr(self.dashboard, 'remote_manager', None)
-                if remote_manager is not None:
-                    remote_manager.activate_all(True)
-                if self.navigator is not None:
-                    self.navigator.list_2D_scans()
-            else:
-                self.ind_batch += 1
-                self.loop_scan_batch()
+                self._give_controls_back()
+            if saving_error:
+                self.status_manager.set_permanent_status(f'The saving of the scan failed: {saving_error}')
+            # last: a script may start the next scan from it, nothing of this scan's end must come after
+            self.scan_done_signal.emit()
 
         elif status.command == "Timeout":
             self.status_manager.set_permanent_status(status.attribute or 'Timeout occurred')
@@ -1230,12 +1233,11 @@ class DAQScan(CustomExt):
                 if not module.initialized_state:
                     raise DAQ_ScanException('module ' + module.title + " is not initialized")
 
-            self.enable_workflow_actions(True)
             return True
 
         except Exception as e:
             logger.exception(str(e))
-            self.enable_workflow_actions(False)
+            return False
 
     def set_metadata_about_current_scan(self):
         """
@@ -1271,7 +1273,7 @@ class DAQScan(CustomExt):
         self._metada_dataset_set = True
         return res
 
-    def start_scan(self):
+    def start_scan(self) -> bool:
         """
             Start an acquisition calling the set_scan function.
             Emit the command_DAQ signal "start_acquisition".
@@ -1280,6 +1282,11 @@ class DAQScan(CustomExt):
             --------
             set_scan
         """
+        if self.scan_acquisition.busy:  # Start clicked again before the chart disabled it
+            return False
+        if not self.scan_acquisition.chart.ready:  # also for a batch or the sequencer, which call it directly
+            logger.warning('Cannot start a scan: an initialization is not done')
+            return False
         self.update_status('Starting acquisition')
         self.update_average_option()  # settings may have been changed (loaded) since the scanner was set
         #deactivate double_clicked
@@ -1288,38 +1295,59 @@ class DAQScan(CustomExt):
 
         self.module_and_data_saver.h5saver = self.h5saver
         res = self.set_scan()
-        if res:
-            # deactivate module controls using remote_control
+        if not res:
+            return False  # refused: Start stays as it was
+        # deactivate module controls using remote_control
 
-            remote_manager = getattr(self.dashboard, 'remote_manager', None)
-            if remote_manager is not None:
-                remote_manager.activate_all(False)
+        remote_manager = getattr(self.dashboard, 'remote_manager', None)
+        if remote_manager is not None:
+            remote_manager.activate_all(False)
 
-            scan_node = self.module_and_data_saver.get_set_node(new=True)
-            self.save_metadata(scan_node, 'scan_info')
+        scan_node = self.module_and_data_saver.get_set_node(new=True)
+        self.save_metadata(scan_node, 'scan_info')
 
-            self._set_selection_enabled(False)
-            self._init_live()
-            Naverage = self.settings['scan_options', 'scan_average']
-            if Naverage > 1:
-                scan_shape = [Naverage]
-                scan_shape.extend(self.scanner.get_scan_shape())
-            else:
-                scan_shape = self.scanner.get_scan_shape()
+        self._set_selection_enabled(False)
+        self._init_live()
+        Naverage = self.settings['scan_options', 'scan_average']
+        if Naverage > 1:
+            scan_shape = [Naverage]
+            scan_shape.extend(self.scanner.get_scan_shape())
+        else:
+            scan_shape = self.scanner.get_scan_shape()
 
-            self.module_and_data_saver.set_scan_shape(scan_shape)
-            self.module_and_data_saver.h5saver = self.h5saver
-            # force the update to all submodules and to take into consideration the scan shape
-            self.module_and_data_saver.initialize_time_array(scan_shape)
+        self.module_and_data_saver.set_scan_shape(scan_shape)
+        self.module_and_data_saver.h5saver = self.h5saver
+        # force the update to all submodules and to take into consideration the scan shape
+        self.module_and_data_saver.initialize_time_array(scan_shape)
 
-            if self.h5saver.swmr_mode:
-                interval = self.h5saver.settings['backend', 'swmr_options', 'flush_interval']
-                self.h5saver.set_swmr_flush_interval(interval)
+        if self.h5saver.swmr_mode:
+            interval = self.h5saver.settings['backend', 'swmr_options', 'flush_interval']
+            self.h5saver.set_swmr_flush_interval(interval)
 
-            self.status_manager.set_scan_done(False)
-            self.command_daq_signal.emit(utils.ThreadCommand('start_acquisition'))
-            self.status_manager.set_permanent_status('Running acquisition')
-            logger.info('Running acquisition')
+        self.status_manager.set_scan_done(False)
+        self.command_daq_signal.emit(utils.ThreadCommand('start_acquisition'))
+        if not self.scan_acquisition.busy:  # the worker could not set the run up (see _on_scan_start_failed)
+            return False
+        self.status_manager.set_permanent_status('Running acquisition')
+        logger.info('Running acquisition')
+        return True
+
+    def _give_controls_back(self):
+        """No scan runs any more: the modules, their remote control and the selection are the user's again"""
+        self._set_selection_enabled(True)
+        self.set_action_enabled('ini_positions', True)
+        remote_manager = getattr(self.dashboard, 'remote_manager', None)
+        if remote_manager is not None:
+            remote_manager.activate_all(True)
+        if self.navigator is not None:
+            self.navigator.list_2D_scans()
+
+    def _on_scan_start_failed(self, message: str):
+        """The worker could not set the scan up (the file cannot be opened...): nothing runs, a batch ends"""
+        self.end_scan_batch()
+        self.modules_manager.reset_signals()
+        self._give_controls_back()
+        self.status_manager.set_permanent_status(f'The scan could not start: {message}')
 
     def _set_selection_enabled(self, enabled: bool):
         """Lock/unlock the actuators, detectors and scan definition while a scan is running
@@ -1332,6 +1360,7 @@ class DAQScan(CustomExt):
     def ini_scan_acquisition(self):
         self.scan_acquisition = DAQScanAcquisition(self)
         self.command_daq_signal[utils.ThreadCommand].connect(self.scan_acquisition.queue_command)
+        self.scan_acquisition.start_failed.connect(self._on_scan_start_failed)
         self.scan_acquisition.scan_data_tmp[DataBundle].connect(self.save_temp_live_data)
         self.status_sig[utils.ThreadCommand].connect(self.thread_status)
 
@@ -1393,6 +1422,7 @@ class DAQScan(CustomExt):
             set_ini_positions
         """
         self.status_manager.set_permanent_status('Stoping acquisition')
+        self.batch_started = False  # a stop ends the whole batch, not only the current scan
         self.modules_manager.enable_modules(True)  # the controls are given back as soon as the stop is fired
         self.command_daq_signal.emit(utils.ThreadCommand("stop_acquisition"))
 
@@ -1405,9 +1435,10 @@ class DAQScan(CustomExt):
 
 
 
-    def pause_scan(self):
-        """Toggle pause on the running acquisition."""
-        paused = self.is_action_checked(WorkFlowActions.PAUSE)
+    def pause_scan(self, paused: Optional[bool] = None):
+        """Pause (True) or resume (False) the running acquisition; None: as the Pause action is checked"""
+        if paused is None:
+            paused = self.is_action_checked(WorkFlowActions.PAUSE)
         self.command_daq_signal.emit(utils.ThreadCommand('pause_acquisition', attribute=paused))
         if paused:
             self.status_manager.set_permanent_status('Acquisition paused')
@@ -1420,16 +1451,27 @@ class DAQScan(CustomExt):
         Parameters
         ----------
         start_scan: bool
-            If True, trigger the START action. If the START action is disabled (a scan is already running), nothing
-            is done and a warning is logged. If False, trigger the STOP action.
+            If True, start a scan as the START action does. If a scan is still running or saving its data, a batch is
+            running, an initialization added with ``add_initialization`` is not done or no experiment is applied,
+            nothing is done and a warning is logged. If False, trigger the STOP
+            action.
+
+        Notes
+        -----
+        It checks the scan worker rather than the START action: the worker is current on every line (see
+        ``ExtensionWorker.busy``), the action follows the workflow chart, which may not have moved yet when this is
+        called from one of its listeners. A scan can be started right after the previous one ended (from
+        ``scan_done_signal``).
         """
         if start_scan:
-            if not self.is_action_enabled(WorkFlowActions.START):
-                logger.warning('Cannot start a scan: the start action is disabled (a scan is probably running)')
+            if (self.scan_acquisition.busy or self.batch_started or not self.scan_acquisition.chart.ready
+                    or not self._experiment_applied()):
+                logger.warning('Cannot start a scan: a scan is running, an initialization is not done or no '
+                               'experiment is applied')
                 return
-            self.get_action(WorkFlowActions.START).trigger()
-        else:
-            self.get_action(WorkFlowActions.STOP).trigger()
+            self.start_scan()
+        elif self.scan_acquisition.busy:  # not through the Stop action: it follows the chart, which may not have moved
+            self.stop_scan()
 
 
 class DAQScanAcquisition(ExtensionWorker):
@@ -1502,10 +1544,7 @@ class DAQScanAcquisition(ExtensionWorker):
             self.modules_manager.move_actuators(command.attribute, polling=False)
 
     def _start(self):
-        self.app.enable_workflow_actions(False,
-                                         excepted=(WorkFlowActions.PAUSE,
-                                                   WorkFlowActions.STOP),
-                                         other_actions='ini_positions')
+        self.app.set_action_enabled('ini_positions', False)
         self._connect_move_failed()  # also needed for the move to the initial positions
         self.set_ini_positions()
 
@@ -1522,27 +1561,30 @@ class DAQScanAcquisition(ExtensionWorker):
         self._grab_timer.stop()
 
         #2 disconnect all other signals
-        try:
-            self.scan_step_failed_signal.disconnect(self._on_scan_step_failed)
-        except (TypeError, AttributeError):
-            pass
-        try:
-            self.modules_manager.timeout_signal.disconnect(self.timeout)
-        except (TypeError, AttributeError):
-            pass
-        try:
-            self.modules_manager.move_failed_signal.disconnect(self.move_failed)
-        except (TypeError, AttributeError):
-            pass
+        self._disconnect_run_signals()
 
         #4 update the GUI (the end of the scan is told once the data are saved, see _on_workers_terminated)
         if msg is not None:
             self._app.status_manager.set_permanent_status(msg)
-        # Start is enabled again by "Scan_done", once the data are saved
-        self.app.enable_workflow_actions(True,
-                                         excepted=(WorkFlowActions.START,),
-                                         other_actions='ini_positions',
-                                         opposite=WorkFlowActions.PAUSE)
+        # Start is enabled again once the data are saved (the worker's chart, see terminate_workers)
+        self.app.set_action_enabled('ini_positions', True)
+
+    def _disconnect_run_signals(self):
+        """Disconnect what a run connected: the step failures, the timeouts and the failed moves"""
+        for signal, slot in ((self.scan_step_failed_signal, self._on_scan_step_failed),
+                             (getattr(self.modules_manager, 'timeout_signal', None), self.timeout),
+                             (getattr(self.modules_manager, 'move_failed_signal', None), self.move_failed)):
+            try:
+                signal.disconnect(slot)
+            except (TypeError, AttributeError, RuntimeError):
+                pass
+
+    def _abort_start(self):
+        """A failed start: the timers and the signals of the run too, then the saver and the file"""
+        self._step_timer.stop()
+        self._grab_timer.stop()
+        self._disconnect_run_signals()
+        super()._abort_start()
 
     def _on_workers_terminated(self):
         """The scan is done once its data are saved, its picture taken and its saving ended
@@ -1757,6 +1799,7 @@ class DAQScanAcquisition(ExtensionWorker):
         self._app.status_sig.emit(utils.ThreadCommand("Timeout", attribute=msg))
         logger.warning(msg)
         if self.settings['scan_options', 'stop_on_timeout']:
+            self.app.batch_started = False  # as move_failed: the whole batch is stopped
             self.stop(msg=f'Scan stopped due to a Timeout')
         else:
             self.advance()
@@ -1771,6 +1814,7 @@ class DAQScanAcquisition(ExtensionWorker):
 
     def _on_scan_step_failed(self, exception: ScanStepError):
         logger.warning(exception)
+        self.app.batch_started = False  # as move_failed: the whole batch is stopped
         self.stop(msg=f'Scan stopped due to a failure during a step')
 
 
