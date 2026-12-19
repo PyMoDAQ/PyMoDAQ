@@ -39,7 +39,7 @@ from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_data.plotting.plotter.plotter import PlotterFactory
 from pymodaq_data.numpy_func import HANDLED_FUNCTIONS, HANDLED_UFUNCS, process_arguments_for_ufuncs
 from pymodaq_data import Q_, ureg, Unit
-from pymodaq_data.slicing import SpecialSlicersData
+from pymodaq_data.slicing import SpecialSlicersData, LabelSlicers
 from pymodaq_data.summary import DataSummary, dte_text, dte_html
 from serializall import SerializableFactory, SerializableBase
 
@@ -3035,6 +3035,34 @@ class DataWithAxes(DataBase, SerializableBase):
     def get_axis_from_index_spread(self, index: int, spread: int):
         return self._am.get_axis_from_index_spread(index, spread)
 
+    def axis(self, label: str) -> Axis:
+        """The axis of the given label
+
+        Raises
+        ------
+        KeyError
+            If there is no such axis, the message lists the labels of the axes
+        """
+        found = self.get_axis_from_label(label)
+        if found is None:
+            raise KeyError(f"No axis labelled '{label}', the axes are: {[axis.label for axis in self.axes]}")
+        return found
+
+    @property
+    def sel(self) -> LabelSlicers:
+        """Select by the value of the axes, given by label: ``dwa.sel(pos=2, wl=(512, 535))``, ``dwa.sel.wl[512:535]``
+
+        See Also
+        --------
+        pymodaq_data.slicing.LabelSlicers
+        """
+        return LabelSlicers(self, is_index=False)
+
+    @property
+    def isel(self) -> LabelSlicers:
+        """Select by the index along the axes, given by label: ``dwa.isel(pos=2)``, ``dwa.isel.pos[1:3]``"""
+        return LabelSlicers(self, is_index=True)
+
     def get_axis_from_label(self, label: str) -> Optional[Axis]:
         """Get the axis referred by a given label
 
@@ -3221,14 +3249,22 @@ class DataWithAxes(DataBase, SerializableBase):
         else:
             distribution = DataDistribution.uniform
 
-        data = DataWithAxes(self.name,
-                            data=new_arrays_data,
-                            errors=new_errors_data,
-                            nav_indexes=tuple(nav_indexes),
-                            axes=axes,
-                            source=DataSource.calculated, origin=self.origin,
-                            labels=self.labels[:],
-                            distribution=distribution)
+        # the sliced data is of the same kind as the original one (DataRaw stays DataRaw...) and keeps what describes
+        # it: name, origin, units, labels, timestamp, averaging and extra attributes
+        data = self.__class__(self.name,
+                              data=new_arrays_data,
+                              errors=new_errors_data,
+                              nav_indexes=tuple(nav_indexes),
+                              axes=axes,
+                              source=self.source, origin=self.origin,
+                              labels=self.labels[:],
+                              units=self.units,
+                              distribution=distribution)
+        data.timestamp = self.timestamp
+        data.averaged = self.averaged
+        data.n_averaged = self.n_averaged
+        data.add_extra_attribute(**{name: copy.deepcopy(getattr(self, name))
+                                    for name in self.extra_attributes if hasattr(self, name)})
         return data
 
     def deepcopy_with_new_data(self,  # type: ignore[return]  # None if an exception occurs
