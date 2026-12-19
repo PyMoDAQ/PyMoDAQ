@@ -267,17 +267,30 @@ def _holds_labels(items) -> bool:
     return isinstance(items, (list, tuple)) and len(items) > 0 and all(isinstance(item, str) for item in items)
 
 
-def _infer_axes_indexes(axes: Iterable[Axis], distribution) -> None:
-    """Give to each axis the index of its position in the list when none of them was given an index
+def _infer_axes_indexes(axes: Iterable[Axis], distribution, data: Optional[List[np.ndarray]] = None) -> None:
+    """Give to each axis the index of the dimension of the data it describes, when none of them was given an index
 
-    Only for uniform data, where each axis describes its own dimension (the navigation axes of spread data share
-    one dimension).
+    The dimension is the one whose size is the size of the axis (the first free one, in the order of the axes, if
+    several have it); without data, or if no dimension has the size of the axis, the position of the axis in the list
+    is used. Only for uniform data, where each axis describes its own dimension (the navigation axes of spread data
+    share one dimension).
     """
     axes = list(axes) if axes is not None else []
     if (len(axes) > 1 and enum_checker(DataDistribution, distribution) == DataDistribution.uniform
             and all(isinstance(axis, Axis) and getattr(axis, '_index_is_default', False) for axis in axes)):
-        for ind, axis in enumerate(axes):
-            axis.index = ind
+        shape = tuple(np.shape(data[0])) if data is not None and len(data) > 0 else ()
+        free = list(range(max(len(shape), len(axes))))
+        indexes = []
+        for position, axis in enumerate(axes):
+            matching = [dim for dim in free if dim < len(shape) and shape[dim] == axis.size]
+            if matching:
+                dim = matching[0]
+            else:  # nothing to match: the position if it is free, else the first free dimension
+                dim = position if position in free else free[0]
+            free.remove(dim)
+            indexes.append(dim)
+        for axis, dim in zip(axes, indexes):
+            axis.index = dim
             axis._index_is_default = False
 
 
@@ -2265,7 +2278,7 @@ class DataWithAxes(DataBase, SerializableBase):
                                 'use nav_indexes for indexes')
             nav_indexes = nav_axes
 
-        _infer_axes_indexes(axes, distribution)
+        _infer_axes_indexes(axes, distribution, data)
         nav_indexes = _nav_indexes_from_labels(nav_indexes, axes)
 
         x_axis = kwargs.pop('x_axis') if 'x_axis' in kwargs else None
@@ -4107,24 +4120,25 @@ class DataToExport(ExtraAttributesMixin, DataLowLevel, SerializableBase):
             raise IndexError(f'The index should be a positive integer lower than the data length')
 
     def _get_by_name(self, key: str) -> DataWithAxes:
-        """The data of the given name (``'spectro'``) or full name (``'Spectrometer/spectro'``)
+        """The data of the given name (``'spectro'``) or full name (``'Spectrometer/spectro'``), found with
+        :meth:`get_data_from_name` and :meth:`get_data_from_full_name`
 
         Raises
         ------
         KeyError
-            If there is none, or several with this name (then give the full name): the message lists the full names
+            If there is none, or if several data have this name (then give the full name): the message lists the
+            full names
         """
-        found = [dwa for dwa in self.data if key in (dwa.get_full_name(), dwa.name)]
-        exact = [dwa for dwa in found if dwa.get_full_name() == key]
-        if len(exact) == 1:
-            return exact[0]
-        if len(found) == 1:
-            return found[0]
-        if not found:
-            raise DataKeyError(f"No data named '{key}' in {self.name}, the data are: "
-                           f"{[dwa.get_full_name() for dwa in self.data]}")
-        raise DataKeyError(f"Several data are named '{key}' in {self.name}, use the full name: "
-                       f"{[dwa.get_full_name() for dwa in found]}")
+        names = [dwa.get_full_name() for dwa in self.data]
+        if key in names:
+            return self.get_data_from_full_name(key)
+        if len(self.get_data_from_names(key)) > 1:
+            raise DataKeyError(f"Several data are named '{key}' in {self.name}, use the full name: "
+                               f"{[dwa.get_full_name() for dwa in self.get_data_from_names(key)]}")
+        data = self.get_data_from_name(key)
+        if data is None:
+            raise DataKeyError(f"No data named '{key}' in {self.name}, the data are: {names}")
+        return data
 
     def __setitem__(self, key, value: DataWithAxes):
         if isinstance(key, int) and 0 <= key < len(self) and isinstance(value, DataWithAxes):

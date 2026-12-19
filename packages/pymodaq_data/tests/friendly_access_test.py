@@ -90,3 +90,18 @@ class TestEasierConstruction:
     def test_old_navigation_indexes_keep_working(self):
         axes = [data_mod.Axis('pos', data=np.arange(3.), index=0), data_mod.Axis('wl', data=np.arange(8.), index=1)]
         assert data_mod.DataRaw('d', data=[np.zeros((3, 8))], axes=axes, nav_indexes=(0,)).nav_indexes == (0,)
+
+
+class TestAxesIndexFromShape:
+    def test_index_follows_the_size_of_the_axes_not_their_order(self):
+        # the axes are given in the opposite order of the dimensions of the data
+        dwa = data_mod.DataRaw('d', data=[np.zeros((5, 10))],
+                               axes=[data_mod.Axis('wl', data=np.arange(10.)), data_mod.Axis('pos', data=np.arange(5.))],
+                               nav_indexes=('pos',))
+        assert dwa.axis['wl'].index == 1 and dwa.axis['pos'].index == 0
+        assert dwa.nav_indexes == (0,)
+
+    def test_same_sizes_use_the_position(self):
+        dwa = data_mod.DataRaw('d', data=[np.zeros((4, 4))],
+                               axes=[data_mod.Axis('a', data=np.arange(4.)), data_mod.Axis('b', data=np.arange(4.))])
+        assert (dwa.axis['a'].index, dwa.axis['b'].index) == (0, 1)
