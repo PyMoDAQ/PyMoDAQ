@@ -24,6 +24,7 @@ theme = [
 syntax_highlighting = 'github-dark'
 language = "English"
 country = "UnitedStates"
+tree_font_size = 0  # font size (pt) of the parameter trees, 0 to use the one of the system; for the trees created afterwards
     [style.icons]
     fill = [false, true]  # pymodaq uses the first elt in config
     size = [40, 20]  # pymodaq uses the first elt in config

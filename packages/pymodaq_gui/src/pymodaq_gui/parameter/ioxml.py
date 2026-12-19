@@ -54,6 +54,7 @@ optional_eval_options = {'addList': None,
                         'addText': None,
                         'detList': None,
                          'movelist': None,
+                         'scale': None,
                          }
 
 
