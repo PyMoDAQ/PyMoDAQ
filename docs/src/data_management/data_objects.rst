@@ -431,7 +431,8 @@ navigation  pos    5 pts   0 … 4 mm
 signal      wl    10 pts   500 … 600 nm
 errors: no   averaged: no
 
-The index of an axis is the position of the axis in the list, and the navigation axes can be given by label.
+The index of an axis is inferred from the shape of the data and the size of the axes (the position in the list when
+several dimensions have the same size), and the navigation axes can be given by label.
 
 Slicing and selecting by label
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
