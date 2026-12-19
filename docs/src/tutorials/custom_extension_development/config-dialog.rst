@@ -1,7 +1,7 @@
 :orphan:
 
-Work in Progress Configuring Devices and Data
-=============================================
+Configuring devices and data :bdg-warning:`In development`
+==========================================================
 
 Until here, the names of the employed devices were hard coded into the extension. In principle, this is fine as long as there aren't any choices to be made and the extension runs in the way of a custom application as it was the case so far in this tutorial. However, this does not use the full power of the dashboard which potentially gives access to any device hooked up to the computer. This chapter demonstrates how to make use of this functionality. In a first step we'll build an auto-configure mechanism which chooses the first available and suitable spectrometer device. In a second step we will build a configuration dialog which allows the user to make choices out of lists of suitable devices and data sets.
 

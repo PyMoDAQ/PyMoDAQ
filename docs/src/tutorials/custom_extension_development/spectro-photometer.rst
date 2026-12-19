@@ -1,4 +1,4 @@
-Spectro-Photometer plugin
+Spectro-photometer plugin
 =========================
 
 The next step on our journey is to implement a viewer plugin as an interface between PyMoDAQ and our spectrometer. To this end, the template file :file:`daq_1Dviewer_Template.py` in :file:`src/pymodaq_plugins_tutorial_extension/daq_viewer_plugins/plugins_1D` has to be renamed according to PyMoDAQ's naming convention for plugins. We'll call the device MockSpectro. The file has therefore to be renamed to :file:`daq_1Dviewer_MockSpectro.py`.

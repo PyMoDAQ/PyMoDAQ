@@ -1,4 +1,4 @@
-  .. _contributors:
+.. _contributors:
 
 Contributing
 ============

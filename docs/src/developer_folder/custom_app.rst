@@ -3,10 +3,6 @@
 CustomApp and CustomExt
 =======================
 
-.. toctree::
-   :maxdepth: 3
-   :caption: Contents:
-
 .. _custom_app_context:
 
 The big picture

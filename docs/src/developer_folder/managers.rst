@@ -1,8 +1,10 @@
 .. _managers:
 
-Managers and Mixin Objects
+Managers and mixin objects
 ==========================
 
+
+.. _action_manager_dev:
 
 Action Manager
 ++++++++++++++
@@ -588,6 +590,8 @@ See Also
 * Qt Documentation on QAction
 * PyMoDAQ Icon Library
 
+
+.. _parameter_manager_dev:
 
 Parameter Manager
 +++++++++++++++++

@@ -27,7 +27,7 @@ each package and the instruments it interfaces. For instance, on :numref:`fig_pl
 plugin package includes two plugins: a Viewer1D to interface Andor Shamrock spectrometers and a Viewer2D
 to interface Andor CCD camera.
 
-   .. _fig_plug_manager:
+.. _fig_plug_manager:
 
 .. figure:: /image/installation/plugin_manager.png
    :alt: plugin_manager

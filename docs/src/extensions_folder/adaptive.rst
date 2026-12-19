@@ -1,6 +1,6 @@
 .. _adaptive_extension:
 
-Adaptive Scanning
+Adaptive scanning
 =================
 
 First of all, this work is heavily supported by the work of Bas Nijholt and co-workers

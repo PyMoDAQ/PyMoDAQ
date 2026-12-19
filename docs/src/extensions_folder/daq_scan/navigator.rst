@@ -13,7 +13,7 @@ locations. It can be displayed using the *Settings* menu, *Show Navigator* optio
 with activated Navigator and a few scans. This navigator can also be used as a :ref:`scan_selector_paragraph` viewer to
 quickly explore and select areas to scan on a 2D phase space.
 
-   .. _navigator:
+.. _navigator:
 
 .. figure:: /image/DAQ_Scan/navigator.PNG
    :alt: navigator

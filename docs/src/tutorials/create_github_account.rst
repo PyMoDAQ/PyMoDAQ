@@ -11,8 +11,8 @@
 .. figure:: /image/tutorial_create_github_account/github_logo.png
     :width: 200
 
-Create an account & raise an issue on GitHub
-============================================
+Create a GitHub account and raise an issue
+==========================================
 
 We present here how to create a free account on GitHub so that as a user of PyMoDAQ, we will know where to ask for help
 to the PyMoDAQ community or report a bug.

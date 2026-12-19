@@ -2,8 +2,8 @@
 
 .. _glossary:
 
-Glossary Terms
-==============
+Glossary
+========
 
 Here are some definitions of the specific terms used in the PyMoDAQ documentation:
 

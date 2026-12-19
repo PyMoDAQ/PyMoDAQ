@@ -1,8 +1,8 @@
 .. _data_analysis_tutorial:
 
 
-Tutorial On Data Manipulation and analysis
-==========================================
+Data manipulation and analysis
+==============================
 
 +------------------------------------+---------------------------------------+
 | Author email                       | sebastien.weber@cemes.fr              |
@@ -44,7 +44,7 @@ the physics, it's not an issue as this notebook is here to show you how to load,
 
 
 
-  .. _pump_probe_fig:
+.. _pump_probe_fig:
 
 .. figure:: /image/tutorial_data_analysis/setup.png
    :alt: python

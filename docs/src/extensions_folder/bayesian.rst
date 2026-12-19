@@ -2,7 +2,7 @@
 
 
 
-Bayesian Optimisation
+Bayesian optimisation
 =====================
 
 

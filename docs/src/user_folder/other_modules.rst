@@ -1,4 +1,4 @@
-Other Modules
+Other modules
 =============
 
 
@@ -14,7 +14,7 @@ DAQ_Viewer (see :ref:`daq_viewer_saving_single`), save multiple acquisition such
 (see :ref:`daq_scan_saving`) or save on the fly with enlargeable arrays such as the :ref:`continuous_saving`
 mode of the DAQ_Viewer.
 
-   .. _save_settings_fig2:
+.. _save_settings_fig2:
 
 .. figure:: /image/Utils/h5saver_settings.PNG
    :alt: list_modules
@@ -77,7 +77,7 @@ difficult to set manually. :numref:`scan_selector` displays such sections within
 
 
 
-   .. _scan_selector_settings:
+.. _scan_selector_settings:
 
 .. figure:: /image/DAQ_Scan/scan_selector_settings.png
    :alt: scan_selector

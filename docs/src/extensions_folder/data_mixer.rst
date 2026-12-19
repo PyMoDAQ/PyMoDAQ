@@ -1,8 +1,8 @@
 
 .. _datamixer_extension:
 
-DataMixer
-=========
+Data Mixer
+==========
 
 .. figure:: datamixer_data/datamixer_logo.png
    :alt: logo

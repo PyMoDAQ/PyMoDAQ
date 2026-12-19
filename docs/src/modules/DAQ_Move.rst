@@ -80,7 +80,7 @@ functionalities described below. :numref:`daq_move_gui_base` shows the minimal i
 Dashboard)
 
 
-   .. _daq_move_gui_base:
+.. _daq_move_gui_base:
 
 .. figure:: /image/DAQ_Move/daq_move_gui_base.PNG
    :alt: daq_move_gui_base
@@ -102,7 +102,7 @@ Hardware initialization
 * |quit|: De-initialize the hardware and quit the module
 
 
-   .. _daq_move_gui_base_actuators:
+.. _daq_move_gui_base_actuators:
 
 .. figure:: /image/DAQ_Move/daq_move_gui_actuators.PNG
    :alt: daq_move_gui_base
@@ -116,7 +116,7 @@ In fact the UI adapts itself to the peculiarities of the chosen actuator: either
 or not (relative only) or binary (can only set two different values). The core ui is depicted on
 :numref:`daq_move_gui_base_base`
 
-   .. _daq_move_gui_base_base:
+.. _daq_move_gui_base_base:
 
 .. figure:: /image/DAQ_Move/daq_move_gui_base_base.PNG
    :alt: daq_move_gui_base_base
@@ -139,7 +139,7 @@ The interface depicted on :numref:`daq_move_gui_base` is the default one used fo
 with encoders (or equivalent) able to do absolute value/positioning using dedicated widgets/buttons (see
 :numref:`daq_move_gui_absolute_positioning`).
 
-   .. _daq_move_gui_absolute_positioning:
+.. _daq_move_gui_absolute_positioning:
 
 .. figure:: /image/DAQ_Move/absolute_positioning.PNG
    :alt: absolute_positioning
@@ -162,7 +162,7 @@ More options can be displayed in order to precisely control the actuator by pres
 The user interface will then look like :numref:`daq_move_gui_rel`.
 
 
-   .. _daq_move_gui_rel:
+.. _daq_move_gui_rel:
 
 .. figure:: /image/DAQ_Move/daq_move_gui_rel.PNG
    :alt: daq_move_gui_rel
@@ -194,7 +194,7 @@ Binary User Interface
 For actuators that need only to set two different values (like beam shutters, relays, ...), the `Binary` ui
 can be used and is displayed on :numref:`daq_move_gui_binary`
 
-   .. _daq_move_gui_binary:
+.. _daq_move_gui_binary:
 
 .. figure:: /image/DAQ_Move/daq_move_gui_binary.PNG
    :alt: daq_move_gui_base_binary
@@ -209,7 +209,7 @@ actuator settings (see purple rectangle in :numref:`daq_move_gui_settings`)
 Relative User Interface
 +++++++++++++++++++++++
 
-   .. _daq_move_gui_relative:
+.. _daq_move_gui_relative:
 
 .. figure:: /image/DAQ_Move/daq_move_gui_relative.PNG
    :alt: daq_move_gui_base_relative
@@ -236,7 +236,7 @@ The hardware and module settings can be displayed by pressing the |settings| but
 The user interface will then look like :numref:`daq_move_gui_settings`.
 
 
-   .. _daq_move_gui_settings:
+.. _daq_move_gui_settings:
 
 .. figure:: /image/DAQ_Move/daq_move_gui_settings.PNG
    :alt: daq_move_gui_settings
@@ -271,7 +271,7 @@ simplest use case, one should just initialize the instrument plugin and select (
 use, see :numref:`daq_move_gui_multiaxes` (orange rectangle).
 
 
-   .. _daq_move_gui_multiaxes:
+.. _daq_move_gui_multiaxes:
 
 .. figure:: /image/DAQ_Move/daq_move_gui_settings.PNG
    :alt: daq_move_gui_settings

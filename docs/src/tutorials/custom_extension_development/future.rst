@@ -1,31 +1,49 @@
-Planned Future Chapters
+Planned future chapters
 =======================
 
-Interlude II: CustomApp
------------------------
+The chapters below are planned. Some already have a draft, still in development.
 
-Configuring Devices and Data
+Interlude II: Custom application
+--------------------------------
+
+:bdg-warning:`In development` A first draft is available: :doc:`custom-app`.
+
+Configuring devices and data
 ----------------------------
 
-Interlude III: C and C++ Interfacing--accessing shared libraries
+:bdg-warning:`In development` A first draft is available: :doc:`config-dialog`.
+
+Interlude III: C and C++ interfacing, accessing shared libraries
 ----------------------------------------------------------------
 
-Using the Sequencer
+Not started yet.
+
+Using the sequencer
 -------------------
 
-Application Examples
+:bdg-warning:`In development` A first draft is available: :doc:`sequencer`.
+
+Application examples
 --------------------
 
 These examples may also go to the lab stories or covered both here and there.
 
-A Fluorescence Measurement
+A fluorescence measurement
 ..........................
 
-Using the Data Mixer for Intensity Corrections
+:bdg-warning:`In development` A first draft is available: :doc:`fluo`.
+
+Using the data mixer for intensity corrections
 ..............................................
 
-Watching a Photochemical Reaction
+:bdg-warning:`In development` A first draft is available: :doc:`data-mixer`.
+
+Watching a photochemical reaction
 .................................
 
-Performing a Step-Scan Experiment
+:bdg-warning:`In development` A first draft is available: :doc:`photochem`.
+
+Performing a step-scan experiment
 .................................
+
+:bdg-warning:`In development` A first draft is available: :doc:`step-scan`.

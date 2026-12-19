@@ -13,7 +13,6 @@ The author gratefully acknowledges the help by Sébastien Weber to set up the co
 
 .. toctree::
    :maxdepth: 1
-   :caption: Contents:
 
    intro.rst
    preparation.rst

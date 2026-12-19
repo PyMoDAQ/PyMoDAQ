@@ -1,4 +1,4 @@
-  .. _section_configuration:
+.. _section_configuration:
 
 Configuration
 =============
@@ -41,7 +41,7 @@ Each kind of file has its own subfolder. Files shared between all users are in t
 * *sequences*: the sequences of the :ref:`sequencer_extension`
 * *layout_configs*: the user interface docks arrangement
 
-   .. _pymodaq_config_folder:
+.. _pymodaq_config_folder:
 
 .. figure:: /image/configuration/pymodaq_local.png
    :alt: local_folder
@@ -59,7 +59,7 @@ The user folder holds what is specific to the current user, see :numref:`pymodaq
 * *monaco_editor*: files of the code editor
 * *history.toml*: the history of the :ref:`launcher <launcher_history>`
 
-   .. _pymodaq_user_folder:
+.. _pymodaq_user_folder:
 
 .. figure:: /image/configuration/pymodaq_user.png
    :alt: user_folder
@@ -225,7 +225,7 @@ In the Dashboard (and in any application built on the ``SharedUI``), open the **
 *Tools* menu or from the toolbar (*handyman* icon), see :numref:`preferences_window`. It shows all the
 registered preferences as a tree, one group per package or plugin. List entries are shown as combo boxes.
 
-   .. _preferences_window:
+.. _preferences_window:
 
 .. figure:: /image/configuration/edit_config.png
    :alt: preferences
@@ -266,7 +266,7 @@ holding a *config_template.toml* file, see :numref:`config_resources`. There is 
 version of the package is now given by its git tags.
 
 
-   .. _config_resources:
+.. _config_resources:
 
 .. figure:: /image/configuration/plugin_resources.png
    :alt: resources

@@ -1,11 +1,7 @@
 .. _extension_plugins:
 
-Extension Plugins
+Extension plugins
 =================
-
-.. toctree::
-   :maxdepth: 3
-   :caption: Contents:
 
 PyMoDAQ's plugins let you add functionalities to PyMoDAQ from external packages. You should be well aware of the
 instrument type plugins and somehow of the PID models plugins. Here we are highlighting how to built dashboard
@@ -56,7 +52,7 @@ Like ``check_plugin`` it returns 1 if there are findings of the ``--fail-on`` le
 importing them. The extensions of PyMoDAQ (``pymodaq/extensions``) are recognized from their path and need not define
 ``EXTENSION_NAME`` and ``CLASS_NAME`` (PMQ330 is then not reported, ``--core`` forces it).
 
-  .. _extension_entrypoint_fig:
+.. _extension_entrypoint_fig:
 
 .. figure:: /image/extensions/entrypoint.png
    :alt: dashboard

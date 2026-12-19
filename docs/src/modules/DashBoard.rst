@@ -32,7 +32,7 @@ The dashboard gives you full control for manual adjustments
 of each actuator, checking their impact on live data from the detectors. Once all is set, one can move on to
 different actions.
 
-  .. _dashboard:
+.. _dashboard:
 
 .. figure:: /image/dashboard/dashboard.png
    :alt: dashboard
@@ -48,7 +48,7 @@ Menu Bar Description
 :numref:`dashboard_menu` displays the menu of the *Dashboard* window with access to all the tools useful
 within PyMoDAQ and described below:
 
-  .. _dashboard_menu:
+.. _dashboard_menu:
 
 .. figure:: /image/dashboard/dashboard_menu.png
    :alt: dashboard_menu
@@ -83,7 +83,7 @@ The **Tools** menu will allow you to:
 * Run the leco Coordinator (see :ref:`leco_communication`)
 
 
-  .. _dashboard_edit_config:
+.. _dashboard_edit_config:
 
 .. figure:: /image/configuration/edit_config.png
    :alt: config_file

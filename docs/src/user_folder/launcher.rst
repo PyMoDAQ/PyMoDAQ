@@ -23,7 +23,7 @@ The first, contains PyMoDAQ's extensions launch shortcuts.
 In this second space, the header allows you to navigate in the history entries, change configuration and load a dashboard with an experiment and a state.
 Finally, under the header, there is a tree that shows the actuators and detectors of the selected experiment.
 
-  .. _launcher:
+.. _launcher:
 
 .. figure:: /image/launcher/launcher_caption.png
    :alt: launcher
@@ -36,7 +36,7 @@ Launcher features
 
 Launcher has graphical shortcuts to launch empty interface, such as command line. (see 1 part of illustration)
 
-  .. _launcher_shortcuts:
+.. _launcher_shortcuts:
 
 
 .. _launcher_default_dashboard_note:

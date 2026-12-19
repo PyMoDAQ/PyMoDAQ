@@ -1,4 +1,4 @@
 :orphan:
 
-TODO Using the sequencer
-========================
+Using the sequencer :bdg-warning:`In development`
+=================================================

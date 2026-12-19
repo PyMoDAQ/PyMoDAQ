@@ -12,8 +12,8 @@
 | Cost                               | 4.000€                                |
 +------------------------------------+---------------------------------------+
 
-Move a SmarAct translation
-==========================
+Move a SmarAct translation stage
+================================
 
 In this example of use, we will see how to interface a
 `SmarAct SLC <https://www.smaract.com/en/linear-stages/type/slc-series>`_ linear positioner with PyMoDAQ.

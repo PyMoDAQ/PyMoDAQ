@@ -1,7 +1,7 @@
 .. _data_objects:
 
-What is PyMoDAQ's Data?
-+++++++++++++++++++++++
+Data objects
+++++++++++++
 
 Data in PyMoDAQ are objects with many characteristics:
 
@@ -32,7 +32,7 @@ type and shape but from different channels. It then makes sense to have a list o
 :numref:`zoology` presents the different types of data objects introduced by
 PyMoDAQ, which are also described below with examples on how to use them.
 
-  .. _zoology:
+.. _zoology:
 
 .. figure:: /image/data/zoology.png
    :alt: Zoology

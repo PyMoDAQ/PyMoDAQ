@@ -85,7 +85,7 @@ Once those are installed, plug the controller with a USB cable, and go to the *D
 
 In the following, we will follow different routes, as illustrated in the following figure to progressively achieve the complete control of our actuator with PyMoDAQ. In the following we will name them after the color on the figure.
 
-    .. _fig_communication_routes:
+.. _fig_communication_routes:
 
 .. figure:: /image/plugin_development/software_layers_V2.png
     :width: 800
@@ -101,7 +101,7 @@ In the main tab, we found the buttons to send relative move orders, change the n
 
 The second tab goes to a lower level. It allows us to directly send commands from the PI GCS library. We will see that below.
 
-    .. _fig_gui:
+.. _fig_gui:
 
 .. figure:: /image/plugin_development/E870_GUI.svg
     :width: 1000
@@ -154,7 +154,7 @@ __ https://github.com/PyMoDAQ
 
 __ https://pypi.org/project/pymodaq-plugins-greateyes
 
-    .. _fig_greateyes_plugin:
+.. _fig_greateyes_plugin:
 
 .. figure:: /image/plugin_development/plugin_greateyes_V2.png
     :alt: plugin greateyes
@@ -166,7 +166,7 @@ Remember that the already developed plugins will give you a lot of working examp
 
 It sounds like we are very lucky... the PI plugin already exists!
 
-    .. _fig_pi_plugin_in_list:
+.. _fig_pi_plugin_in_list:
 
 .. figure:: /image/plugin_development/pi_existing_plugin_in_list.png
     :alt: plugin pi in list
@@ -184,7 +184,7 @@ Now that PyMoDAQ is installed and you have activated your environment (the lign 
 
 This will pop-up a window like this, select the plugin we are interested in and click *Install*
 
-    .. _fig_plugin_manager:
+.. _fig_plugin_manager:
 
 .. figure:: /image/plugin_development/plugin_manager.svg
     :alt: plugin manager
@@ -196,7 +196,7 @@ Now let's launch a DAQ_Move
 
 ``(pmd_dev) >daq_move``
 
-    .. _fig_daq_move:
+.. _fig_daq_move:
 
 .. figure:: /image/plugin_development/daq_move.svg
     :width: 800
@@ -225,7 +225,7 @@ or you can open it through the Dashboard menu :
 
 It looks like this
 
-    .. _fig_pi_existing_plugin_error:
+.. _fig_pi_existing_plugin_error:
 
 .. figure:: /image/plugin_development/pi_existing_plugin_error.svg
     :width: 800
@@ -248,7 +248,7 @@ You dispose of several ways to do so.
 
 (3) Raise an issue on the GitHub repository associated to the plugin (you need to create an account, which is free). This last option is the most efficient because it targets precisely the code that raises a problem. Plus it will stay archived and visible to anyone that would face the same problem in the future.
 
-    .. _fig_github_raise_issue:
+.. _fig_github_raise_issue:
 
 .. figure:: /image/plugin_development/github_raise_issue.svg
     :width: 800
@@ -301,7 +301,7 @@ PIPython wrapper
 
 Now that we introduced the concepts of DLL and Python wrapper, let's continue with the same philosophy. We want to be efficient. We want to go straight to the point and code as little as possible. We are probably not the first ones to want to control our PI actuator with a Python script! Asking a search engine about *"physik instrumente python"*, we directly end up to the PI Python wrapper called *PIPython*.
 
-    .. _fig_pipython_github_page:
+.. _fig_pipython_github_page:
 
 .. figure:: /image/plugin_development/pipython_github_page.png
     :width: 600
@@ -344,7 +344,7 @@ __ https://github.com/AlexShkarin/pyLabLib
 
 PyLabLib is extremely well documented and the drivers it provides are of extremely good quality: a reference!
 
-    .. _fig_pylablib_page:
+.. _fig_pylablib_page:
 
 .. figure:: /image/plugin_development/pylablib_page.png
     :width: 500

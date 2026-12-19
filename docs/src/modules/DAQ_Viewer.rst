@@ -16,7 +16,7 @@ acquired (see :ref:`data_viewers`). The settings of the module are displayed in 
 shown or hidden from the toolbar. :numref:`figure_DAQ_Viewer` displays a DAQ_Viewer started as a stand alone
 application (``daq_viewer`` command) with a mock 2D detector.
 
-   .. _figure_DAQ_Viewer:
+.. _figure_DAQ_Viewer:
 
 .. figure:: /image/DAQ_Viewer/daq_viewer_window_settings.png
    :alt: DAQ_Viewer window
@@ -31,7 +31,7 @@ regions of interest in a *ROIs* dock. These docks can be detached from the windo
 Toolbar
 -------
 
-   .. _figure_DAQ_Viewer_toolbar:
+.. _figure_DAQ_Viewer_toolbar:
 
 .. figure:: /image/DAQ_Viewer/daq_viewer_toolbar.png
    :alt: DAQ_Viewer toolbar
@@ -106,7 +106,7 @@ initialization and the show actions).
 Hardware choice and initialization
 ----------------------------------
 
-   .. _figure_DAQ_Viewer_choice:
+.. _figure_DAQ_Viewer_choice:
 
 .. figure:: /image/DAQ_Viewer/daq_viewer_toolbar_uninit.png
    :alt: DAQ_Viewer toolbar before initialization
@@ -147,7 +147,7 @@ Main settings
 
 Main settings refers to settings common to all instrument plugins. They are mostly related to the UI control.
 
-   .. _figure_DAQ_Viewer_settings:
+.. _figure_DAQ_Viewer_settings:
 
 .. figure:: /image/DAQ_Viewer/daq_viewer_main_settings.png
    :alt: settings
@@ -270,7 +270,7 @@ hood, see :ref:`h5saver_module`.
 * *New file* / *Browse file...*: start a new file or select an existing one
 * *Data format*: fill value and compression options (library and level [0-9]), see *pytables* documentation.
 
-   .. _figure_continuous:
+.. _figure_continuous:
 
 .. figure:: /image/DAQ_Viewer/daq_viewer_saver_settings.png
    :alt: continuous
@@ -291,7 +291,7 @@ formed from a *base name* followed by the date of the day and the time at which 
 enlargeable, *EnlData*) and a navigation axis corresponding to the timestamps at the time of each snapshot taken
 once the continuous saving has been activated (ticking the ``Do Save`` checkbox)
 
-   .. _figure_continuous_struct:
+.. _figure_continuous_struct:
 
 .. figure:: /image/DAQ_Viewer/continuous_data_structure.PNG
    :alt: continuous

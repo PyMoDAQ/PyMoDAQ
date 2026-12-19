@@ -28,7 +28,7 @@ The possible settings are visible on :numref:`scan1D_fig` and described below:
 For the special case of the Adaptive mode, one more feature is available: the *Loss type*. It modifies the algorithm
 behaviour (see :ref:`adaptive_scans`)
 
-  .. _scan1D_fig:
+.. _scan1D_fig:
 
 .. figure:: /image/managers/scanner_widget_1D.PNG
    :alt: scanner_fig
@@ -42,7 +42,7 @@ Scan2D
 
 The possible settings are visible on :numref:`scan2D_fig` and described below:
 
-  .. _scan2D_fig:
+.. _scan2D_fig:
 
 .. figure:: /image/managers/scanner_widget.PNG
    :alt: scanner_fig
@@ -60,7 +60,7 @@ The possible settings are visible on :numref:`scan2D_fig` and described below:
 * **Selection**: see :ref:`scan_selector_paragraph`
 
 
-  .. _scan2D_subtypes:
+.. _scan2D_subtypes:
 
 .. figure:: /image/DAQ_Scan/scan2D_subtypes.png
    :alt: scannersubtypes_fig
@@ -120,7 +120,7 @@ By right clicking on the table, a context manager pops up and gives the possibil
 
 One can also drag and drop elements of the list at a different index in the list.
 
-  .. _scan_tabular_fig:
+.. _scan_tabular_fig:
 
 .. figure:: /image/managers/scanner_widget_tabular.PNG
    :alt: scanner_fig
@@ -137,7 +137,7 @@ these segments (it will be a kind of 1D cuts within a 2D phase space). A new set
 positions will be points starting from the start of the first segment and then step along them by the value of this setting.
 That gives, for :numref:`scan_selector`, 40 points defined along the segments.
 
-   .. _scan_selector:
+.. _scan_selector:
 
 .. figure:: /image/DAQ_Scan/scan_selector.PNG
    :alt: scan_selector
@@ -153,7 +153,7 @@ adaptive Scan1D will be done for each segment defined by the list of positions i
 be done on/along these 4 segments. Positions can be set manually or from a *Polylines* selection as seen on :numref:`scan_selector`.
 
 
-  .. _scan_tabular_adaptive_fig:
+.. _scan_tabular_adaptive_fig:
 
 .. figure:: /image/managers/scanner_widget_tabular_adaptive.PNG
    :alt: scanner_fig

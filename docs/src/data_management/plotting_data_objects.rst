@@ -1,6 +1,6 @@
 .. _plotting_data:
 
-Plotting Data
+Plotting data
 =============
 
 Data in PyMoDAQ are featured with a lot of metadata, allowing their
