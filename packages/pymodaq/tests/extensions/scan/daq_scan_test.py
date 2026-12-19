@@ -303,6 +303,12 @@ class TestDoScan:
         DAQScan.do_scan(scan, True)
         scan.start_scan.assert_not_called()
 
+    def test_a_direct_start_waits_for_the_initializations(self, scan):
+        """A batch and the sequencer call start_scan directly, not through do_scan"""
+        scan.scan_acquisition.chart.ready = False
+        assert DAQScan.start_scan(scan) is False
+        scan.set_scan.assert_not_called()
+
     def test_stop_at_once_not_through_the_action(self, scan):
         scan.scan_acquisition.busy = True  # started on this very turn: the Stop action is not enabled yet
         DAQScan.do_scan(scan, False)

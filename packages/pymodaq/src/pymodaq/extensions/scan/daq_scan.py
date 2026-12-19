@@ -1284,6 +1284,9 @@ class DAQScan(CustomExt):
         """
         if self.scan_acquisition.busy:  # Start clicked again before the chart disabled it
             return False
+        if not self.scan_acquisition.chart.ready:  # also for a batch or the sequencer, which call it directly
+            logger.warning('Cannot start a scan: an initialization is not done')
+            return False
         self.update_status('Starting acquisition')
         self.update_average_option()  # settings may have been changed (loaded) since the scanner was set
         #deactivate double_clicked
