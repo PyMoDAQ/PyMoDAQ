@@ -208,3 +208,12 @@ def test_an_initialization_name_is_added_once(qtbot):
         app.add_initialization('dark', 'Dark calibration again')
     for chart in (*app.initializations.values(), app.workflow_chart):
         chart.machine.stop()
+
+
+def test_quitting_unbinds_the_workflow_actions(qtbot):
+    """Left bound, the binding's connections keep the app alive after it quit"""
+    app = make(qtbot)
+    binding = app.workflow_binding
+    app.quit_fun()
+    assert not binding.bound
+    app.workflow_chart.machine.stop()

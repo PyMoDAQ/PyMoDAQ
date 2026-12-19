@@ -420,6 +420,8 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         if self.mainwindow is not None:
             self.mainwindow.close()
         self.disconnect_tree()
+        if self.workflow_binding is not None:  # its connections would keep the app alive
+            self.workflow_binding.unbind()
         self.delete_actions()
         return True
 
