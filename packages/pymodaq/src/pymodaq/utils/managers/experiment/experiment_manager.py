@@ -1,4 +1,4 @@
-from typing import Union, TYPE_CHECKING
+from typing import Optional, Union, TYPE_CHECKING
 
 from pymodaq.control_modules.enums import DAQTypesEnum
 
@@ -100,25 +100,27 @@ class ExperimentManager(DashboardMixin, ManagerBase):
     def can_execute_entry(self) -> bool:
         return self.is_dashboard_available
 
-    def _execute_entry(self, entry: Path = None, **kwargs) -> bool:
+    def _execute_entry(self, entry: Path = None, **kwargs) -> Optional[bool]:
         """ Execute the selected entry file to the dashboard and adds Control Modules specified in it
 
-        Returns True if the entry has been applied otherwise False
+        Returns False if it failed, None otherwise: the modules load asynchronously (see :meth:`finalize_execute`),
+        or the user declined to replace the loaded ones (the experiment applied stays)
 
         Should not be called directly, use :attr:`execute_entry` instead.
         """
         try:
-            if len(self.dashboard.actuators_modules) != 0 or len(self.dashboard.detector_modules) != 0:
-                ret = dialog(title=f'Warning!',
-                             message=f'Are you sure you want '
-                                     f'to load a new {self.entry_type.capitalize()}: {entry.stem}? \n')
-                if ret:
-                    self.dashboard.remove_actuators(self.dashboard.actuators_modules)
-                    self.dashboard.remove_detectors(self.dashboard.detector_modules)
-                    for area in self.dashboard.dockarea.tempAreas:
-                        area.window().close()
-                else:
-                    return False
+            modules_loaded = len(self.dashboard.actuators_modules) != 0 or len(self.dashboard.detector_modules) != 0
+            if modules_loaded and not dialog(title=f'Warning!',
+                                             message=f'Are you sure you want '
+                                                     f'to load a new {self.entry_type.capitalize()}: {entry.stem}? \n'):
+                return None  # declined: nothing changed, the experiment applied stays
+            # the experiment applied, if any, is being replaced: what needs one (Start) waits for the new one
+            self.entry_applied = False
+            if modules_loaded:
+                self.dashboard.remove_actuators(self.dashboard.actuators_modules)
+                self.dashboard.remove_detectors(self.dashboard.detector_modules)
+                for area in self.dashboard.dockarea.tempAreas:
+                    area.window().close()
 
             self.is_loaded = False
             plugins_sorted, plugin_list_message = self.list_control_modules_from_experiment()
