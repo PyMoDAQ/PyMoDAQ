@@ -144,6 +144,13 @@ else:
         warnings.filterwarnings('ignore', category=warning)
 
 
+class DataKeyError(KeyError, IndexError):
+    """A channel or a data was asked by a name that does not exist (or is ambiguous). It is also an IndexError, as
+    asking by something else than an index used to be"""
+    def __str__(self):
+        return str(self.args[0]) if self.args else ''
+
+
 class DataShapeError(Exception):
     """Raised when the shapes of data arrays are not compatible"""
     pass
@@ -253,6 +260,42 @@ def _value_to_index(axis: Axis, value) -> int:
             return len(axis_data)
         return int(np.argmin(np.abs(axis_data - value)))
     return axis.find_index(value)
+
+
+def _holds_labels(items) -> bool:
+    """True if ``items`` is a (non empty) sequence of axis labels"""
+    return isinstance(items, (list, tuple)) and len(items) > 0 and all(isinstance(item, str) for item in items)
+
+
+def _infer_axes_indexes(axes: Iterable[Axis], distribution) -> None:
+    """Give to each axis the index of its position in the list when none of them was given an index
+
+    Only for uniform data, where each axis describes its own dimension (the navigation axes of spread data share
+    one dimension).
+    """
+    axes = list(axes) if axes is not None else []
+    if (len(axes) > 1 and enum_checker(DataDistribution, distribution) == DataDistribution.uniform
+            and all(isinstance(axis, Axis) and getattr(axis, '_index_is_default', False) for axis in axes)):
+        for ind, axis in enumerate(axes):
+            axis.index = ind
+            axis._index_is_default = False
+
+
+def _nav_indexes_from_labels(nav_indexes, axes) -> Any:
+    """The navigation indexes, the labels of the axes being replaced by the index of the axis"""
+    if nav_indexes is None or isinstance(nav_indexes, (int, np.integer)):
+        return nav_indexes
+    indexes = []
+    for item in nav_indexes:
+        if isinstance(item, str):
+            found = [axis.index for axis in (axes or []) if getattr(axis, 'label', None) == item]
+            if not found:
+                raise KeyError(f"No axis labelled '{item}' for the navigation, the axes are: "
+                               f"{[getattr(axis, 'label', None) for axis in (axes or [])]}")
+            indexes.append(found[0])
+        else:
+            indexes.append(item)
+    return tuple(indexes)
 
 
 def _compute_slices_from_axis(axis: Axis, _slice, *ignored, is_index=True, **ignored_also):
@@ -378,7 +421,7 @@ class Axis(ExtraAttributesMixin, SerializableBase):
                                        cls.deserialize)
         return super().__new__(cls)
 
-    def __init__(self, label: str = '', units: str = '', data: Optional[Union[np.ndarray, pint.Quantity]] = None, index: int = 0,
+    def __init__(self, label: str = '', units: str = '', data: Optional[Union[np.ndarray, pint.Quantity]] = None, index: Optional[int] = None,
                  scaling=None, offset=None, size=None, spread_order: int = 0, **kwargs):
         super().__init__()
 
@@ -396,7 +439,8 @@ class Axis(ExtraAttributesMixin, SerializableBase):
         self.units = units
         self.label = label
         self.data = data
-        self.index = index
+        self.index = 0 if index is None else index
+        self._index_is_default = index is None  # not given: a DataWithAxes may infer it from the position of the axis
         self.spread_order = spread_order
         if (scaling is None or offset is None or size is None) and data is not None:
             self.get_scale_offset_from_data(data)
@@ -587,6 +631,7 @@ class Axis(ExtraAttributesMixin, SerializableBase):
     def index(self, ind: int):
         self._check_index_valid(ind)
         self._index = ind
+        self._index_is_default = False
 
     @property
     def data(self) -> Optional[np.ndarray]:
@@ -1199,8 +1244,31 @@ class DataBase(ExtraAttributesMixin, DataLowLevel, NDArrayOperatorsMixin):
     def __getitem__(self, item) -> np.ndarray:
         if (isinstance(item, int) and item < len(self)) or isinstance(item, slice):
             return self.data[item]  # type: ignore[return-value]  # a list for a slice
+        elif isinstance(item, str):
+            if item in self.labels:
+                return self.data[self.labels.index(item)]
+            raise DataKeyError(f"No channel labelled '{item}', the channels are: {self.labels}")
         else:
-            raise IndexError(f'The index should be an integer lower than the data length')
+            raise IndexError(f'The index should be an integer lower than the data length or the label of a channel')
+
+    @property
+    def array(self) -> np.ndarray:
+        """The numpy array of the data when it holds a single one (``dwa.data[0]``)
+
+        Raises
+        ------
+        ValueError
+            If there are several arrays (channels): use ``dwa['label']`` or ``dwa.data``
+        """
+        if len(self.data) != 1:
+            raise ValueError(f'{self.name} holds {len(self.data)} arrays, get one with dwa[label] '
+                             f'(labels: {self.labels}) or dwa.data[index]')
+        return self.data[0]
+
+    @property
+    def quantity(self) -> Any:
+        """The single array of the data with its units, as a pint quantity (see :attr:`array`)"""
+        return Q_(self.array, self.units)
 
     def __setitem__(self, key, value):
         if isinstance(key, int) and key < len(self) and isinstance(value, np.ndarray) and value.shape == self.shape:
@@ -2187,8 +2255,14 @@ class DataWithAxes(DataBase, SerializableBase):
                  **kwargs):
 
         if 'nav_axes' in kwargs:
-            deprecation_msg('nav_axes parameter should not be used anymore, use nav_indexes')
-            nav_indexes = kwargs.pop('nav_axes')
+            nav_axes = kwargs.pop('nav_axes')
+            if not _holds_labels(nav_axes):
+                deprecation_msg('nav_axes parameter should only be used with the labels of the axes, '
+                                'use nav_indexes for indexes')
+            nav_indexes = nav_axes
+
+        _infer_axes_indexes(axes, distribution)
+        nav_indexes = _nav_indexes_from_labels(nav_indexes, axes)
 
         x_axis = kwargs.pop('x_axis') if 'x_axis' in kwargs else None
         y_axis = kwargs.pop('y_axis') if 'y_axis' in kwargs else None
@@ -3978,12 +4052,34 @@ class DataToExport(ExtraAttributesMixin, DataLowLevel, SerializableBase):
             raise StopIteration
 
     def __getitem__(self, item) -> Union[DataWithAxes, DataToExport]:
+        if isinstance(item, str):
+            return self._get_by_name(item)
         if isinstance(item, int) and 0 <= item < len(self):
             return self.data[item]
         elif isinstance(item, slice):
             return DataToExport(self.name, data=[self[ind] for ind in list(range(len(self))[item])])
         else:
             raise IndexError(f'The index should be a positive integer lower than the data length')
+
+    def _get_by_name(self, key: str) -> DataWithAxes:
+        """The data of the given name (``'spectro'``) or full name (``'Spectrometer/spectro'``)
+
+        Raises
+        ------
+        KeyError
+            If there is none, or several with this name (then give the full name): the message lists the full names
+        """
+        found = [dwa for dwa in self.data if key in (dwa.get_full_name(), dwa.name)]
+        exact = [dwa for dwa in found if dwa.get_full_name() == key]
+        if len(exact) == 1:
+            return exact[0]
+        if len(found) == 1:
+            return found[0]
+        if not found:
+            raise DataKeyError(f"No data named '{key}' in {self.name}, the data are: "
+                           f"{[dwa.get_full_name() for dwa in self.data]}")
+        raise DataKeyError(f"Several data are named '{key}' in {self.name}, use the full name: "
+                       f"{[dwa.get_full_name() for dwa in found]}")
 
     def __setitem__(self, key, value: DataWithAxes):
         if isinstance(key, int) and 0 <= key < len(self) and isinstance(value, DataWithAxes):
