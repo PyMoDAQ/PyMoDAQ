@@ -425,12 +425,13 @@ class ExtensionWorker(QObject):
         try:
             saving_id = self._current_saving_id()
             snapshot_path = self._take_snapshot(saving_id)
+        except Exception as error:
+            self._saving_failed('The picture of the saving could not be taken', error)
+        try:  # closed even without the picture
             self.h5_manager.close_file()
             self.h5_manager.update_file_status_led()
         except Exception as error:
-            logger.exception(f'The saving could not end: {error}')
-            self.saving_error = str(error) or type(error).__name__
-            self._update_status(f'The saving could not end: {self.saving_error}')
+            self._saving_failed('The saving could not end', error)
         try:  # over, failed or not: no listener waits for it forever
             self._end_saving(snapshot_path, saving_id)
         except Exception as error:
@@ -447,6 +448,12 @@ class ExtensionWorker(QObject):
             self._app.set_action_enabled(WorkFlowActions.START, True)
         self.chart.finish()
         self.workers_terminated.emit()
+
+    def _saving_failed(self, what: str, error: Exception) -> None:
+        """Log an error of the end of the saving, keep the first one in :attr:`saving_error` and show it"""
+        logger.exception(f'{what}: {error}')
+        self.saving_error = self.saving_error or str(error) or type(error).__name__
+        self._update_status(f'{what}: {str(error) or type(error).__name__}')
 
     def _current_saving_id(self) -> Optional[str]:
         """The id of the last saving of the app that did not end (None if there is none)"""

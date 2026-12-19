@@ -248,3 +248,27 @@ def test_the_run_ends_even_if_the_end_of_its_saving_raises(qtbot):
     worker.start()
     assert worker.saving_error == ''  # a new run
     worker.chart.machine.stop()
+
+
+def test_the_file_is_closed_even_if_the_picture_fails(qtbot):
+    app = App()
+    qtbot.addWidget(app.toolbar)
+    worker = ExtensionWorker(app)
+    worker._init_saver_worker_and_start_it = lambda: None
+    worker._start = lambda: None
+    worker.saver_worker = SimpleNamespace(n_jobs_done_signal=SimpleNamespace(disconnect=lambda slot: None))
+    worker.thread_manager.exit_worker_thread = lambda name, **kwargs: None
+    worker._current_saving_id = lambda: 'scan-1'
+    worker._take_snapshot = lambda saving_id: (_ for _ in ()).throw(OSError('no picture'))
+    closed, ended = [], []
+    app.notify_saving_end = lambda snapshot_path, saving_id: ended.append((snapshot_path, saving_id))
+    app.h5_manager = SimpleNamespace(close_file=lambda: closed.append(True), update_file_status_led=lambda: None)
+    app.settings = {}
+    app.bind_workflow_actions(worker)
+    wait(qtbot, worker, IDLE)
+    worker.start()
+    wait(qtbot, worker, RUNNING)
+    worker.terminate_workers()
+    assert closed == [True] and ended == [(None, 'scan-1')] and worker.saving_error == 'no picture'
+    assert not worker.busy
+    worker.chart.machine.stop()
