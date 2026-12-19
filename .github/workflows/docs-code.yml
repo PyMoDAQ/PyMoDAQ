@@ -38,6 +38,11 @@ jobs:
     steps:
       - name: Checkout the repo
         uses: actions/checkout@v5.0.0
+        with:
+          # the full history: the version of each package comes from the git tags (versioningit). In a shallow
+          # clone they all read 5.1.0, pip then finds pymodaq>=5.3 (required by pymodaq_ontology) unsatisfied
+          # and replaces the editable pymodaq by the released one, which lacks the code of the branch
+          fetch-depth: 0
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v6.0.0

@@ -746,8 +746,6 @@ class DataEnlargeableSaver(DataSaverLoader):
                     axis_array.append(np.array([axis_values[ind_axis]]))
                 else:
                     axis_array.append(axis_values[ind_axis], expand=False)
-                if not self._h5saver.is_swmr_active:
-                    axis_array.attrs['size'] += 1
 
 
 class DataExtendedSaver(DataSaverLoader):
@@ -1102,8 +1100,6 @@ class DataToExportEnlargeableSaver(DataToExportSaver):
             axis_array: EARRAY = self._nav_axis_saver.get_node_from_index(nav_group, ind)
             axis_array.append(squeeze(np.array([axis_values[ind]])),
                               expand=False)
-            if not self._h5saver.is_swmr_active:
-                axis_array.attrs['size'] += 1
 
         self._activate_swmr_and_tick_flush()
 

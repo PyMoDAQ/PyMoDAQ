@@ -807,6 +807,20 @@ class ParameterControlModule(ParameterManager, LECOComponentMixin, ControlModule
         """Override to stop feeding data to append_data before the file is closed"""
         pass
 
+    def _stop_continuous_saving(self):
+        """Stop continuous saving and close its file, as turning it off by hand does.
+
+        Called when quitting: the file was otherwise left open, so the attributes SWMR
+        defers (array shapes, axis sizes) were never written and the file stayed flagged
+        as open for writing.
+        """
+        if self._h5saver_continuous is None:
+            return
+        if self._h5saver_continuous.settings['do_save']:
+            self.settings.child('saver_settings', 'do_save').setValue(False)
+        if self._h5saver_continuous.isopen():
+            self._h5saver_continuous.close_file()
+
     def new_continuous_save_file(self):
         """Close the current continuous-save file and carry on saving into a fresh one"""
         if self._h5saver_continuous is None or not self._h5saver_continuous.settings['do_save']:
@@ -866,6 +880,7 @@ class ParameterControlModule(ParameterManager, LECOComponentMixin, ControlModule
             # fires while the UI is still alive, not later when it may be closed.
             QtWidgets.QApplication.processEvents()
 
+        self._stop_continuous_saving()
         self._quit_cleanup()
         self.disconnect_tree()
         try:

@@ -4,6 +4,7 @@ Created the 15/11/2022
 
 @author: Sebastien Weber
 """
+import os
 from typing import Union, Dict
 from enum import Enum
 from pathlib import Path
@@ -220,6 +221,11 @@ class Node(object):
     def set_attr(self, key, value):
         self.attrs[key] = value
 
+    def _live_attr(self, name: str, stored):
+        """Value read for the attribute name, given its stored value: the stored value
+        itself, except where a subclass derives it from the data (see EARRAY)."""
+        return stored
+
     def get_attr(self, item):
         return self.attrs[item]
 
@@ -392,8 +398,41 @@ class CARRAY(Node):
 
 
 class EARRAY(CARRAY):
+    """Enlargeable array
+
+    Its 'shape' attribute (and 'size' for an axis) is read from the array itself, not from
+    the stored attribute. While a file is written in SWMR mode the stored attributes cannot
+    be updated (they are fixed only when the file is closed, see
+    H5Backend.reconcile_swmr_attrs), so a reader opening the file during a scan or a
+    continuous save would otherwise see the shape of the first appended element only.
+    """
     def __init__(self, array, backend):
         super().__init__(array, backend)
+
+    @property
+    def live_shape(self) -> tuple:
+        """The current shape of the array data, whatever the stored attributes say"""
+        return tuple(int(length) for length in self.array.shape)
+
+    def _live_attr(self, name: str, stored):
+        if name == 'shape':
+            return self.live_shape
+        if name == 'size':  # only axis nodes store it: their number of values
+            return self.live_shape[0]
+        return stored
+
+    def _store_size_attrs(self):
+        """Write the current shape (and size, for an axis) as stored attributes, so the file
+        is right for readers that don't go through this class (HDFView, plain h5py...).
+
+        Not possible while SWMR is active: they are then written when the file is closed.
+        """
+        if self.backend == 'h5py' and self._node.file.swmr_mode:
+            return
+        shape = self.live_shape
+        set_attr(self.node, 'shape', shape, backend=self.backend)
+        if 'size' in self.attrs.attrs_name:
+            set_attr(self.node, 'size', shape[0], backend=self.backend)
 
     def append(self, data: np.ndarray, expand=True):
         """ appends a ndarray after the current data in the enlargeable array
@@ -417,23 +456,13 @@ class EARRAY(CARRAY):
         """
         if not isinstance(data, np.ndarray):
             raise TypeError('The appended object should be a ndarray')
-        if len(self.attrs['shape']) > 1 and data.shape == self.attrs['shape'][1:]:
-            shape = [1]
-            shape.extend(data.shape)
-            data = data.reshape(shape)
-            extended_first_index = 1
-        else:
-            extended_first_index = data.shape[0]
+        element_shape = self.live_shape[1:]
+        if len(element_shape) > 0 and data.shape == element_shape:
+            data = data.reshape((1,) + data.shape)
         if expand and (len(data.shape) == 1 and not data.shape == (1, )):
             data = np.expand_dims(data, 1)
         self.append_backend(data)
-
-        if self.backend == 'h5py' and self._node.file.swmr_mode:
-            pass  # defer shape attr update until after SWMR ends
-        else:
-            sh = list(self.attrs['shape'])
-            sh[0] += extended_first_index
-            self.attrs['shape'] = tuple(sh)
+        self._store_size_attrs()
 
     def append_backend(self, data):
         if self.backend == 'tables':
@@ -443,7 +472,7 @@ class EARRAY(CARRAY):
             old_len = self.array.len()
             self.array.resize(old_len + n_new, axis=0)
             # Reshape to the target slice shape in case expand_dims added an extra dim
-            target_shape = (n_new,) + tuple(self.attrs['shape'][1:])
+            target_shape = (n_new,) + self.live_shape[1:]
             self.array[old_len:old_len + n_new] = data.reshape(target_shape)
 
 
@@ -453,13 +482,7 @@ class VLARRAY(EARRAY):
 
     def append(self, data):
         self.append_backend(data)
-
-        if self.backend == 'h5py' and self._node.file.swmr_mode:
-            pass  # defer shape attr update until after SWMR ends
-        else:
-            sh = list(self.attrs['shape'])
-            sh[0] += 1
-            self.attrs['shape'] = tuple(sh)
+        self._store_size_attrs()
 
     def append_backend(self, data):
         """Append one variable-length element.
@@ -525,8 +548,8 @@ class Attributes(object):
         if item == 'title':
             item = item.upper()
         attr = get_attr(self._node.node, item, backend=self.backend)
-        # if isinstance(attr, bytes):
-        #    attr = attr.decode()
+        if item in ('shape', 'size'):
+            attr = self._node._live_attr(item, attr)
         return attr
 
     def __setitem__(self, key, value):
@@ -715,7 +738,7 @@ class H5Backend:
                     kwargs['libver'] = 'latest'
                 elif mode == 'r':
                     kwargs['swmr'] = True
-            self._h5file = self.h5_library.File(str(fullpathname), mode=mode, **kwargs)
+            self._h5file = self._open_h5py_file(fullpathname, mode, **kwargs)
 
             if mode == 'w':
                 self.root().attrs['TITLE'] = title
@@ -727,6 +750,36 @@ class H5Backend:
                 if swmr_mode:
                     self.root().attrs['swmr_compatible'] = True
             return self._h5file
+
+    def _open_h5py_file(self, fullpathname, mode, **kwargs):
+        """Open the file, with the locking settings it already has if this process has it open
+
+        HDF5 opens a file only once per process: a second open (an H5Browser reading the file a module of the
+        same process writes, for instance) must give the locking settings of the first one, else it fails
+        with "file locking flag values don't match". These settings only matter between processes, and there
+        the ones of the first open apply anyway.
+        """
+        if self.backend == 'h5py':
+            locking = self._locking_of_open_file(fullpathname)
+            if locking is not None:
+                kwargs['locking'] = locking
+        return self.h5_library.File(str(fullpathname), mode=mode, **kwargs)
+
+    @staticmethod
+    def _locking_of_open_file(fullpathname) -> Union[bool, str, None]:
+        """The locking setting (as h5py.File takes it) this process opened the file with, None if not open"""
+        from h5py import h5f
+        for file_id in h5f.get_obj_ids(types=h5f.OBJ_FILE):
+            try:
+                same_file = os.path.samefile(file_id.name.decode(), fullpathname)
+            except OSError:
+                continue
+            if same_file:
+                use_locking, ignore_when_disabled = file_id.get_access_plist().get_file_locking()
+                if not use_locking:
+                    return False
+                return 'best-effort' if ignore_when_disabled else True
+        return None
 
     def save_file_as(self, filenamepath='h5copy.txt'):
         if self.backend == 'tables':
