@@ -10,7 +10,7 @@ from pymodaq_data.h5modules.data_saving import DataLoader, DataBundle, DataToExp
     DataToExportEnlargeableSaver, DataToExportTimedSaver
 from pymodaq_gui.h5modules.saving import H5Saver
 from pymodaq_gui.managers.h5manager import H5Manager
-from pymodaq_gui.managers.workflow_chart import IDLE, WorkflowBinding, WorkflowChart
+from pymodaq_gui.managers.workflow_chart import WorkflowBinding, WorkflowChart
 
 from pymodaq_gui.managers.runner_thread_manager import WorkerThreadManager, ThreadWorker, DataForProcessor, \
     get_thread_params
@@ -138,6 +138,7 @@ class ExtensionWorker(QObject):
         self._data_preparers: list[Callable[[DataBundle], DataBundle | None]] = []
 
         self._running = False
+        self._busy = False
         #: why the end of the last run's saving failed (flush, close, picture...), '' if it did not: read it in
         #: :meth:`_on_workers_terminated`
         self.saving_error = ''
@@ -158,12 +159,13 @@ class ExtensionWorker(QObject):
 
     @property
     def busy(self) -> bool:
-        """True from :meth:`start` until the end of the saving (:meth:`terminate_workers`), paused or not: the
-        chart is not IDLE
+        """True from :meth:`start` until the end of the saving (:meth:`terminate_workers`), paused or not
 
-        It stays True while the run stops and saves: check it before starting the worker from code.
+        It is current on the line that starts or ends the run, also where the chart has not moved yet (called from
+        one of the chart's listeners, or before its machine has started), and it stays True while the run stops and
+        saves: check it before starting the worker from code.
         """
-        return not self.chart.is_in(IDLE)
+        return self._busy
 
     @property
     def _actions_bound(self) -> bool:
@@ -242,28 +244,14 @@ class ExtensionWorker(QObject):
         self.saver_worker.data_to_save_signal.emit(self.prepare_data_to_save(bundle))
 
     def start(self):
-        """Start a run: the chart goes to RUNNING on this line, then the saving and the run are set up
-
-        Nothing is done if a run is on (see :attr:`busy`). Before the chart's machine has started (at the event loop's
-        next turn after the worker is made), the start is refused with :attr:`start_failed`: the chart could not move,
-        the run would go on while :attr:`busy` says IDLE. Called from one of the chart's listeners, the chart moves
-        once the listener returns: :attr:`busy` is True from then on, not while the run is set up.
-        """
-        if self.busy:
-            logger.warning('The run is not started: a run is on')
-            return
-        if self.chart.defers:
-            message = 'the workflow chart has not started yet (at the event loop\'s next turn)'
-            logger.warning(f'The run is not started: {message}')
-            self.start_failed.emit(message)
-            return
         self._running = True
         self.saving_error = ''
         for worker_name in self.thread_manager.n_jobs:
             self.thread_manager.n_jobs[worker_name] = 0
 
+        self._busy = True
         self.chart.start()
-        if self._app.has_action('start') and not self._actions_bound:
+        if self._app.has_action('start'):  # at once, also when bound: the chart may not have moved yet (see busy)
             self._app.set_action_enabled('start', False)
         try:
             self._init_saver_worker_and_start_it()
@@ -276,6 +264,7 @@ class ExtensionWorker(QObject):
             logger.exception(f'The run could not start: {error}')
             self._abort_start()
             self._running = False
+            self._busy = False
             self.chart.finish()
             if self._app.has_action('start') and not self._actions_bound:
                 self._app.set_action_enabled('start', True)
@@ -448,10 +437,12 @@ class ExtensionWorker(QObject):
             logger.exception(f'Could not tell the end of the saving: {error}')
             self.saving_error = self.saving_error or str(error) or type(error).__name__
 
-        # 5 updating GUI info, then the chart: IDLE (not busy) on the line that finishes it
+        # 5 updating GUI info. The worker first: the chart is IDLE on the line that finishes it, and a listener
+        # may start the next run right then
         self.settings[SaverWorker.worker_setting_name, 'worker_running'] = False
         if self.has_data_processor:
             self.settings[self._processor_worker_class.worker_setting_name, 'worker_running'] = False
+        self._busy = False
         if self._app.has_action(WorkFlowActions.START) and not self._actions_bound:
             self._app.set_action_enabled(WorkFlowActions.START, True)
         self.chart.finish()

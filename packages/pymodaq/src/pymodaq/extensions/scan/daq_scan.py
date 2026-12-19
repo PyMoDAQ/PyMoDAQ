@@ -1282,7 +1282,7 @@ class DAQScan(CustomExt):
             --------
             set_scan
         """
-        if self.scan_acquisition.busy:  # a scan is running (called from code: the Start action is disabled then)
+        if self.scan_acquisition.busy:  # Start clicked again before the chart disabled it
             return False
         self.update_status('Starting acquisition')
         self.update_average_option()  # settings may have been changed (loaded) since the scanner was set
@@ -1455,8 +1455,10 @@ class DAQScan(CustomExt):
 
         Notes
         -----
-        It checks the scan worker (``ExtensionWorker.busy``: its workflow chart is not IDLE) rather than the START
-        action. A scan can be started right after the previous one ended (from ``scan_done_signal``).
+        It checks the scan worker rather than the START action: the worker is current on every line (see
+        ``ExtensionWorker.busy``), the action follows the workflow chart, which may not have moved yet when this is
+        called from one of its listeners. A scan can be started right after the previous one ended (from
+        ``scan_done_signal``).
         """
         if start_scan:
             if (self.scan_acquisition.busy or self.batch_started or not self.scan_acquisition.chart.ready
@@ -1465,7 +1467,7 @@ class DAQScan(CustomExt):
                                'experiment is applied')
                 return
             self.start_scan()
-        elif self.scan_acquisition.busy:
+        elif self.scan_acquisition.busy:  # not through the Stop action: it follows the chart, which may not have moved
             self.stop_scan()
 
 
