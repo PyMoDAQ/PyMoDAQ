@@ -267,20 +267,25 @@ def _holds_labels(items) -> bool:
     return isinstance(items, (list, tuple)) and len(items) > 0 and all(isinstance(item, str) for item in items)
 
 
-def _infer_axes_indexes(axes: Iterable[Axis], distribution, data: Optional[List[np.ndarray]] = None) -> None:
-    """Give to each axis the index of the dimension of the data it describes, when none of them was given an index
+def _infer_axes_indexes(axes: Iterable[Axis], distribution, data=None) -> List[Axis]:
+    """The axes with the index of the dimension of the data they describe, when none of them was given an index
 
     The dimension is the one whose size is the size of the axis (the first free one, in the order of the axes, if
     several have it); without data, or if no dimension has the size of the axis, the position of the axis in the list
     is used. Only for uniform data, where each axis describes its own dimension (the navigation axes of spread data
     share one dimension).
+
+    The axes given are left untouched (they can be used by other data): when an index is inferred, copies of the axes
+    are returned.
     """
     axes = list(axes) if axes is not None else []
-    if (len(axes) > 1 and enum_checker(DataDistribution, distribution) == DataDistribution.uniform
+    if (len(axes) >= 1 and enum_checker(DataDistribution, distribution) == DataDistribution.uniform
             and all(isinstance(axis, Axis) and getattr(axis, '_index_is_default', False) for axis in axes)):
-        shape = tuple(np.shape(data[0])) if data is not None and len(data) > 0 else ()
+        # the data is a list of arrays, or an array (or a quantity) that will be put in a list
+        first = data[0] if isinstance(data, (list, tuple)) and len(data) > 0 else data
+        shape = tuple(np.shape(first)) if first is not None else ()
         free = list(range(max(len(shape), len(axes))))
-        indexes = []
+        new_axes = []
         for position, axis in enumerate(axes):
             matching = [dim for dim in free if dim < len(shape) and shape[dim] == axis.size]
             if matching:
@@ -288,10 +293,12 @@ def _infer_axes_indexes(axes: Iterable[Axis], distribution, data: Optional[List[
             else:  # nothing to match: the position if it is free, else the first free dimension
                 dim = position if position in free else free[0]
             free.remove(dim)
-            indexes.append(dim)
-        for axis, dim in zip(axes, indexes):
-            axis.index = dim
-            axis._index_is_default = False
+            new_axis = copy.deepcopy(axis)
+            new_axis.index = dim
+            new_axis._index_is_default = False
+            new_axes.append(new_axis)
+        return new_axes
+    return axes
 
 
 def _nav_indexes_from_labels(nav_indexes, axes) -> Any:
@@ -2278,7 +2285,7 @@ class DataWithAxes(DataBase, SerializableBase):
                                 'use nav_indexes for indexes')
             nav_indexes = nav_axes
 
-        _infer_axes_indexes(axes, distribution, data)
+        axes = _infer_axes_indexes(axes, distribution, data)
         nav_indexes = _nav_indexes_from_labels(nav_indexes, axes)
 
         x_axis = kwargs.pop('x_axis') if 'x_axis' in kwargs else None
@@ -4131,6 +4138,8 @@ class DataToExport(ExtraAttributesMixin, DataLowLevel, SerializableBase):
         """
         names = [dwa.get_full_name() for dwa in self.data]
         if key in names:
+            if names.count(key) > 1:
+                raise DataKeyError(f"Several data have the full name '{key}' in {self.name}")
             return self.get_data_from_full_name(key)
         if len(self.get_data_from_names(key)) > 1:
             raise DataKeyError(f"Several data are named '{key}' in {self.name}, use the full name: "

@@ -105,3 +105,29 @@ class TestAxesIndexFromShape:
         dwa = data_mod.DataRaw('d', data=[np.zeros((4, 4))],
                                axes=[data_mod.Axis('a', data=np.arange(4.)), data_mod.Axis('b', data=np.arange(4.))])
         assert (dwa.axis['a'].index, dwa.axis['b'].index) == (0, 1)
+
+
+class TestReviewedInference:
+    def test_array_data_not_in_a_list(self):
+        dwa = data_mod.DataRaw('d', data=np.zeros((5, 10)),
+                               axes=[data_mod.Axis('wl', data=np.arange(10.)), data_mod.Axis('pos', data=np.arange(5.))])
+        assert dwa.axis['wl'].index == 1 and dwa.axis['pos'].index == 0
+        assert len(dwa.axis['wl']) == 10  # calibration kept
+
+    def test_single_axis_on_a_2d_data(self):
+        dwa = data_mod.DataRaw('d', data=[np.zeros((5, 10))], axes=[data_mod.Axis('wl', data=np.arange(10.))])
+        assert dwa.axis['wl'].index == 1 and len(dwa.axis['wl']) == 10
+
+    def test_given_axes_are_not_modified(self):
+        wl, pos = data_mod.Axis('wl', data=np.arange(10.)), data_mod.Axis('pos', data=np.arange(5.))
+        data_mod.DataRaw('d', data=[np.zeros((5, 10))], axes=[wl, pos])
+        assert wl.index == 0 and pos.index == 0  # still the default: reusable for another data
+        other = data_mod.DataRaw('d2', data=[np.zeros(10)], axes=[wl])
+        assert other.axis['wl'].index == 0
+
+    def test_duplicated_full_name_is_ambiguous(self):
+        a = data_mod.DataRaw('x', data=[np.zeros(2)], origin='O')
+        b = data_mod.DataRaw('x', data=[np.ones(2)], origin='O')
+        dte = data_mod.DataToExport('t', data=[a, b])
+        with pytest.raises(KeyError):
+            dte['O/x']
