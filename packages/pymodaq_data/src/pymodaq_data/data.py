@@ -3039,6 +3039,16 @@ class DataWithAxes(DataBase, SerializableBase):
     def axis(self) -> AxisAccessor:
         """Get an axis by label or by index: ``dwa.axis['wl']``, ``dwa.axis[1]`` or ``dwa.axis('wl')``
 
+        Not to be mixed with :attr:`axes`, the plain list of the axes, in the order they were given, that is
+        indexed by *position* in that list. Here:
+
+        * a string is the *label* of the axis (``dwa.axis['wl']``);
+        * an integer is the ``index`` attribute of the axis, that is the dimension of the data it describes, which
+          is not always its position in ``dwa.axes`` (axes given in another order, spread data);
+        * a missing axis raises a ``KeyError`` listing the axes, instead of an ``IndexError`` or a ``None``.
+
+        For uniform data with its axes in order, ``dwa.axis[1] is dwa.axes[1]``.
+
         See Also
         --------
         pymodaq_data.slicing.AxisAccessor
