@@ -446,7 +446,7 @@ the units of the axis (a tuple is an inclusive range, ``None`` an open end), ``i
 >>> dwa.sel(pos=2.0, wl=(512, 535))     # nearest position, a range of wavelengths
 >>> dwa.sel.wl[512:535]                 # same as dwa.sel(wl=(512, 535))
 >>> dwa.isel.pos[1:3]
->>> dwa.axis('wl')
+>>> dwa.axis['wl']                      # or dwa.axis[1], the axis with index 1
 Axis: <label: wl> - <units: nm> - <index: 1>
 
 Getting the arrays

@@ -9,7 +9,7 @@ Draft from the 2026-10-24 design grilling. It is meant to go in `packages/pymoda
 - **Channel**: one array of a DWA, named by its *label* (`CH00`, ...). Get it with `dwa['CH00']`; when there is only one, use `dwa.array`
   (and `dwa.quantity` to get it with units).
 - **Axis**: the coordinates of one array dimension, with a *label*, *units* and an *index* (which dimension it
-  describes). It is identified by its label: `dwa.axis('wl')`.
+  describes). It is identified by its label: `dwa.axis['wl']` (or `dwa.axis[1]` by index).
 - **Navigation axis**: an axis that a scan steps along (`pos` in a 1D scan of spectra). It is written before `|` in the shape.
 - **Signal axis**: an axis that is part of what the detector returns (`wl` of a spectrum). It is written after `|`.
 - **Shape notation**: `(pos: 5 | wl: 10, t: 20)`: navigation axes on the left of `|`, signal axes on the right.
