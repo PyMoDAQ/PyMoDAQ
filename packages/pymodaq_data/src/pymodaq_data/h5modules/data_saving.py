@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from time import time
-from typing import Union, List, Tuple, Iterable
+from typing import Union, List, Tuple, Iterable, Optional
 from pathlib import Path
 
 import numpy as np
@@ -22,8 +22,11 @@ from pymodaq_data.data import (Axis, DataDim, DataWithAxes, DataToExport, DataDi
 from .saving import DataType, H5SaverLowLevel
 from .backends import GROUP, CARRAY, Node, EARRAY, NodeError, GroupType  # noqa: F401
 from pymodaq_utils.utils import capitalize
+from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_data.h5modules.saving import SaveType
 from .. import DataToExport, DataDistribution
+
+logger = set_logger(get_module_name(__file__))
 
 SPECIAL_GROUP_NAMES = dict(nav_axes='NavAxes')
 
@@ -1351,46 +1354,81 @@ class DataLoader:
         data.append(data_tmp)
         return data
 
-    def load_data_from_name_origin(self, name: str, origin: str = '',
+    def _find_data_nodes(self, name: Optional[str], origin: Optional[str], where: Node) -> List[Node]:
+        """The data nodes of the file below ``where`` with the given name (stored in their ``title`` attribute) and
+        origin; ``None`` stands for any name or origin"""
+        nodes = []
+        for node in self.h5saver.walk_nodes(where):
+            if isinstance(node, GROUP):
+                continue
+            attrs = node.attrs
+            try:
+                if 'data' not in str(attrs['data_type']):
+                    continue  # axes, background, errors, strings...
+                if name is not None and attrs['title'] != name:
+                    continue
+                if origin is not None and attrs['origin'] != origin:
+                    continue
+            except (KeyError, AttributeError, NodeError):
+                continue  # a node without these attributes is not a data node
+            nodes.append(node)
+        return nodes
+
+    def load_data_from_name_origin(self, name: Optional[str] = None, origin: Optional[str] = None,
                                    where: Union[GROUP, Node, str] = None,
-                                   with_bkg=False, load_all=True) -> DataWithAxes:
+                                   with_bkg=False, load_all=True,
+                                   all_matches=False) -> Union[DataWithAxes, DataToExport]:
         """ Load data from a node if this data as the given name and origin
 
         Parameters
         ----------
         name: str
-            The name of the data (stored in the title attribute)
+            The name of the data (stored in the title attribute), any name if None
         origin: str
-            The origin of the data
+            The origin of the data, any origin if None (``''`` only matches data without origin)
         where: Node or str
-            If specified start to look for matching Dwa at where Node
+            If specified start to look for matching Dwa at where Node, else the whole file is searched
         with_bkg: bool
             If True load with bkg substraction if any
         load_all: bool
             if True load all channels of the parent node
+        all_matches: bool
+            If False (the default) the first matching data is returned (a warning lists the others if there are
+            some), and a NameError is raised if there is none. If True a DataToExport with all the matching data is
+            returned: it is empty if there is none.
+
+        Returns
+        -------
+        DataWithAxes, or DataToExport if ``all_matches`` is True
+
+        Examples
+        --------
+        >>> with DataLoader('scan_000.h5') as loader:
+        ...     dwa = loader.load_data_from_name_origin('spectro', 'Spectrometer')
+        ...     everything_from_the_camera = loader.load_data_from_name_origin(origin='Camera', all_matches=True)
         """
         if where is None:
-            where = self._h5saver.raw_group
-
+            where = '/'
         where = self._h5saver.get_node(where)
 
-        if isinstance(where, GROUP):
-            for node in self.h5saver.walk_nodes(where):
+        nodes = self._find_data_nodes(name, origin, where)  # where itself is checked if it is not a group
+        if load_all:  # the channels of one data are saved in nodes of the same group: load them once
+            seen = set()
+            unique = []
+            for node in nodes:
+                parent = node.parent_node.path
+                if parent not in seen:
+                    seen.add(parent)
+                    unique.append(node)
+            nodes = unique
 
-                if (not isinstance(node, GROUP) and
-                        node.attrs['title'] == name and
-                        node.attrs['origin'] == origin):
-                    return self.load_data(node, with_bkg=with_bkg,
-                                          load_all=load_all)
-        else:
-            dwa = self.load_data(where, with_bkg=with_bkg,
-                                 load_all=load_all)
-            if dwa.name == name and dwa.origin == origin:
-                return dwa
-
-        # if not returned so far raise a NameError
-        raise NameError(f'No dwa matching this name: {name} and '
-                        f'origin: {origin} hanging from '
-                        f'{where}')
-
-
+        if all_matches:
+            return DataToExport('Loaded data', data=[self.load_data(node, with_bkg=with_bkg, load_all=load_all)
+                                                     for node in nodes])
+        if not nodes:
+            raise NameError(f'No dwa matching this name: {name} and origin: {origin} hanging from {where}')
+        if len(nodes) > 1:
+            logger.warning(f'{len(nodes)} data match the name {name} and the origin {origin}, loading the first one '
+                           f'({nodes[0].path}), the others are: {[node.path for node in nodes[1:]]}. '
+                           f'Use all_matches=True to get them all')
+        return self.load_data(nodes[0], with_bkg=with_bkg, load_all=load_all)
