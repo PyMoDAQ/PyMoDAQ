@@ -124,3 +124,50 @@ class TestAxis:
             spectro.axis[5]
         with pytest.raises(TypeError):
             spectro.axis[1.5]
+
+
+from pymodaq_data.data import Axis, DataRaw  # noqa: E402
+
+
+class TestReviewedCases:
+    """Cases found while reviewing the selection by label"""
+    @staticmethod
+    def make(array, labels_nav=(), data=None, axes=None, **kwargs):
+        axes = axes or [Axis(label, data=np.arange(size, dtype=float), index=index)
+                        for index, (label, size) in enumerate(zip('xy', array.shape))]
+        return DataRaw('d', data=[array], axes=axes, nav_indexes=labels_nav, **kwargs)
+
+    def test_slicing_data_from_roi(self):
+        from pymodaq_data.data import DataFromRoi
+        sliced = DataFromRoi('r', data=[np.arange(3.)]).isig[:2]
+        assert isinstance(sliced, DataFromRoi)
+
+    def test_sliced_data_is_calculated_and_control_attributes_are_not_propagated(self):
+        dwa = self.make(np.random.rand(3, 4))
+        dwa.add_extra_attribute(do_plot=False, do_save=False, comment='kept')
+        sliced = dwa.isel(x=0)
+        assert sliced.source.name == 'calculated'  # derived data, as before
+        assert sliced.comment == 'kept'
+        assert 'do_plot' not in sliced.extra_attributes and 'do_save' not in sliced.extra_attributes
+
+    def test_selection_order_does_not_matter_with_a_singleton_axis(self):
+        dwa = self.make(np.random.rand(3, 1))
+        assert dwa.isel(x=1, y=0).data[0] == dwa.isel(y=0, x=1).data[0]
+
+    @pytest.mark.parametrize('method, value', [('isel', 1), ('sel', 1.)])
+    def test_selection_along_a_navigation_axis_named_by_label(self, method, value):
+        dwa = self.make(np.arange(12).reshape(3, 4), labels_nav=(1,))
+        assert list(getattr(dwa, method)(y=value).data[0]) == [1, 5, 9]
+
+    def test_open_bounds_stay_open(self):
+        dwa = self.make(np.arange(3.))
+        for bounds in ((None, -1), (3, None)):
+            with pytest.raises(ValueError):
+                dwa.sel(x=bounds)
+        assert list(dwa.sel(x=(1, None)).data[0]) == [1., 2.]
+        assert list(dwa.sel(x=(None, 1)).data[0]) == [0., 1.]
+
+    def test_non_contiguous_range_is_refused(self):
+        dwa = self.make(np.arange(3.), axes=[Axis('x', data=np.array([1., 9., 2.]), index=0)])
+        with pytest.raises(NotImplementedError):
+            dwa.sel(x=(1, 2))

@@ -74,10 +74,21 @@ class LabelSlicers:
 
     def __call__(self, indexers: Optional[dict] = None, **kwargs) -> 'DataWithAxes':
         indexers = {**(indexers or {}), **kwargs}
-        result = self._obj
+        # all the selections are resolved on the original data, then applied at once: the order of the keywords does
+        # not matter and an axis of size one is not lost before its own selection
+        selections = {}
         for label, selection in indexers.items():
-            result = _select_along_label(result, label, selection, self._is_index)
-        return result
+            axis = self._obj.axis[label]
+            if (not self._is_index and axis.index in self._obj.nav_indexes
+                    and self._obj.distribution.name == 'spread'):
+                raise NotImplementedError('Impossible to select by value along the navigation axes of a spread data '
+                                          'object, use isel')
+            if axis.index in selections:
+                raise ValueError(f'Several selections along the same dimension (axis {label})')
+            selections[axis.index] = _index_selection(axis, selection, self._is_index)
+        if not selections:
+            return self._obj
+        return self._obj._select_indexes(selections)
 
     def __getattr__(self, label: str) -> '_LabelIndexer':
         if label.startswith('_'):  # not an axis label: keeps copy, pickle... working
@@ -101,19 +112,6 @@ class _LabelIndexer:
         return self._slicers({self._label: selection})
 
 
-def _select_along_label(dwa: 'DataWithAxes', label: str, selection, is_index: bool) -> 'DataWithAxes':
-    """Apply ``selection`` along the axis of the given label"""
-    axis = dwa.axis[label]
-    is_navigation = axis.index in dwa.nav_indexes
-    if not is_index and is_navigation and dwa.distribution.name == 'spread':
-        raise NotImplementedError('Impossible to select by value along the navigation axes of a spread data object, '
-                                  'use isel')
-    indexes = list(dwa.nav_indexes if is_navigation else dwa.sig_indexes)
-    slices = [slice(None) for _ in indexes]
-    slices[indexes.index(axis.index)] = _index_selection(axis, selection, is_index)
-    return dwa._slicer(slices, is_navigation, is_index=True)
-
-
 def _index_selection(axis: 'Axis', selection, is_index: bool) -> Union[int, slice]:
     """The index (int) or the slice of indexes an axis selection stands for"""
     if isinstance(selection, (list, np.ndarray)):
@@ -135,12 +133,20 @@ def _index_selection(axis: 'Axis', selection, is_index: bool) -> Union[int, slic
     if isinstance(selection, slice):
         low = _as_axis_units(axis, selection.start)
         high = _as_axis_units(axis, selection.stop)
-        low, high = (low if low is not None else values.min()), (high if high is not None else values.max())
-        low, high = sorted((low, high))
-        found = np.flatnonzero((values >= low) & (values <= high))
+        if low is not None and high is not None and low > high:
+            low, high = high, low  # explicit bounds can be given in any order
+        mask = np.ones(values.shape, dtype=bool)  # an open end does not bound anything
+        if low is not None:
+            mask &= values >= low
+        if high is not None:
+            mask &= values <= high
+        found = np.flatnonzero(mask)
         if found.size == 0:
             raise ValueError(f'No point of the axis {axis.label} (range: {values.min():.4g} - {values.max():.4g} '
-                             f'{axis.units}) between {low:.4g} and {high:.4g}')
+                             f'{axis.units}) between {low} and {high}')
+        if found.size > 1 and np.any(np.diff(found) != 1):
+            raise NotImplementedError(f'The points of the axis {axis.label} selected by the range are not contiguous '
+                                      f'(axis not sorted), a selection of separate points is not supported yet')
         return slice(int(found[0]), int(found[-1]) + 1)
     return int(np.argmin(np.abs(values - _as_axis_units(axis, selection))))
 

@@ -13,7 +13,7 @@ import re
 
 import numpy as np
 from numpy.lib.mixins import NDArrayOperatorsMixin
-from typing import List, Tuple, Union, Any, Callable, Type, Optional, cast
+from typing import List, Tuple, Union, Any, Callable, Type, Optional, cast, Dict
 from typing import Iterable as IterableType
 from collections.abc import Iterable, Sequence
 from collections import OrderedDict
@@ -283,6 +283,10 @@ def _compute_slices_from_axis(axis: Axis, _slice, *ignored, is_index=True, **ign
                                  f'the axis {axis.label} (range: {np.min(axis.get_data())} - {np.max(axis.get_data())})')
             _slice = slice(start, stop)
     return _slice
+
+
+# extra attributes telling the modules what to do with a data (display, save): not propagated to the data derived from it
+NOT_PROPAGATED_EXTRAS = ('do_plot', 'do_save')
 
 
 class ExtraAttributesMixin:
@@ -3256,23 +3260,56 @@ class DataWithAxes(DataBase, SerializableBase):
         else:
             distribution = DataDistribution.uniform
 
-        # the sliced data is of the same kind as the original one (DataRaw stays DataRaw...) and keeps what describes
-        # it: name, origin, units, labels, timestamp, averaging and extra attributes
+        return self._derived_from_slicing(new_arrays_data, new_errors_data, axes, tuple(nav_indexes), distribution)
+
+    def _derived_from_slicing(self, arrays, errors, axes, nav_indexes, distribution) -> 'DataWithAxes':
+        """The data obtained by slicing this one: of the same kind (a DataRaw gives a DataRaw...) and keeping what
+        describes it: name, origin, units, labels, timestamp, averaging and the extra attributes.
+
+        As before, the result is flagged as calculated (it is derived from the data, not an acquisition) and the
+        extra attributes controlling the plotting and the saving by the modules (do_plot, do_save) are not propagated.
+        """
         data = self.__class__(self.name,
-                              data=new_arrays_data,
-                              errors=new_errors_data,
+                              data=arrays,
+                              errors=errors,
                               nav_indexes=tuple(nav_indexes),
                               axes=axes,
-                              source=self.source, origin=self.origin,
+                              source=DataSource.calculated, origin=self.origin,
                               labels=self.labels[:],
                               units=self.units,
                               distribution=distribution)
+        data._source = DataSource.calculated  # some kinds (DataRaw) impose their own source
         data.timestamp = self.timestamp
         data.averaged = self.averaged
         data.n_averaged = self.n_averaged
         data.add_extra_attribute(**{name: copy.deepcopy(getattr(self, name))
-                                    for name in self.extra_attributes if hasattr(self, name)})
+                                    for name in self.extra_attributes
+                                    if hasattr(self, name) and name not in NOT_PROPAGATED_EXTRAS})
         return data
+
+    def _select_indexes(self, selections: Dict[int, Union[int, slice]]) -> 'DataWithAxes':
+        """Select along some dimensions of the data at once: ``selections`` maps the index of an axis (the dimension
+        of the data it describes) to an int (the dimension is removed) or a slice (the dimension is kept)"""
+        index = tuple(selections.get(dim, slice(None)) for dim in range(len(self.shape)))
+        removed = sorted(dim for dim, selection in selections.items() if not isinstance(selection, slice))
+
+        def new_index(dim: int) -> int:
+            return dim - sum(1 for other in removed if other < dim)
+
+        arrays = [np.atleast_1d(np.asarray(array[index])) for array in self.data]
+        errors = ([np.atleast_1d(np.asarray(array[index])) for array in self.errors]
+                  if self.errors is not None else None)
+        axes = []
+        for axis in self.axes:
+            if axis.index in removed:
+                continue
+            selection = selections.get(axis.index)
+            new_axis = axis.iaxis[selection] if isinstance(selection, slice) else copy.deepcopy(axis)
+            new_axis.index = new_index(axis.index)
+            axes.append(new_axis)
+        nav_indexes = tuple(new_index(i) for i in self.nav_indexes if i not in removed)
+        distribution = self.distribution if nav_indexes else DataDistribution.uniform
+        return self._derived_from_slicing(arrays, errors, axes, nav_indexes, distribution)
 
     def deepcopy_with_new_data(self,  # type: ignore[return]  # None if an exception occurs
                                data: List[np.ndarray] = None,  # type: ignore[assignment]  # required
@@ -3670,6 +3707,7 @@ class DataFromRoi(DataCalculated):
                  nav_indexes: Tuple[int, ...] = (),
                  errors: Optional[Iterable[np.ndarray]] = None,
                  **kwargs):
+        kwargs.pop('source', None)  # always calculated
 
         super().__init__(name, source=DataSource.calculated,
                          dim=dim,
