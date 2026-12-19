@@ -1,0 +1,92 @@
+import numpy as np
+import pytest
+
+from pymodaq_data import data as data_mod, Q_
+
+
+class TestArrayAccess:
+    def test_by_channel_label(self):
+        dwa = data_mod.DataRaw('d', data=[np.arange(3.), np.arange(3.) + 10], labels=['a', 'b'], units='V')
+        assert np.allclose(dwa['b'], [10, 11, 12])
+        assert np.allclose(dwa[0], [0, 1, 2])  # indexes still work
+
+    def test_unknown_channel_lists_the_labels(self):
+        dwa = data_mod.DataRaw('d', data=[np.arange(3.)], labels=['a'])
+        with pytest.raises(KeyError, match="'a'"):
+            dwa['nope']
+
+    def test_array_and_quantity_of_a_single_channel(self):
+        dwa = data_mod.DataRaw('d', data=[np.arange(3.)], units='mV')
+        assert np.allclose(dwa.array, [0, 1, 2])
+        assert dwa.quantity.units == Q_(1, 'mV').units
+        assert np.allclose(dwa.quantity.m_as('V'), [0, 0.001, 0.002])
+
+    def test_array_of_several_channels_points_to_the_labels(self):
+        dwa = data_mod.DataRaw('d', data=[np.arange(3.), np.arange(3.)], labels=['a', 'b'])
+        with pytest.raises(ValueError, match='dwa\\[label\\]'):
+            dwa.array
+
+
+class TestDataToExportByName:
+    @pytest.fixture
+    def dte(self):
+        return data_mod.DataToExport('scan', data=[
+            data_mod.DataRaw('spectro', data=[np.arange(4.)], origin='Spectrometer'),
+            data_mod.DataRaw('pd', data=[np.array([1.])], origin='Spectrometer'),
+            data_mod.DataRaw('pd', data=[np.array([2.])], origin='Camera')])
+
+    def test_by_name(self, dte):
+        assert dte['spectro'].origin == 'Spectrometer'
+
+    def test_by_full_name(self, dte):
+        assert dte['Camera/pd'].array[0] == 2.
+
+    def test_same_name_for_two_origins_is_ambiguous(self, dte):
+        with pytest.raises(KeyError, match='Spectrometer/pd.*Camera/pd'):
+            dte['pd']
+
+    def test_unknown_name_lists_the_names(self, dte):
+        with pytest.raises(KeyError, match='Spectrometer/spectro'):
+            dte['nope']
+
+    def test_integers_and_slices_still_work(self, dte):
+        assert dte[0].name == 'spectro'
+        assert len(dte[0:2]) == 2
+
+
+class TestEasierConstruction:
+    def test_axes_indexes_follow_the_order_of_the_axes(self):
+        axes = [data_mod.Axis('x', data=np.arange(5.)), data_mod.Axis('y', data=np.arange(4.))]
+        dwa = data_mod.DataRaw('d', data=[np.zeros((5, 4))], axes=axes)
+        assert [axis.index for axis in dwa.axes] == [0, 1]
+        assert repr(dwa) == "<DataRaw 'd' (x: 5, y: 4)>"
+
+    def test_explicit_indexes_are_respected(self):
+        axes = [data_mod.Axis('y', data=np.arange(4.), index=1), data_mod.Axis('x', data=np.arange(5.), index=0)]
+        dwa = data_mod.DataRaw('d', data=[np.zeros((5, 4))], axes=axes)
+        assert dwa.axis('y').index == 1 and dwa.axis('x').index == 0
+
+    def test_a_given_index_zero_is_not_replaced(self):
+        axes = [data_mod.Axis('x', data=np.arange(5.), index=0), data_mod.Axis('y', data=np.arange(4.))]
+        dwa = data_mod.DataRaw('d', data=[np.zeros((5, 4))], axes=axes)
+        assert dwa.axis('y').index == 0  # mixed: nothing is inferred
+
+    def test_navigation_axes_by_label(self):
+        axes = [data_mod.Axis('pos', data=np.arange(3.)), data_mod.Axis('wl', data=np.arange(8.))]
+        dwa = data_mod.DataRaw('d', data=[np.zeros((3, 8))], axes=axes, nav_axes=['pos'])
+        assert dwa.nav_indexes == (0,)
+        assert repr(dwa) == "<DataRaw 'd' (pos: 3 | wl: 8)>"
+
+    def test_navigation_indexes_by_label(self):
+        axes = [data_mod.Axis('wl', data=np.arange(8.)), data_mod.Axis('pos', data=np.arange(3.))]
+        dwa = data_mod.DataRaw('d', data=[np.zeros((8, 3))], axes=axes, nav_indexes=('pos',))
+        assert dwa.nav_indexes == (1,)
+
+    def test_unknown_navigation_label(self):
+        axes = [data_mod.Axis('pos', data=np.arange(3.)), data_mod.Axis('wl', data=np.arange(8.))]
+        with pytest.raises(KeyError, match='nope'):
+            data_mod.DataRaw('d', data=[np.zeros((3, 8))], axes=axes, nav_axes=['nope'])
+
+    def test_old_navigation_indexes_keep_working(self):
+        axes = [data_mod.Axis('pos', data=np.arange(3.), index=0), data_mod.Axis('wl', data=np.arange(8.), index=1)]
+        assert data_mod.DataRaw('d', data=[np.zeros((3, 8))], axes=axes, nav_indexes=(0,)).nav_indexes == (0,)
