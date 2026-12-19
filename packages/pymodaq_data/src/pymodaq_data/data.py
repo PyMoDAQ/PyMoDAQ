@@ -39,7 +39,7 @@ from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_data.plotting.plotter.plotter import PlotterFactory
 from pymodaq_data.numpy_func import HANDLED_FUNCTIONS, HANDLED_UFUNCS, process_arguments_for_ufuncs
 from pymodaq_data import Q_, ureg, Unit
-from pymodaq_data.slicing import SpecialSlicersData, LabelSlicers
+from pymodaq_data.slicing import SpecialSlicersData, LabelSlicers, AxisAccessor
 from pymodaq_data.summary import DataSummary, dte_text, dte_html
 from serializall import SerializableFactory, SerializableBase
 
@@ -3035,18 +3035,15 @@ class DataWithAxes(DataBase, SerializableBase):
     def get_axis_from_index_spread(self, index: int, spread: int):
         return self._am.get_axis_from_index_spread(index, spread)
 
-    def axis(self, label: str) -> Axis:
-        """The axis of the given label
+    @property
+    def axis(self) -> AxisAccessor:
+        """Get an axis by label or by index: ``dwa.axis['wl']``, ``dwa.axis[1]`` or ``dwa.axis('wl')``
 
-        Raises
-        ------
-        KeyError
-            If there is no such axis, the message lists the labels of the axes
+        See Also
+        --------
+        pymodaq_data.slicing.AxisAccessor
         """
-        found = self.get_axis_from_label(label)
-        if found is None:
-            raise KeyError(f"No axis labelled '{label}', the axes are: {[axis.label for axis in self.axes]}")
-        return found
+        return AxisAccessor(self)
 
     @property
     def sel(self) -> LabelSlicers:

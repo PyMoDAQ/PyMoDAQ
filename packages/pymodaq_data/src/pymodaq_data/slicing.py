@@ -103,7 +103,7 @@ class _LabelIndexer:
 
 def _select_along_label(dwa: 'DataWithAxes', label: str, selection, is_index: bool) -> 'DataWithAxes':
     """Apply ``selection`` along the axis of the given label"""
-    axis = dwa.axis(label)
+    axis = dwa.axis[label]
     is_navigation = axis.index in dwa.nav_indexes
     if not is_index and is_navigation and dwa.distribution.name == 'spread':
         raise NotImplementedError('Impossible to select by value along the navigation axes of a spread data object, '
@@ -152,3 +152,37 @@ def _as_axis_units(axis: 'Axis', value) -> Optional[float]:
     if hasattr(value, 'm_as'):
         return float(value.m_as(axis.units))
     return float(value)
+
+
+class AxisAccessor:
+    """Get an axis of a data by its label or by its index, with brackets or with a call
+
+    >>> dwa.axis['wl']      # by label
+    >>> dwa.axis[1]         # the axis having index 1 (the dimension of the data it describes)
+    >>> dwa.axis('wl')      # same as dwa.axis['wl']
+
+    A KeyError listing the axes is raised if there is none. For spread data, several navigation axes share the same
+    index: a list of them is then returned when asking for this index.
+    """
+    def __init__(self, dwa):
+        self._dwa = dwa
+
+    def __getitem__(self, key):
+        axes = list(self._dwa.axes)
+        if isinstance(key, str):
+            found = [axis for axis in axes if axis.label == key]
+            if not found:
+                raise KeyError(f"No axis labelled '{key}', the axes are: {[axis.label for axis in axes]}")
+            return found[0]
+        if isinstance(key, (int, np.integer)):
+            found = [axis for axis in axes if axis.index == key]
+            if not found:
+                raise KeyError(f"No axis with index {key}, the axes are: "
+                               f"{[(axis.index, axis.label) for axis in axes]}")
+            return found[0] if len(found) == 1 else found
+        raise TypeError(f'An axis is got by its label (str) or its index (int), not {key!r}')
+
+    __call__ = __getitem__
+
+    def __repr__(self):
+        return f'<axes of {self._dwa.name!r}: {[axis.label for axis in self._dwa.axes]}>'

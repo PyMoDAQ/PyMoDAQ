@@ -44,7 +44,7 @@ class TestSelectionByLabel:
     def test_call_with_a_range_and_a_value(self, spectro):
         selected = spectro.sel(pos=0.5, wl=(512, 535))
         assert repr(selected) == "<DataRaw 'spectro' [V] (wl: 2, t: 20)>"
-        assert np.allclose(selected.axis('wl').get_data(), [522.2222, 533.3333], atol=1e-3)
+        assert np.allclose(selected.axis['wl'].get_data(), [522.2222, 533.3333], atol=1e-3)
         assert np.allclose(selected.data[0], spectro.data[0][2, 2:4, :])
 
     def test_both_ends_are_included(self, spectro):
@@ -110,8 +110,17 @@ class TestSelectionByLabel:
 
 class TestAxis:
     def test_axis_by_label(self, spectro):
-        assert spectro.axis('wl').units == 'nm'
+        assert spectro.axis['wl'].units == 'nm'
+        assert spectro.axis('wl') is spectro.axis['wl']  # a call does the same
+
+    def test_axis_by_index(self, spectro):
+        assert spectro.axis[1].label == 'wl'
+        assert spectro.axis[0].label == 'pos'
 
     def test_unknown_axis(self, spectro):
         with pytest.raises(KeyError):
-            spectro.axis('nope')
+            spectro.axis['nope']
+        with pytest.raises(KeyError):
+            spectro.axis[5]
+        with pytest.raises(TypeError):
+            spectro.axis[1.5]
