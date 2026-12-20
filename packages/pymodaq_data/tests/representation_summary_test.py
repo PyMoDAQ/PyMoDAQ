@@ -103,3 +103,26 @@ def test_python_snippet_where():
     from pymodaq_data.h5modules.representations import python_snippet
     snippet = python_snippet('a.h5', 'spectro', 'Spectrometer', '/RawData/Run/Data0D')
     assert "load_dwa_from_name_origin('spectro', 'Spectrometer', where='/RawData/Run/Data0D')" in snippet
+
+
+def test_summary_includes_the_navigation_axes_saved_in_the_root_group(tmp_path):
+    from pymodaq_data.h5modules.data_saving import DataToExportExtendedSaver, DataLoader
+    from pymodaq_data.h5modules.representations import node_summary
+    path = tmp_path / 'scan_nav.h5'
+    dwa = DataRaw('spec', data=[np.random.rand(5, 10)], origin='S', nav_indexes=(0,),
+                  axes=[Axis('wl', index=1, data=np.linspace(500, 600, 10))])
+    saver = H5SaverLowLevel(backend='h5py')
+    saver.init_file(file_name=path, new_file=True)
+    with DataToExportExtendedSaver(saver, extended_shape=(5,)) as data_saver:
+        group = saver.get_set_group(saver.raw_group, 'Det')
+        data_saver.add_nav_axes(saver.root(), [Axis('pos', index=0, data=np.arange(5.))])
+        data_saver.add_data(group, DataToExport('x', data=[dwa]), indexes=(0,))
+    saver.close_file()
+    tree = build_tree(path, 'module')
+    leaf = next(i for i in tree.walk() if i.path)
+    assert 'pos: 5' in leaf.summary and 'wl' in leaf.summary
+    with DataLoader(path) as loader:
+        node = next(n for n in loader.walk_nodes('/') if getattr(n, 'attrs', None) is not None
+                    and n.attrs['CLASS'] != 'GROUP' and 'data_type' in n.attrs.attrs_name
+                    and str(n.attrs['data_type']) == 'data')
+        assert 'pos: 5' in node_summary(node).shape_text()

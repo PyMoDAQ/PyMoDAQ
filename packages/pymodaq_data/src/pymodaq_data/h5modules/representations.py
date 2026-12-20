@@ -408,7 +408,7 @@ def data_summary(info: DataInfo, infos: Iterable[DataInfo] = ()):
     parent = info.path.rsplit('/', 1)[0]
     axes = [_axis_summary(other.attrs, other.label) for other in infos if other.path.rsplit('/', 1)[0] == parent]
     ancestor = parent
-    while '/' in ancestor.strip('/'):
+    while ancestor:  # up to the root group (path '', its NavAxes group is '/NavAxes')
         ancestor = ancestor.rsplit('/', 1)[0]
         nav_axes = [_axis_summary(other.attrs, other.label) for other in infos
                     if other.path.rsplit('/', 1)[0] == f'{ancestor}/{NAV_AXES_GROUP}']
