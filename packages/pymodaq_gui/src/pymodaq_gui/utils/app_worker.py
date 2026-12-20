@@ -334,6 +334,8 @@ class ExtensionWorker(QObject):
             self._workers_done.disconnect(self.terminate_workers)
         except TypeError:
             pass
+        if self.saver_worker is None:  # already terminated (a stop after the end of the run): nothing left to do
+            return
         # 2 disconnecting the connection to the worker update
         if self.has_data_processor:
             self._processor_worker.n_jobs_done_signal.disconnect(self.update_worker_ntask)
@@ -343,6 +345,9 @@ class ExtensionWorker(QObject):
         if self.has_data_processor:
             self.thread_manager.exit_worker_thread(ProcessorWorker.name, delete_worker=True)
         self.thread_manager.exit_worker_thread(SaverWorker.name, delete_worker=True)
+        # deleted with their threads: a later stop (the end of a batch...) must not touch them
+        self.saver_worker = None
+        self._processor_worker = None
 
         # 4 taking a picture of the extension, flushing/closing the file to be able to create new groups...
         saving_id = self._current_saving_id()

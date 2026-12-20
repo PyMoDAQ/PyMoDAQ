@@ -137,14 +137,15 @@ class WorkerThreadManager(QtCore.QObject):
         runner_thread = self.worker_threads.pop(runner_name, None) if runner_name is not None else None
         worker = self.workers.pop(runner_name, None) if runner_name is not None else None
         if runner_thread is not None:
+            if delete_worker and worker is not None:
+                # before the thread ends, which deletes it then: an object of an ended thread is never deleted
+                worker.deleteLater()
             runner_thread.quit()
             terminated = runner_thread.wait(duration)
             if not terminated:
                 runner_thread.terminate()
                 runner_thread.wait()
             runner_thread.deleteLater()
-            if delete_worker and worker is not None:
-                worker.deleteLater()
         self.current_name = self.get_last_name()
 
     def get_last_name(self) -> str | None:
