@@ -6,6 +6,7 @@ from pathlib import Path
 from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_data.h5modules.representations import explicit_node_name
+from pymodaq_data.h5modules.representations.building import MAX_LABEL
 
 config = Config()
 logger = set_logger(get_module_name(__file__))
@@ -275,7 +276,7 @@ def h5tree_to_QTree(base_node, base_tree_elt=None, pixmap_items=[]):
     if base_tree_elt is None:
         base_tree_elt = QtWidgets.QTreeWidgetItem([base_node.name, "", base_node.path])
     for node_name, node in base_node.children().items():
-        child = QtWidgets.QTreeWidgetItem([explicit_node_name(node_name, node), "", node.path])
+        child = QtWidgets.QTreeWidgetItem([explicit_node_name(node_name, node, MAX_LABEL), "", node.path])
         klass = node.attrs['CLASS']
         tooltip = []
 
@@ -294,7 +295,11 @@ def h5tree_to_QTree(base_node, base_tree_elt=None, pixmap_items=[]):
         if hasattr(node, 'title') and isinstance(node.title, str) and node.title:
             tooltip.append(node.title)
 
-        child.setToolTip(0, '/'.join(tooltip))
+        text = '/'.join(tooltip)
+        full_name = explicit_node_name(node_name, node)
+        if full_name != child.text(0):  # the label has been shortened: the tooltip gives it in full
+            text = f'{full_name}\n{text}' if text else full_name
+        child.setToolTip(0, text)
 
         if 'pixmap' in node.attrs.attrs_name:
             pixmap_items.append(dict(node=node, item=child))

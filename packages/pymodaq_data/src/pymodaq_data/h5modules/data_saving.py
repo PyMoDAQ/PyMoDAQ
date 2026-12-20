@@ -1330,7 +1330,11 @@ class DataLoader:
         name = Path(self.h5saver.h5_file_name).stem if self.h5saver.h5_file_name else ''
         if mode == representations.HIERARCHY_MODE:
             return representations.hierarchy_tree(self.h5saver.root(), name)
-        return representations.build_mode(mode, representations.data_infos(self.h5saver.root(), name), semantics)
+        infos = representations.data_infos(self.h5saver.root(), name)
+        for info in infos:  # so that the items of the tree can be loaded
+            info.file_path = str(self.h5saver.h5_file_path.joinpath(self.h5saver.h5_file_name)) \
+                if self.h5saver.h5_file_name and self.h5saver.h5_file_path else ''
+        return representations.build_mode(mode, infos, semantics)
 
     def load_all(self, where: GROUP | str, data: DataToExport = None, with_bkg=False) -> DataToExport:
         if data is None:

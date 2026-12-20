@@ -45,9 +45,9 @@ def test_modes_show_same_data(qtbot, h5_path, monkeypatch):
         return found
 
     assert [browser.view.mode_combo.itemData(i) for i in range(browser.view.mode_combo.count())] == \
-        ['hdf5', 'concept', 'quantity']
+        ['hdf5', 'concept', 'module', 'quantity']
 
-    for mode in ('hdf5', 'concept', 'quantity'):
+    for mode in ('hdf5', 'concept', 'module', 'quantity'):
         browser.set_mode(mode)
         assert len(leaves()) == 2
         shown.clear()
@@ -182,9 +182,9 @@ def test_representation_mode_is_remembered(qtbot, h5_path):
         browser = open_browser(qtbot, h5_path)
         assert browser.mode == 'hdf5'  # default: first of the list
         browser.set_mode('quantity')
-        assert fake.values['representation'] == ['quantity', 'hdf5', 'concept']
+        assert fake.values['representation'] == ['quantity', 'hdf5', 'concept', 'module']
         browser.set_mode('concept')
-        assert fake.values['representation'] == ['concept', 'quantity', 'hdf5']
+        assert fake.values['representation'] == ['concept', 'quantity', 'hdf5', 'module']
 
         later = open_browser(qtbot, h5_path)  # next start
         assert later.mode == 'concept'
@@ -261,3 +261,34 @@ def test_quantity_mode_shows_axes(qtbot, h5_path, monkeypatch):
     tree.setCurrentItem(leaf)
     browser.show_h5_data(leaf)
     assert len(shown) == 1  # the axis data are shown as in the standard hierarchy
+
+
+def test_summary_snippet_and_column(qtbot, h5_path):
+    browser = open_browser(qtbot, h5_path)
+    browser.set_mode('module')
+    tree = browser.view.h5file_tree.tree
+
+    def data_items():
+        found, stack = [], [tree.topLevelItem(i) for i in range(tree.topLevelItemCount())]
+        while stack:
+            item = stack.pop()
+            stack += [item.child(i) for i in range(item.childCount())]
+            if item.text(2).endswith('Data00'):
+                found.append(item)
+        return found
+
+    items = data_items()
+    assert tree.isColumnHidden(1)  # the summary does not take room in the tree...
+    assert items and all(item.text(1) and item.text(1) in item.toolTip(0) for item in items)  # ...it is in the tooltip
+    tree.setCurrentItem(items[0])
+    assert not browser.view.summary_label.isHidden()
+    assert browser.get_action('copy_snippet').isEnabled()
+    browser.copy_python_snippet()
+    snippet = QtWidgets.QApplication.clipboard().text()
+    assert 'load_dwa_from_name_origin(' in snippet and repr(str(h5_path)) in snippet  # the path is escaped
+    assert 'where=' in snippet  # the search starts from the selected data group
+    exec(compile(snippet, 'snippet', 'exec'), {})  # the snippet runs
+
+    tree.setCurrentItem(tree.topLevelItem(0))  # a grouping item: no summary, no snippet
+    assert browser.view.summary_label.isHidden()
+    assert not browser.get_action('copy_snippet').isEnabled()

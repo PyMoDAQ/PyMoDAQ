@@ -26,6 +26,15 @@ def format_number(value: Any) -> str:
         return str(value)
 
 
+class _CaseInsensitive(dict):
+    """The attributes of the h5 nodes are stored with a mix of cases (``TITLE`` and ``label``)"""
+    def __init__(self, attrs):
+        super().__init__({str(k).lower(): v for k, v in dict(attrs).items()})
+
+    def get(self, key, default=None):
+        return super().get(str(key).lower(), default)
+
+
 @dataclass
 class AxisSummary:
     """What is told of one axis"""
@@ -96,21 +105,23 @@ class DataSummary:
     def from_attributes(cls, attrs: dict, axes: Iterable[AxisSummary] = (), class_name: str = '') -> 'DataSummary':
         """Summary from the attributes of a data node of an h5 file (``label``, ``shape``, ``nav_indexes``,
         ``units``, ``origin``...) and, if known, its axes. Nothing is read from the data array."""
+        attrs = _CaseInsensitive(attrs)
         shape = tuple(int(s) for s in attrs.get('shape', ()))
         nav_indexes = tuple(int(i) for i in attrs.get('nav_indexes', ()))
         axes = list(axes)
         for axis in axes:
             axis.navigation = axis.index in nav_indexes
-        if not axes:  # the axes are not known: name the dimensions by their index
-            axes = [AxisSummary(f'axis {index}', '', index, size, navigation=index in nav_indexes)
-                    for index, size in enumerate(shape)]
+        known = {axis.index for axis in axes}
+        axes += [AxisSummary(f'axis {index}', '', index, size, navigation=index in nav_indexes)
+                 for index, size in enumerate(shape) if index not in known]  # axes not saved: named by their index
+        axes.sort(key=lambda axis: axis.index)
         labels = attrs.get('labels', attrs.get('label', ''))
         labels = [str(labels)] if isinstance(labels, str) else [str(lab) for lab in labels]
         term = attrs.get('semantic_iri', '')
         return cls(class_name=class_name or str(attrs.get('CLASS', '') or 'Data'),
                    name=str(attrs.get('title', attrs.get('label', ''))), origin=str(attrs.get('origin', '') or ''),
                    units=str(attrs.get('units', '') or ''), source=str(attrs.get('source', '')),
-                   dim=str(attrs.get('dim', '')), spread=str(attrs.get('distribution', '')) == 'spread',
+                   dim=str(attrs.get('data_dimension', attrs.get('dim', ''))), spread=str(attrs.get('distribution', '')) == 'spread',
                    labels=labels, shape=shape, axes=axes, errors=bool(attrs.get('errors', False)),
                    averaged=bool(attrs.get('averaged', False)), n_averaged=int(attrs.get('n_averaged', 0) or 0),
                    term=term if isinstance(term, str) else ', '.join(str(t) for t in term))
@@ -194,9 +205,10 @@ class DataSummary:
             title += f' [{esc(self.units)}]'
         details = ' &middot; '.join(esc(text) for text in (self.source, self.dim, 'spread' if self.spread else '',
                                                           self._channels_text()) if text)
-        rows = ''.join(f'<tr><td>{esc(title_)}</td><td>{esc(axis.label)}</td><td style="text-align:right">'
+        rows = ''.join(f'<tr><td>{esc(title_)}</td><td>{esc(axis.label)}</td><td align="right">'
                        f'{axis.size}</td><td>{esc(axis.range_text)}</td></tr>' for title_, axis in self._rows())
-        table = (f'<table><thead><tr><th></th><th>axis</th><th>points</th><th>range</th></tr></thead>'
+        table = ('<table cellspacing="0" cellpadding="3"><thead><tr><th align="left"></th><th align="left">axis</th>'
+                 '<th align="right">points</th><th align="left">range</th></tr></thead>'
                  f'<tbody>{rows}</tbody></table>') if rows else ''
         extra = []
         if self.term:
