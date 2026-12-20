@@ -437,13 +437,20 @@ several dimensions have the same size), and the navigation axes can be given by 
 Slicing and selecting by label
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Slicing with ``inav``/``isig`` keeps the class, the units and the other attributes. ``sel`` selects with values in
-the units of the axis (a tuple is an inclusive range, ``None`` an open end), ``isel`` with indexes:
+Slicing keeps the units, the name, the origin and the other attributes. The result is derived from the acquisition, so
+slicing a ``DataRaw`` gives a ``DataCalculated`` (a ``DataCalculated`` or a ``DataFromRoi`` keeps its class).
+``isig``/``inav`` select with indexes, ``vsig``/``vnav`` with values, and ``sel``/``isel`` do the same by axis label
+(a tuple is an inclusive range, ``None`` an open end):
 
->>> dwa.inav[2].units
-'V'
->>> dwa.sel(wl=(512, 535))
-<DataRaw 'spectro' [V] (pos: 5 | wl: 2)>
+>>> sliced = dwa.inav[2]
+>>> type(sliced).__name__, sliced.units
+('DataCalculated', 'V')
+>>> dwa.isig[2:4]                       # by index, the signal axes only
+<DataCalculated 'spectro' [V] (pos: 5 | wl: 2)>
+>>> dwa.vsig[512:535]                   # by value, the signal axes only
+<DataCalculated 'spectro' [V] (pos: 5 | wl: 2)>
+>>> dwa.sel(wl=(512, 535))              # by axis label
+<DataCalculated 'spectro' [V] (pos: 5 | wl: 2)>
 >>> dwa.sel(pos=2.0, wl=(512, 535))     # nearest position, a range of wavelengths
 >>> dwa.sel.wl[512:535]                 # same as dwa.sel(wl=(512, 535))
 >>> dwa.isel.pos[1:3]

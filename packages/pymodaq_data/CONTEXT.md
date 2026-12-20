@@ -33,7 +33,8 @@ Vocabulary agreed in the design of the friendlier data objects (2026-10-24).
 - Named indexers (call and bracket forms are both available): `dwa.sel.wl[512:535]` by value and `dwa.isel.pos[1:3]` by index.
   A label that is not a valid Python name or clashes with an attribute: `dwa.sel['wave length', 512:535]`.
 - `dwa[a:b]` is left as it is (slice of the channel list); it is not used for axis selection.
-- All of these keep the subclass, name, origin, units, labels, errors and extra attributes.
+- All of these keep the name, origin, units, labels, errors and extra attributes. The result is derived data: slicing a
+  `DataRaw` gives a `DataCalculated` (`DataCalculated` and `DataFromRoi` keep their class).
 
 ## Loading and browsing
 
