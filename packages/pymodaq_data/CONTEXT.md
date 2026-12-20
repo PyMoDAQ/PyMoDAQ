@@ -26,7 +26,7 @@ Vocabulary agreed in the design of the friendlier data objects (2026-10-24).
 
 ## Selection vocabulary
 
-- `inav` / `isig`: slice by index along the navigation or signal axes. `vnav` / `vsig`: the same by value.
+- `inav` / `isig`: slice by index along the navigation or signal axes. `vnav` / `vsig`: the same by value, `start:stop` being the points with `start <= value < stop` (`sel` also includes the upper bound).
 - `isel(label=i)`: select by index on a named axis. `sel(label=v)`: select by value (nearest point).
 - Ranges in the call form: a tuple `(a, b)` (both ends included; `None` leaves an end open) or a `slice(a, b)`.
   A tuple is a range (`None` for an open end): `dwa.sel(pos=2, wl=(512, 535))`. A list of separate points is not supported yet.
