@@ -183,3 +183,34 @@ class TestSlicingGivesCalculatedData:
         roi = data_mod.DataFromRoi('roi', data=[np.arange(6.).reshape(2, 3)])
         assert type(roi.isig[0:1, :]) is data_mod.DataCalculated and type(roi) is data_mod.DataFromRoi
         assert type(sliced.isig[0:1, :]) is data_mod.DataCalculated
+
+
+class TestValueSlicingSelectsTheSamePointsAsSel:
+    @staticmethod
+    def make(wl):
+        return data_mod.DataRaw('d', data=[np.random.rand(3, len(wl))],
+                                axes=[data_mod.Axis('pos', data=np.arange(3.)), data_mod.Axis('wl', data=wl)],
+                                nav_indexes=('pos',))
+
+    def test_same_points_on_linear_array_and_descending_axes(self):
+        for wl in (np.linspace(500, 600, 101), np.array([500, 503, 510, 520, 540, 560, 600.]),
+                   np.linspace(600, 500, 101)):
+            dwa = self.make(wl)
+            for low, high in ((512.5, 535.5), (499, 530.5), (505.5, 700)):  # bounds between points
+                by_sel, by_vsig = dwa.sel(wl=(low, high)), dwa.vsig[low:high]
+                np.testing.assert_array_equal(by_vsig.data[0].ravel(), by_sel.data[0].ravel())  # slicing drops a dim of 1 point
+                inside = (wl >= low) & (wl < high)
+                np.testing.assert_array_equal(by_vsig.data[0].reshape(3, -1), dwa.data[0][:, inside])  # one point: dim dropped
+
+    def test_a_bound_on_a_point_is_excluded_by_vsig_only(self):
+        dwa = self.make(np.linspace(500, 600, 101))
+        assert dwa.sel(wl=(510, 520)).axis['wl'].get_data()[-1] == 520  # sel: both bounds included
+        assert dwa.vsig[510:520].axis['wl'].get_data()[-1] == 519  # a slice: the end is excluded
+
+    def test_open_ends_and_single_value(self):
+        wl = np.linspace(500, 600, 101)
+        dwa = self.make(wl)
+        assert dwa.vsig[:].shape == dwa.shape and len(dwa.vsig[550:].axis['wl'].get_data()) == 51
+        assert len(dwa.vsig[:550].axis['wl'].get_data()) == 50
+        assert dwa.vsig[512.4].shape == (3,)  # the nearest point
+        assert dwa.vsig[512.4].data[0][0] == dwa.data[0][0, 12]

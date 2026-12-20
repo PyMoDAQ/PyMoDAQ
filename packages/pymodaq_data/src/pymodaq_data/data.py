@@ -245,21 +245,26 @@ class DataDistribution(BaseEnum):
 
 
 def _value_to_index(axis: Axis, value) -> int:
-    """Index of the axis data corresponding to a value, clipped to [0, len(axis)]
+    """Index of the first point of the axis that is at or beyond a value, in the direction of the axis: the first
+    point greater or equal to ``value`` for an ascending axis, lower or equal for a descending one.
 
-    Works for ascending and descending axes. As for :meth:`Axis.find_index`, a value above (below for
-    descending axes) the last one is clipped to len(axis) so that it can be used as the (exclusive) stop of a slice
+    It is a bound of a slice of values: ``start:stop`` selects the points from ``start`` (included) to ``stop``
+    (excluded), whatever the axis is linear or not. It lies in [0, len(axis)], so that it can be used as the
+    (exclusive) stop of a slice.
     """
     if isinstance(value, Q_):
         value = value.m_as(axis.units)
-    axis_data = axis.get_data()
+    axis_data = np.asarray(axis.get_data())
     if len(axis_data) > 1 and axis_data[0] > axis_data[-1]:  # descending axis
-        if value >= axis_data[0]:
-            return 0
-        if value <= axis_data[-1]:
-            return len(axis_data)
-        return int(np.argmin(np.abs(axis_data - value)))
-    return axis.find_index(value)
+        return int(len(axis_data) - np.searchsorted(axis_data[::-1], value, side='right'))
+    return int(np.searchsorted(axis_data, value, side='left'))
+
+
+def _nearest_index(axis: Axis, value) -> int:
+    """Index of the point of the axis the nearest to a value"""
+    if isinstance(value, Q_):
+        value = value.m_as(axis.units)
+    return int(np.argmin(np.abs(np.asarray(axis.get_data()) - value)))
 
 
 def _holds_labels(items) -> bool:
@@ -331,15 +336,13 @@ def _compute_slices_from_axis(axis: Axis, _slice, *ignored, is_index=True, **ign
     """
     if not is_index:
         if isinstance(_slice, (numbers.Number, Q_)):
-            _slice = axis.find_index(_slice)
+            _slice = _nearest_index(axis, _slice)
         elif _slice is Ellipsis:
             return _slice
         elif isinstance(_slice, slice) and not (_slice.start is None and
                 _slice.stop is None and _slice.step is None):
-            start = _value_to_index(
-                axis, _slice.start if _slice.start is not None else axis.get_data()[0])
-            stop = _value_to_index(
-                axis, _slice.stop if _slice.stop is not None else axis.get_data()[-1])
+            start = _value_to_index(axis, _slice.start) if _slice.start is not None else 0  # open ends: the whole axis
+            stop = _value_to_index(axis, _slice.stop) if _slice.stop is not None else len(axis)
             start, stop = sorted((start, stop))
             if start == stop:
                 raise ValueError(f'The slice {_slice.start}:{_slice.stop} does not select any point of '
