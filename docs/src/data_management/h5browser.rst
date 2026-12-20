@@ -99,7 +99,7 @@ A right click on a data gives *Copy Python snippet*, the code to load it in a sc
     from pymodaq_data.h5modules.data_saving import DataLoader
 
     with DataLoader('scan_000.h5') as loader:
-        dwa = loader.load_data_from_name_origin('spectro', 'Spectrometer')
+        dwa = loader.load_dwa_from_name_origin('spectro', 'Spectrometer')
 
 The same trees are available from a script:
 

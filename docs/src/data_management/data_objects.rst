@@ -479,7 +479,7 @@ Both the name and the origin are optional, and the whole file is searched. With 
 ``DataToExport`` with none, one or several data is returned:
 
 >>> with DataLoader('scan_000.h5') as loader:
-...     dwa = loader.load_data_from_name_origin('spectro')
-...     from_camera = loader.load_data_from_name_origin(origin='Camera', all_matches=True)
+...     dwa = loader.load_dwa_from_name_origin('spectro')
+...     from_camera = loader.load_dte_from_name_origin(origin='Camera')
 
 A runnable before/now comparison is in ``packages/pymodaq_data/examples/before_now_data_objects.ipynb``.
