@@ -1110,9 +1110,11 @@ class TestDataLoader:
                 for d in loaded:
                     assert d == dte.get_data_from_name(d.name)
 
-                # several matches without all_matches: first one returned (with a warning)
+                # several matches without all_matches: the search stops at the first one (no warning, it is expected)
                 first = data_loader.load_data_from_name_origin(origin=dte[0].origin)
                 assert isinstance(first, DataWithAxes)
+                assert data_loader._find_data_nodes(None, dte[0].origin, '/', first_only=True) == \
+                    data_loader._find_data_nodes(None, dte[0].origin)[:1]
 
                 # an empty origin is kept (not replaced by the name of the container)
                 for d in loaded:

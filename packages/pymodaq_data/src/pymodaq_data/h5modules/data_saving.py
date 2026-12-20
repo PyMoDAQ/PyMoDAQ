@@ -1355,11 +1355,12 @@ class DataLoader:
         return data
 
     def _find_data_nodes(self, name: Optional[str] = None, origin: Optional[str] = None,
-                         where: Union[Node, str] = '/') -> List[Node]:
+                         where: Union[Node, str] = '/', first_only=False) -> List[Node]:
         """The data nodes of the file below ``where`` (the whole file by default) with the given name (stored in
         their ``title`` attribute) and origin; ``None`` stands for any name or origin. The search is recursive:
-        :meth:`walk_nodes` goes down the whole tree starting from ``where``"""
-        nodes = []
+        :meth:`walk_nodes` goes down the whole tree starting from ``where``. If ``first_only`` is True the search
+        stops at the first match"""
+        nodes: List[Node] = []
         for node in self.h5saver.walk_nodes(where):
             if isinstance(node, GROUP):
                 continue
@@ -1374,6 +1375,8 @@ class DataLoader:
             except (KeyError, AttributeError, NodeError):
                 continue  # a node without these attributes is not a data node
             nodes.append(node)
+            if first_only:
+                break
         return nodes
 
     def load_data_from_name_origin(self, name: Optional[str] = None, origin: Optional[str] = None,
@@ -1395,9 +1398,10 @@ class DataLoader:
         load_all: bool
             if True load all channels of the parent node
         all_matches: bool
-            If False (the default) the first matching data is returned (a warning lists the others if there are
-            some), and a NameError is raised if there is none. If True a DataToExport with all the matching data is
-            returned: it is empty if there is none.
+            If False (the default) the search stops at the first matching data (found in the order of the file
+            tree), which is returned, and a NameError is raised if there is none. This is expected: there is no check
+            that other data would match too, use ``all_matches=True`` for that. If True the whole tree is searched and
+            a DataToExport with all the matching data is returned: it is empty if there is none.
 
         Returns
         -------
@@ -1413,7 +1417,8 @@ class DataLoader:
             where = '/'
         where = self._h5saver.get_node(where)
 
-        nodes = self._find_data_nodes(name, origin, where)  # where itself is checked if it is not a group
+        # where itself is checked if it is not a group. A single data is asked: stop at the first match
+        nodes = self._find_data_nodes(name, origin, where, first_only=not all_matches)
         if load_all:  # the channels of one data are saved in nodes of the same group: load them once
             seen = set()
             unique = []
@@ -1433,10 +1438,6 @@ class DataLoader:
             return dte
         if not nodes:
             raise NameError(f'No dwa matching this name: {name} and origin: {origin} hanging from {where}')
-        if len(nodes) > 1:
-            logger.warning(f'{len(nodes)} data match the name {name} and the origin {origin}, loading the first one '
-                           f'({nodes[0].path}), the others are: {[node.path for node in nodes[1:]]}. '
-                           f'Use all_matches=True to get them all')
         return self.load_data(nodes[0], with_bkg=with_bkg, load_all=load_all)
 
     def load_dwa_from_name_origin(self, name: Optional[str] = None, origin: Optional[str] = None,
@@ -1444,8 +1445,9 @@ class DataLoader:
                                   with_bkg=False, load_all=True) -> DataWithAxes:
         """ Load one data (a DataWithAxes) from its name and/or origin, see :meth:`load_data_from_name_origin`
 
-        The first matching data is returned (a warning lists the others if there are some). Use
-        :meth:`load_dte_from_name_origin` to get all the matching data.
+        The search stops at the first matching data (in the order of the file tree), which is returned: this is
+        expected, other data matching too are not looked for. Use :meth:`load_dte_from_name_origin` to get all the
+        matching data.
 
         Raises
         ------
