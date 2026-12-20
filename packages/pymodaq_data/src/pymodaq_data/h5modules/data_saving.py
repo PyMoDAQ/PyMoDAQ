@@ -1354,9 +1354,11 @@ class DataLoader:
         data.append(data_tmp)
         return data
 
-    def _find_data_nodes(self, name: Optional[str], origin: Optional[str], where: Node) -> List[Node]:
-        """The data nodes of the file below ``where`` with the given name (stored in their ``title`` attribute) and
-        origin; ``None`` stands for any name or origin"""
+    def _find_data_nodes(self, name: Optional[str] = None, origin: Optional[str] = None,
+                         where: Union[Node, str] = '/') -> List[Node]:
+        """The data nodes of the file below ``where`` (the whole file by default) with the given name (stored in
+        their ``title`` attribute) and origin; ``None`` stands for any name or origin. The search is recursive:
+        :meth:`walk_nodes` goes down the whole tree starting from ``where``"""
         nodes = []
         for node in self.h5saver.walk_nodes(where):
             if isinstance(node, GROUP):
@@ -1375,7 +1377,7 @@ class DataLoader:
         return nodes
 
     def load_data_from_name_origin(self, name: Optional[str] = None, origin: Optional[str] = None,
-                                   where: Union[GROUP, Node, str] = None,
+                                   where: Union[GROUP, Node, str] = '/',
                                    with_bkg=False, load_all=True,
                                    all_matches=False) -> Union[DataWithAxes, DataToExport]:
         """ Load data from a node if this data as the given name and origin
@@ -1387,7 +1389,7 @@ class DataLoader:
         origin: str
             The origin of the data, any origin if None (``''`` only matches data without origin)
         where: Node or str
-            If specified start to look for matching Dwa at where Node, else the whole file is searched
+            Where to start looking for matching data (recursively), the whole file ('/') by default
         with_bkg: bool
             If True load with bkg substraction if any
         load_all: bool
@@ -1404,8 +1406,8 @@ class DataLoader:
         Examples
         --------
         >>> with DataLoader('scan_000.h5') as loader:
-        ...     dwa = loader.load_data_from_name_origin('spectro', 'Spectrometer')
-        ...     everything_from_the_camera = loader.load_data_from_name_origin(origin='Camera', all_matches=True)
+        ...     dwa = loader.load_dwa_from_name_origin('spectro', 'Spectrometer')
+        ...     everything_from_the_camera = loader.load_dte_from_name_origin(origin='Camera')
         """
         if where is None:
             where = '/'
@@ -1432,3 +1434,38 @@ class DataLoader:
                            f'({nodes[0].path}), the others are: {[node.path for node in nodes[1:]]}. '
                            f'Use all_matches=True to get them all')
         return self.load_data(nodes[0], with_bkg=with_bkg, load_all=load_all)
+
+    def load_dwa_from_name_origin(self, name: Optional[str] = None, origin: Optional[str] = None,
+                                  where: Union[GROUP, Node, str] = '/',
+                                  with_bkg=False, load_all=True) -> DataWithAxes:
+        """ Load one data (a DataWithAxes) from its name and/or origin, see :meth:`load_data_from_name_origin`
+
+        The first matching data is returned (a warning lists the others if there are some). Use
+        :meth:`load_dte_from_name_origin` to get all the matching data.
+
+        Raises
+        ------
+        NameError
+            If no data matches
+
+        Examples
+        --------
+        >>> dwa = loader.load_dwa_from_name_origin('spectro', 'Spectrometer')
+        """
+        return self.load_data_from_name_origin(name, origin, where, with_bkg=with_bkg, load_all=load_all,
+                                               all_matches=False)  # type: ignore[return-value]
+
+    def load_dte_from_name_origin(self, name: Optional[str] = None, origin: Optional[str] = None,
+                                  where: Union[GROUP, Node, str] = '/',
+                                  with_bkg=False, load_all=True) -> DataToExport:
+        """ Load all the data matching a name and/or origin as a DataToExport, see
+        :meth:`load_data_from_name_origin`
+
+        The DataToExport is always returned, it is empty if no data matches.
+
+        Examples
+        --------
+        >>> everything_from_the_camera = loader.load_dte_from_name_origin(origin='Camera')
+        """
+        return self.load_data_from_name_origin(name, origin, where, with_bkg=with_bkg, load_all=load_all,
+                                               all_matches=True)  # type: ignore[return-value]

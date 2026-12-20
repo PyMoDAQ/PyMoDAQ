@@ -1119,6 +1119,18 @@ class TestDataLoader:
                 with pytest.raises(NameError):
                     data_loader.load_data_from_name_origin('nope')
 
+                # the explicit functions: one DataWithAxes, or always a DataToExport (empty if nothing matches)
+                dwa = data_loader.load_dwa_from_name_origin('mydata1D', dte[0].origin)
+                assert isinstance(dwa, DataWithAxes) and dwa.name == 'mydata1D'
+                with pytest.raises(NameError):
+                    data_loader.load_dwa_from_name_origin('nope')
+                every = data_loader.load_dte_from_name_origin()  # the whole file by default
+                assert sorted(d.name for d in every) == sorted(d.name for d in dte)
+                one = data_loader.load_dte_from_name_origin('mydata1D')
+                assert isinstance(one, DataToExport) and len(one) == 1
+                none = data_loader.load_dte_from_name_origin('nope')
+                assert isinstance(none, DataToExport) and len(none) == 0
+
 
 @pytest.mark.skipif('h5py' not in backends.backends_available,
                     reason='SWMR is only supported with the h5py backend')
