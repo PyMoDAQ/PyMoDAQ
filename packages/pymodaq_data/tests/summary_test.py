@@ -80,3 +80,14 @@ class TestDataToExportRepr:
 
     def test_html(self, spectro):
         assert 'Spectrometer' in data_mod.DataToExport('scan', data=[spectro])._repr_html_()
+
+
+def test_axes_not_saved_are_named_by_their_index():
+    """A scan saves the navigation axes but not always the signal axes: they must still be listed"""
+    from pymodaq_data.summary import DataSummary, AxisSummary
+    nav = AxisSummary('Temperature', '°C', 0, 21, start=0., stop=100.)
+    summary = DataSummary.from_attributes(dict(shape=(21, 512), nav_indexes=(0,), data_dimension='Data1D'), [nav])
+    assert [(a.label, a.size, a.navigation) for a in summary.axes] == [('Temperature', 21, True), ('axis 1', 512, False)]
+    assert summary.shape_text() == '(Temperature: 21 | axis 1: 512)'
+    point = DataSummary.from_attributes(dict(shape=(21,), nav_indexes=(0,), data_dimension='Data0D'), [nav])
+    assert point.is_point and point.shape_text() == '(Temperature: 21 | point)'

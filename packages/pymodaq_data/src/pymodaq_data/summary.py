@@ -111,9 +111,10 @@ class DataSummary:
         axes = list(axes)
         for axis in axes:
             axis.navigation = axis.index in nav_indexes
-        if not axes:  # the axes are not known: name the dimensions by their index
-            axes = [AxisSummary(f'axis {index}', '', index, size, navigation=index in nav_indexes)
-                    for index, size in enumerate(shape)]
+        known = {axis.index for axis in axes}
+        axes += [AxisSummary(f'axis {index}', '', index, size, navigation=index in nav_indexes)
+                 for index, size in enumerate(shape) if index not in known]  # axes not saved: named by their index
+        axes.sort(key=lambda axis: axis.index)
         labels = attrs.get('labels', attrs.get('label', ''))
         labels = [str(labels)] if isinstance(labels, str) else [str(lab) for lab in labels]
         term = attrs.get('semantic_iri', '')
