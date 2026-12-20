@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from time import time
-from typing import Union, List, Tuple, Iterable
+from typing import Union, List, Tuple, Iterable, Optional
 from pathlib import Path
 
 import numpy as np
@@ -22,8 +22,11 @@ from pymodaq_data.data import (Axis, DataDim, DataWithAxes, DataToExport, DataDi
 from .saving import DataType, H5SaverLowLevel
 from .backends import GROUP, CARRAY, Node, EARRAY, NodeError, GroupType  # noqa: F401
 from pymodaq_utils.utils import capitalize
+from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_data.h5modules.saving import SaveType
 from .. import DataToExport, DataDistribution
+
+logger = set_logger(get_module_name(__file__))
 
 SPECIAL_GROUP_NAMES = dict(nav_axes='NavAxes')
 
@@ -1351,46 +1354,124 @@ class DataLoader:
         data.append(data_tmp)
         return data
 
-    def load_data_from_name_origin(self, name: str, origin: str = '',
-                                   where: Union[GROUP, Node, str] = None,
-                                   with_bkg=False, load_all=True) -> DataWithAxes:
+    def _find_data_nodes(self, name: Optional[str] = None, origin: Optional[str] = None,
+                         where: Union[Node, str] = '/', first_only=False) -> List[Node]:
+        """The data nodes of the file below ``where`` (the whole file by default) with the given name (stored in
+        their ``title`` attribute) and origin; ``None`` stands for any name or origin. The search is recursive:
+        :meth:`walk_nodes` goes down the whole tree starting from ``where``. If ``first_only`` is True the search
+        stops at the first match"""
+        nodes: List[Node] = []
+        for node in self.h5saver.walk_nodes(where):
+            if isinstance(node, GROUP):
+                continue
+            attrs = node.attrs
+            try:
+                if 'data' not in str(attrs['data_type']):
+                    continue  # axes, background, errors, strings...
+                if name is not None and attrs['title'] != name:
+                    continue
+                if origin is not None and attrs['origin'] != origin:
+                    continue
+            except (KeyError, AttributeError, NodeError):
+                continue  # a node without these attributes is not a data node
+            nodes.append(node)
+            if first_only:
+                break
+        return nodes
+
+    def load_data_from_name_origin(self, name: Optional[str] = None, origin: Optional[str] = None,
+                                   where: Union[GROUP, Node, str] = '/',
+                                   with_bkg=False, load_all=True,
+                                   all_matches=False) -> Union[DataWithAxes, DataToExport]:
         """ Load data from a node if this data as the given name and origin
 
         Parameters
         ----------
         name: str
-            The name of the data (stored in the title attribute)
+            The name of the data (stored in the title attribute), any name if None
         origin: str
-            The origin of the data
+            The origin of the data, any origin if None (``''`` only matches data without origin)
         where: Node or str
-            If specified start to look for matching Dwa at where Node
+            Where to start looking for matching data (recursively), the whole file ('/') by default
         with_bkg: bool
             If True load with bkg substraction if any
         load_all: bool
             if True load all channels of the parent node
+        all_matches: bool
+            If False (the default) the search stops at the first matching data (found in the order of the file
+            tree), which is returned, and a NameError is raised if there is none. This is expected: there is no check
+            that other data would match too, use ``all_matches=True`` for that. If True the whole tree is searched and
+            a DataToExport with all the matching data is returned: it is empty if there is none.
+
+        Returns
+        -------
+        DataWithAxes, or DataToExport if ``all_matches`` is True
+
+        Examples
+        --------
+        >>> with DataLoader('scan_000.h5') as loader:
+        ...     dwa = loader.load_dwa_from_name_origin('spectro', 'Spectrometer')
+        ...     everything_from_the_camera = loader.load_dte_from_name_origin(origin='Camera')
         """
         if where is None:
-            where = self._h5saver.raw_group
-
+            where = '/'
         where = self._h5saver.get_node(where)
 
-        if isinstance(where, GROUP):
-            for node in self.h5saver.walk_nodes(where):
+        # where itself is checked if it is not a group. A single data is asked: stop at the first match
+        nodes = self._find_data_nodes(name, origin, where, first_only=not all_matches)
+        if load_all:  # the channels of one data are saved in nodes of the same group: load them once
+            seen = set()
+            unique = []
+            for node in nodes:
+                parent = node.parent_node.path
+                if parent not in seen:
+                    seen.add(parent)
+                    unique.append(node)
+            nodes = unique
 
-                if (not isinstance(node, GROUP) and
-                        node.attrs['title'] == name and
-                        node.attrs['origin'] == origin):
-                    return self.load_data(node, with_bkg=with_bkg,
-                                          load_all=load_all)
-        else:
-            dwa = self.load_data(where, with_bkg=with_bkg,
-                                 load_all=load_all)
-            if dwa.name == name and dwa.origin == origin:
-                return dwa
+        if all_matches:
+            loaded = [self.load_data(node, with_bkg=with_bkg, load_all=load_all) for node in nodes]
+            origins = [dwa.origin for dwa in loaded]
+            dte = DataToExport('Loaded data', data=loaded)
+            for dwa, origin_ in zip(loaded, origins):  # DataToExport gives its name to data without origin
+                dwa.origin = origin_
+            return dte
+        if not nodes:
+            raise NameError(f'No dwa matching this name: {name} and origin: {origin} hanging from {where}')
+        return self.load_data(nodes[0], with_bkg=with_bkg, load_all=load_all)
 
-        # if not returned so far raise a NameError
-        raise NameError(f'No dwa matching this name: {name} and '
-                        f'origin: {origin} hanging from '
-                        f'{where}')
+    def load_dwa_from_name_origin(self, name: Optional[str] = None, origin: Optional[str] = None,
+                                  where: Union[GROUP, Node, str] = '/',
+                                  with_bkg=False, load_all=True) -> DataWithAxes:
+        """ Load one data (a DataWithAxes) from its name and/or origin, see :meth:`load_data_from_name_origin`
 
+        The search stops at the first matching data (in the order of the file tree), which is returned: this is
+        expected, other data matching too are not looked for. Use :meth:`load_dte_from_name_origin` to get all the
+        matching data.
 
+        Raises
+        ------
+        NameError
+            If no data matches
+
+        Examples
+        --------
+        >>> dwa = loader.load_dwa_from_name_origin('spectro', 'Spectrometer')
+        """
+        return self.load_data_from_name_origin(name, origin, where, with_bkg=with_bkg, load_all=load_all,
+                                               all_matches=False)  # type: ignore[return-value]
+
+    def load_dte_from_name_origin(self, name: Optional[str] = None, origin: Optional[str] = None,
+                                  where: Union[GROUP, Node, str] = '/',
+                                  with_bkg=False, load_all=True) -> DataToExport:
+        """ Load all the data matching a name and/or origin as a DataToExport, see
+        :meth:`load_data_from_name_origin`
+
+        The DataToExport is always returned, it is empty if no data matches.
+
+        Examples
+        --------
+        >>> everything_from_the_camera = loader.load_dte_from_name_origin(origin='Camera')
+        """
+        return self.load_data_from_name_origin(name, origin, where, with_bkg=with_bkg, load_all=load_all,
+                                               all_matches=True)  # type: ignore[return-value]
