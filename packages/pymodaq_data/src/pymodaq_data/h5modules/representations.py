@@ -19,6 +19,8 @@ from typing import Callable, Dict, Iterable, Iterator, List, Optional
 from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils.utils import get_entrypoints
 
+NAV_AXES_GROUP = 'NavAxes'  # name of the group holding the navigation axes (see data_saving.SPECIAL_GROUP_NAMES)
+
 logger = set_logger(get_module_name(__file__))
 
 SEMANTIC_IRI = 'semantic_iri'
@@ -74,7 +76,11 @@ class RepItem:
                 loaded.append(loaders[leaf.file_path].load_data(leaf.path, load_all=True))
         if self.path and len(loaded) == 1 and not self.children:
             return loaded[0]
-        return DataToExport(self.label, data=loaded)
+        origins = [dwa.origin for dwa in loaded]
+        dte = DataToExport(self.label, data=loaded)
+        for dwa, origin in zip(loaded, origins):  # DataToExport gives its name to data without origin
+            dwa.origin = origin
+        return dte
 
     def walk(self) -> Iterator['RepItem']:
         yield self
@@ -378,20 +384,37 @@ def _show_groups(infos: List[DataInfo]) -> bool:
     return len({main_group(i.path) for i in infos}) > 1
 
 
+def _axis_summary(attrs: dict, default_label: str):
+    """``AxisSummary`` from the attributes of an axis node. The range is unknown (None) for a nonlinear axis,
+    that has no offset and scaling: its array is not loaded"""
+    from pymodaq_data.summary import AxisSummary
+    attrs = {str(k).lower(): v for k, v in attrs.items()}
+    size = int(attrs.get('size', 0))
+    try:
+        offset, scaling = float(attrs['offset']), float(attrs['scaling'])
+        start, stop = offset, offset + max(size - 1, 0) * scaling
+    except (KeyError, TypeError, ValueError):
+        start = stop = None
+    return AxisSummary(str(attrs.get('label', default_label)), str(attrs.get('units', '') or ''),
+                       int(attrs.get('index', 0)), size, start=start, stop=stop)
+
+
 def data_summary(info: DataInfo, infos: Iterable[DataInfo] = ()):
-    """``DataSummary`` of a data node built from its attributes and those of the axes saved next to it, without
-    loading any array (the same summary as the repr of a ``DataWithAxes``)"""
-    from pymodaq_data.summary import DataSummary, AxisSummary
+    """``DataSummary`` of a data node built from its attributes and those of the axes saved next to it (and of the
+    navigation axes saved in the ``NavAxes`` group of an ancestor, as the scan axes of a scan), without loading
+    any array (the same summary as the repr of a ``DataWithAxes``)"""
+    from pymodaq_data.summary import DataSummary
+    infos = [other for other in infos if other.kind == 'axis']
     parent = info.path.rsplit('/', 1)[0]
-    axes = []
-    for other in infos:
-        if other.kind == 'axis' and other.path.rsplit('/', 1)[0] == parent:
-            attrs = {str(k).lower(): v for k, v in other.attrs.items()}
-            size = int(attrs.get('size', 0))
-            offset, scaling = float(attrs.get('offset', 0.)), float(attrs.get('scaling', 1.))
-            axes.append(AxisSummary(str(attrs.get('label', other.label)), str(attrs.get('units', '') or ''),
-                                    int(attrs.get('index', 0)), size,
-                                    start=offset, stop=offset + max(size - 1, 0) * scaling))
+    axes = [_axis_summary(other.attrs, other.label) for other in infos if other.path.rsplit('/', 1)[0] == parent]
+    ancestor = parent
+    while '/' in ancestor.strip('/'):
+        ancestor = ancestor.rsplit('/', 1)[0]
+        nav_axes = [_axis_summary(other.attrs, other.label) for other in infos
+                    if other.path.rsplit('/', 1)[0] == f'{ancestor}/{NAV_AXES_GROUP}']
+        if nav_axes:
+            axes += nav_axes
+            break
     axes.sort(key=lambda a: a.index)
     return DataSummary.from_attributes(info.attrs, axes)
 
@@ -405,19 +428,31 @@ def node_summary(node):
     def info_of(n, **kwargs):
         return DataInfo(n.path, str(n.attrs['label']) if 'label' in n.attrs.attrs_name else n.name,
                         attrs={name: n.attrs[name] for name in n.attrs.attrs_name}, **kwargs)
-    siblings = [info_of(n, kind='axis') for n in node.parent_node.children().values()
+    def axis_infos(group):
+        return [info_of(n, kind='axis') for n in group.children().values()
                 if n.attrs['CLASS'] != 'GROUP' and 'data_type' in n.attrs.attrs_name
                 and str(n.attrs['data_type']) == 'axis']
+    siblings = axis_infos(node.parent_node)
+    ancestor = node.parent_node.parent_node
+    while ancestor is not None:  # the navigation axes (scan axes) are saved in the NavAxes group of an ancestor
+        children = ancestor.children() if ancestor.attrs['CLASS'] == 'GROUP' else {}
+        if NAV_AXES_GROUP in children:
+            siblings += axis_infos(children[NAV_AXES_GROUP])
+            break
+        ancestor = ancestor.parent_node
     info = info_of(node)
     return data_summary(info, siblings)
 
 
-def python_snippet(file: str, name: str, origin: str = '') -> str:
-    """Python code loading a data of a file by its name and origin, to paste in a script or a notebook"""
+def python_snippet(file: str, name: str, origin: str = '', where: str = '') -> str:
+    """Python code loading a data of a file by its name and origin, to paste in a script or a notebook. ``where``
+    is the h5 path of the group holding the data: the search starts there, so that the right one is loaded if
+    several data of the file have the same name and origin."""
     origin_arg = f', {origin!r}' if origin else ''
+    where_arg = f', where={where!r}' if where else ''
     return ('from pymodaq_data.h5modules.data_saving import DataLoader\n\n'
             f'with DataLoader({str(file)!r}) as loader:\n'
-            f'    dwa = loader.load_dwa_from_name_origin({name!r}{origin_arg})\n')
+            f'    dwa = loader.load_dwa_from_name_origin({name!r}{origin_arg}{where_arg})\n')
 
 
 def _leaf(info: DataInfo, multi_file: bool, with_group: bool = False) -> RepItem:
@@ -639,7 +674,10 @@ def module_mode(infos: List[DataInfo], semantics: SemanticsBase) -> RepItem:
                 data.path, data.tooltip, data.summary, data.file_path = leaf.path, leaf.tooltip, leaf.summary, leaf.file_path
                 data.children = []
             else:
+                recordings = {(leaf.file_path, (leaf.path or '').rsplit('/', 1)[0]) for leaf in data.children}
                 data.summary = f'{len(data.children)} channels'
+                if len(recordings) > 1:  # the same data recorded several times
+                    data.summary += f' in {len(recordings)} recordings'
         module.children.sort(key=lambda c: c.label)
     root.children = sorted(modules.values(), key=lambda m: (m.label == 'Unknown origin', m.label))
     return root

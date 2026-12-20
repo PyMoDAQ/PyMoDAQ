@@ -518,7 +518,7 @@ class H5Browser(CustomApp):
             attrs = node.attrs
             origin = str(attrs['origin']) if 'origin' in attrs.attrs_name else ''
             QtWidgets.QApplication.clipboard().setText(
-                representations.python_snippet(file, str(attrs['title']), origin))
+                representations.python_snippet(file, str(attrs['title']), origin, node.parent_node.path))
 
     def _selected_data_node(self):
         """The selected node if it is a data node, else None"""

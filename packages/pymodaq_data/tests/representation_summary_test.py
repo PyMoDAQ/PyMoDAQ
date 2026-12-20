@@ -48,3 +48,58 @@ def test_item_load(h5file):
 def test_load_by_concept_unknown(h5file):
     with pytest.raises(ValueError):
         load_by_concept(h5file, 'Spectrum')
+
+
+def test_describe_items_can_be_loaded(h5file):
+    from pymodaq_data.h5modules.data_saving import DataLoader
+    with DataLoader(h5file) as loader:
+        tree = loader.describe('module')
+        dwa = tree.find('Spectrometer').find('spectro').load()
+    assert dwa.name == 'spectro'
+
+
+def test_load_keeps_the_origins(h5file):
+    tree = build_tree(h5file, 'module')
+    assert {d.origin for d in tree.load()} == {'Spectrometer', 'Camera'}
+
+
+def test_summary_of_a_nonlinear_axis():
+    from pymodaq_data.h5modules.representations import DataInfo, data_summary
+    data = DataInfo('/RawData/Det/Data1D/CH00', 'CH00', attrs={'shape': (6,), 'nav_indexes': (), 'title': 'd'})
+    axis = DataInfo('/RawData/Det/Data1D/Axis00', 'wl', kind='axis',
+                    attrs={'label': 'wl', 'units': 'nm', 'size': 6, 'index': 0, 'offset': None, 'scaling': None})
+    summary = data_summary(data, [axis])
+    assert [(a.label, a.size, a.start, a.stop) for a in summary.axes] == [('wl', 6, None, None)]
+
+
+def test_summary_includes_the_navigation_axes_saved_in_an_ancestor():
+    from pymodaq_data.h5modules.representations import DataInfo, data_summary
+    data = DataInfo('/RawData/scan/Det/Data1D/CH00', 'CH00',
+                    attrs={'shape': (5, 10), 'nav_indexes': (0,), 'title': 'd'})
+    local = DataInfo('/RawData/scan/Det/Data1D/Axis00', 'wl', kind='axis',
+                     attrs={'label': 'wl', 'size': 10, 'index': 1, 'offset': 0., 'scaling': 1.})
+    scan = DataInfo('/RawData/scan/NavAxes/Axis00', 'pos', kind='axis',
+                    attrs={'label': 'pos', 'size': 5, 'index': 0, 'offset': 0., 'scaling': 1.})
+    summary = data_summary(data, [local, scan])
+    assert [(a.label, a.navigation) for a in summary.axes] == [('pos', True), ('wl', False)]
+
+
+def test_module_summary_counts_the_recordings(tmp_path):
+    paths = []
+    for i in range(2):
+        path = tmp_path / f'scan_{i}.h5'
+        cam = DataRaw('cam', data=[np.zeros((2, 2)), np.ones((2, 2))], labels=['a', 'b'], origin='Camera')
+        saver = H5SaverLowLevel(backend='h5py')
+        saver.init_file(file_name=path, new_file=True)
+        with DataToExportSaver(saver) as data_saver:
+            data_saver.add_data(saver.get_set_group(saver.raw_group, 'Run'), DataToExport('x', data=[cam]))
+        saver.close_file()
+        paths.append(path)
+    tree = build_tree(paths, 'module')
+    assert tree.find('Camera').find('cam').summary == '4 channels in 2 recordings'
+
+
+def test_python_snippet_where():
+    from pymodaq_data.h5modules.representations import python_snippet
+    snippet = python_snippet('a.h5', 'spectro', 'Spectrometer', '/RawData/Run/Data0D')
+    assert "load_dwa_from_name_origin('spectro', 'Spectrometer', where='/RawData/Run/Data0D')" in snippet
