@@ -19,7 +19,7 @@ def spectro():
 class TestSlicingKeepsWhatDescribesTheData:
     def test_kind_name_origin_units_labels(self, spectro):
         for sliced in (spectro.inav[2], spectro.isig[3:6, :], spectro.vsig[510:560, :]):
-            assert type(sliced) is data_mod.DataRaw
+            assert type(sliced) is data_mod.DataCalculated
             assert (sliced.name, sliced.origin, sliced.units, sliced.labels) == ('spectro', 'Spectrometer', 'V',
                                                                                  ['CH00'])
 
@@ -43,7 +43,7 @@ class TestSlicingKeepsWhatDescribesTheData:
 class TestSelectionByLabel:
     def test_call_with_a_range_and_a_value(self, spectro):
         selected = spectro.sel(pos=0.5, wl=(512, 535))
-        assert repr(selected) == "<DataRaw 'spectro' [V] (wl: 2, t: 20)>"
+        assert repr(selected) == "<DataCalculated 'spectro' [V] (wl: 2, t: 20)>"
         assert np.allclose(selected.axis['wl'].get_data(), [522.2222, 533.3333], atol=1e-3)
         assert np.allclose(selected.data[0], spectro.data[0][2, 2:4, :])
 
@@ -80,7 +80,7 @@ class TestSelectionByLabel:
 
     def test_sel_keeps_what_describes_the_data(self, spectro):
         selected = spectro.sel(wl=(512, 535))
-        assert type(selected) is data_mod.DataRaw
+        assert type(selected) is data_mod.DataCalculated
         assert selected.units == 'V' and selected.origin == 'Spectrometer'
 
     def test_unknown_label_lists_the_labels(self, spectro):
@@ -171,3 +171,15 @@ class TestReviewedCases:
         dwa = self.make(np.arange(3.), axes=[Axis('x', data=np.array([1., 9., 2.]), index=0)])
         with pytest.raises(NotImplementedError):
             dwa.sel(x=(1, 2))
+
+
+class TestSlicingGivesCalculatedData:
+    def test_raw_becomes_calculated_and_calculated_kinds_are_kept(self):
+        raw = data_mod.DataRaw('r', data=[np.arange(6.).reshape(2, 3)], units='V',
+                               axes=[data_mod.Axis('y', data=np.arange(2.)), data_mod.Axis('x', data=np.arange(3.))])
+        sliced = raw.isig[:, 1:]
+        assert type(raw) is data_mod.DataRaw and raw.source.name == 'raw'
+        assert type(sliced) is data_mod.DataCalculated and sliced.source.name == 'calculated'
+        roi = data_mod.DataFromRoi('roi', data=[np.arange(6.).reshape(2, 3)])
+        assert type(roi.isig[0:1, :]) is data_mod.DataFromRoi
+        assert type(sliced.isig[0:1, :]) is data_mod.DataCalculated
