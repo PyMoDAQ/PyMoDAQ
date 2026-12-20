@@ -204,9 +204,10 @@ class DataSummary:
             title += f' [{esc(self.units)}]'
         details = ' &middot; '.join(esc(text) for text in (self.source, self.dim, 'spread' if self.spread else '',
                                                           self._channels_text()) if text)
-        rows = ''.join(f'<tr><td>{esc(title_)}</td><td>{esc(axis.label)}</td><td style="text-align:right">'
+        rows = ''.join(f'<tr><td>{esc(title_)}</td><td>{esc(axis.label)}</td><td align="right">'
                        f'{axis.size}</td><td>{esc(axis.range_text)}</td></tr>' for title_, axis in self._rows())
-        table = (f'<table><thead><tr><th></th><th>axis</th><th>points</th><th>range</th></tr></thead>'
+        table = ('<table cellspacing="0" cellpadding="3"><thead><tr><th align="left"></th><th align="left">axis</th>'
+                 '<th align="right">points</th><th align="left">range</th></tr></thead>'
                  f'<tbody>{rows}</tbody></table>') if rows else ''
         extra = []
         if self.term:
