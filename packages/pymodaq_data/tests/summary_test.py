@@ -52,7 +52,7 @@ class TestDataSummary:
 
     def test_html(self, spectro):
         html = spectro._repr_html_()
-        assert 'Spectrometer' in html and '<table>' in html and 'wl' in html
+        assert 'Spectrometer' in html and '<table' in html and 'wl' in html
 
     def test_summary_from_h5_attributes_reads_no_data(self):
         attrs = dict(title='spectro', origin='Spectrometer', units='V', shape=(5, 10, 20), nav_indexes=(0,),
