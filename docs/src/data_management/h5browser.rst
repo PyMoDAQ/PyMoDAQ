@@ -88,9 +88,16 @@ of *H5Opener.bat* and you are done. Double clicking any .h5 file will now open t
 Representation modes, summary and snippets
 ------------------------------------------
 
-Besides the HDF5 hierarchy, the tree can be shown *By concept*, *By module* (the detector or viewer that produced
-the data, then the data name) or *By quantity and unit*. The *Summary* column, and the panel under the tree for the
-selected data, tell the shape, the axes and the units of the data without loading it.
+Besides the HDF5 hierarchy, the tree can be shown *By module* (the detector, viewer or actuator that produced the
+data, then the data name) and, when some data of the file carry an ontology annotation, *By concept* and *By quantity
+and unit* (these two modes, and the ontology selector, are left out when nothing is annotated). In *By module* the
+modules that saved only their settings, such as the actuators, are listed too, and selecting a module or one of its
+data shows the settings of the module as a parameter tree.
+
+The labels of the tree are cut to 24 characters; the tooltip of a node gives the full label, the h5 path and a summary
+of the data (shape, axes and units, read from the attributes without loading it). The same summary is shown in a panel
+under the tree for the selected data. An axis that was not saved in the file (a scan does not always save the signal
+axes) is listed by its index (``axis 1``).
 
 A right click on a data gives *Copy Python snippet*, the code to load it in a script or a notebook. The search starts
 from the group holding the selected data (``where``), so the right one is loaded even if other data of the file have
@@ -116,3 +123,17 @@ By module
   Spectrometer
     spectro  DataND (pos: 5 | wl: 10) [V]  -> /RawData/Run/DataND/CH00/Data00
 >>> dwa = tree.find('Spectrometer').find('spectro').load()
+
+Each mode is a class registered in ``RepresentationModeFactory``. A new one, for instance in a plugin, only has to
+build the tree from the data nodes found in the file:
+
+.. code-block:: python
+
+    from pymodaq_data.h5modules.representations import RepItem, RepresentationMode, RepresentationModeFactory
+
+    @RepresentationModeFactory.register('flat', 'All data')
+    class FlatMode(RepresentationMode):
+        def build(self, infos, semantics):
+            return RepItem('All', children=[RepItem(i.label, i.path) for i in infos if i.kind == 'data'])
+
+Set ``needs_annotations = True`` on a mode that only makes sense for annotated data, to hide it otherwise.
