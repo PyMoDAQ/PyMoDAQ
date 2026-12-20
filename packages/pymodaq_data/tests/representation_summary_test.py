@@ -126,3 +126,29 @@ def test_summary_includes_the_navigation_axes_saved_in_the_root_group(tmp_path):
                     and n.attrs['CLASS'] != 'GROUP' and 'data_type' in n.attrs.attrs_name
                     and str(n.attrs['data_type']) == 'data')
         assert 'pos: 5' in node_summary(node).shape_text()
+
+
+def test_navigation_axes_are_checked_against_the_data():
+    from pymodaq_data.h5modules.representations import DataInfo, data_summary
+    scan = [DataInfo('/RawData/scan/NavAxes/Axis00', 'pos', kind='axis',
+                     attrs={'label': 'pos', 'size': 5, 'index': 0, 'offset': 0., 'scaling': 1.}),
+            DataInfo('/RawData/scan/NavAxes/Axis01', 'other', kind='axis',
+                     attrs={'label': 'other', 'size': 3, 'index': 1, 'offset': 0., 'scaling': 1.})]
+    fits = DataInfo('/RawData/scan/Det/Data1D/CH00/Data00', 'CH00',
+                    attrs={'shape': (5, 10), 'nav_indexes': (0,), 'title': 'd'})
+    wrong_size = DataInfo('/RawData/scan/Det2/Data1D/CH00/Data00', 'CH00',
+                          attrs={'shape': (4, 10), 'nav_indexes': (0,), 'title': 'd2'})
+    not_nav = DataInfo('/RawData/scan/Det3/Data1D/CH00/Data00', 'CH00',
+                       attrs={'shape': (5, 10), 'nav_indexes': (), 'title': 'd3'})
+    assert [a.label for a in data_summary(fits, scan).axes if a.navigation] == ['pos']
+    assert not [a for a in data_summary(wrong_size, scan).axes if a.label == 'pos']
+    assert not [a for a in data_summary(not_nav, scan).axes if a.label == 'pos']
+
+
+def test_navigation_axes_saved_in_the_group_of_the_data():
+    from pymodaq_data.h5modules.representations import DataInfo, data_summary
+    data = DataInfo('/RawData/Det/DataND/CH00/Data00', 'CH00',
+                    attrs={'shape': (5, 10), 'nav_indexes': (0,), 'title': 'd'})
+    nav = DataInfo('/RawData/Det/DataND/CH00/NavAxes/Axis00', 'pos', kind='axis',
+                   attrs={'label': 'pos', 'size': 5, 'index': 0, 'offset': 0., 'scaling': 1.})
+    assert [a.label for a in data_summary(data, [nav]).axes if a.navigation] == ['pos']

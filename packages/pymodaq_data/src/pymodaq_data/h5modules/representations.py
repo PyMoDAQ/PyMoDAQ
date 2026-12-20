@@ -407,14 +407,21 @@ def data_summary(info: DataInfo, infos: Iterable[DataInfo] = ()):
     infos = [other for other in infos if other.kind == 'axis']
     parent = info.path.rsplit('/', 1)[0]
     axes = [_axis_summary(other.attrs, other.label) for other in infos if other.path.rsplit('/', 1)[0] == parent]
-    ancestor = parent
-    while ancestor:  # up to the root group (path '', its NavAxes group is '/NavAxes')
-        ancestor = ancestor.rsplit('/', 1)[0]
+    attrs = {str(k).lower(): v for k, v in info.attrs.items()}
+    shape = tuple(int(n) for n in attrs.get('shape', ()))
+    nav_indexes = tuple(int(n) for n in attrs.get('nav_indexes', ()))
+    ancestor = parent  # the group of the data, then up to the root group (path '', its NavAxes group is '/NavAxes')
+    while True:
         nav_axes = [_axis_summary(other.attrs, other.label) for other in infos
                     if other.path.rsplit('/', 1)[0] == f'{ancestor}/{NAV_AXES_GROUP}']
-        if nav_axes:
-            axes += nav_axes
+        if nav_axes:  # those shared by the data below: keep the ones that fit this data
+            known = {axis.index for axis in axes}
+            axes += [axis for axis in nav_axes if axis.index in nav_indexes and axis.index not in known
+                     and axis.index < len(shape) and shape[axis.index] == axis.size]
             break
+        if not ancestor:
+            break
+        ancestor = ancestor.rsplit('/', 1)[0]
     axes.sort(key=lambda a: a.index)
     return DataSummary.from_attributes(info.attrs, axes)
 
@@ -433,7 +440,7 @@ def node_summary(node):
                 if n.attrs['CLASS'] != 'GROUP' and 'data_type' in n.attrs.attrs_name
                 and str(n.attrs['data_type']) == 'axis']
     siblings = axis_infos(node.parent_node)
-    ancestor = node.parent_node.parent_node
+    ancestor = node.parent_node
     while ancestor is not None:  # the navigation axes (scan axes) are saved in the NavAxes group of an ancestor
         children = ancestor.children() if ancestor.attrs['CLASS'] == 'GROUP' else {}
         if NAV_AXES_GROUP in children:
