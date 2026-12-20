@@ -438,7 +438,7 @@ Slicing and selecting by label
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Slicing keeps the units, the name, the origin and the other attributes. The result is derived from the acquisition, so
-slicing a ``DataRaw`` gives a ``DataCalculated`` (a ``DataCalculated`` or a ``DataFromRoi`` keeps its class).
+any sliced data (a ``DataRaw``, a ``DataFromRoi``...) is a ``DataCalculated``.
 ``isig``/``inav`` select with indexes, ``vsig``/``vnav`` with values, and ``sel``/``isel`` do the same by axis label
 (a tuple is an inclusive range, ``None`` an open end):
 
