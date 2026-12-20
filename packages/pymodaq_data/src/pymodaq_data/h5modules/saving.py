@@ -28,7 +28,7 @@ from pymodaq_utils.warnings import deprecation_msg
 
 from .backends import (H5Backend, backends_available, SaveType, InvalidSave, InvalidExport,
                        Node, GroupType, InvalidDataDimension, InvalidScanType,
-                       GROUP, VLARRAY, snapshot_path)
+                       GROUP, VLARRAY, StringARRAY, snapshot_path)
 from . import browsing
 
 
@@ -290,6 +290,11 @@ class H5SaverLowLevel(H5Backend):
             self._logger_array.attrs['type'] = 'log'
         else:
             self._logger_array = self.get_node(where, name=logger)
+            if not isinstance(self._logger_array, StringARRAY):
+                # a Logger left without subdtype (interrupted h5py write) is a plain VLARRAY:
+                # appending to it would store unencoded bytes, so refuse it without touching the data
+                raise ValueError(f"Node '{logger}' in {where} is not a string array (no subdtype), "
+                                 f"it cannot be used as the log sink")
         return self._logger_array
 
     def add_log(self, msg):

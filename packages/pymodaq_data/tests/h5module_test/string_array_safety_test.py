@@ -135,3 +135,16 @@ def test_has_attr_accepts_path_string_and_node(h5saver_lowlevel):
     assert h5saver_lowlevel.has_attr('/RawData', 'TITLE')
     assert h5saver_lowlevel.has_attr(h5saver_lowlevel.raw_group, 'TITLE')
     assert h5saver_lowlevel.has_attr(h5saver_lowlevel.raw_group.node, 'TITLE')
+
+
+def test_logger_without_subdtype_is_refused_as_log_sink(h5py_saver):
+    """An interrupted h5py write can leave a Logger VLARRAY without subdtype: reopening
+    must refuse it as log sink instead of appending unencoded messages to it (#1634)."""
+    h5py = pytest.importorskip('h5py')
+    # init_file created a proper Logger: replace it with the subdtype-less VLARRAY left by an interrupted write
+    del h5py_saver.raw_group.node['Logger']
+    h5py_saver.raw_group.node.create_dataset(
+        'Logger', (0,), dtype=h5py.vlen_dtype(np.uint8), maxshape=(None,))
+
+    with pytest.raises(ValueError, match='not a string array'):
+        h5py_saver.get_set_logger(h5py_saver.raw_group)
