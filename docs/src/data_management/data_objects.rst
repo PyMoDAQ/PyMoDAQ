@@ -475,8 +475,12 @@ DataToExport 'run' (2)
 Loading from a file by name and origin
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Both the name and the origin are optional, and the whole file is searched. With ``all_matches=True`` a
-``DataToExport`` with none, one or several data is returned:
+Both the name and the origin are optional, and the whole file is searched (recursively, from ``where='/'`` by
+default). ``load_dwa_from_name_origin`` returns one ``DataWithAxes``: the search stops at the first matching data, in
+the order of the file tree, and a ``NameError`` is raised if there is none. This is expected: it does not look for
+other matching data, so give enough information (name and origin) to select the one you want.
+``load_dte_from_name_origin`` searches the whole tree and always returns a ``DataToExport`` with none, one or several
+data:
 
 >>> with DataLoader('scan_000.h5') as loader:
 ...     dwa = loader.load_dwa_from_name_origin('spectro')

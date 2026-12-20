@@ -37,6 +37,6 @@ Draft from the 2026-10-24 design grilling. It is meant to go in `packages/pymoda
 
 ## Loading and browsing
 
-- **Loading by name/origin**: `DataLoader.load_dwa_from_name_origin(name=None, origin=None)` returns one `DataWithAxes` (the first match, with a warning if there are others, `NameError` if there is none) and `DataLoader.load_dte_from_name_origin(name=None, origin=None)` always returns a `DataToExport` (empty if nothing matches). Name and origin are optional (any) and the whole file is searched (recursively, from `where='/'`). Both use the generic `DataLoader.load_data_from_name_origin(..., all_matches=False)`.
+- **Loading by name/origin**: `DataLoader.load_dwa_from_name_origin(name=None, origin=None)` returns one `DataWithAxes` (the search stops at the first match, in the order of the file tree, `NameError` if there is none: expected, other matches are not looked for) and `DataLoader.load_dte_from_name_origin(name=None, origin=None)` always returns a `DataToExport` (empty if nothing matches). Name and origin are optional (any) and the whole file is searched (recursively, from `where='/'`). Both use the generic `DataLoader.load_data_from_name_origin(..., all_matches=False)`.
 - **Representation mode**: a way to organise the data of a file in the H5Browser tree or in `build_tree`: `hdf5`, `concept`, `module`, `quantity`.
 - **Summary**: `DataSummary`, what a data holds (class, units, axes, shape). It is built from a loaded object (repr) or from the h5 attributes of a node without loading it (browser summary column and panel).
