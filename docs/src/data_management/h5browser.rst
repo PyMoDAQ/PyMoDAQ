@@ -92,14 +92,16 @@ Besides the HDF5 hierarchy, the tree can be shown *By concept*, *By module* (the
 the data, then the data name) or *By quantity and unit*. The *Summary* column, and the panel under the tree for the
 selected data, tell the shape, the axes and the units of the data without loading it.
 
-A right click on a data gives *Copy Python snippet*, the code to load it in a script or a notebook:
+A right click on a data gives *Copy Python snippet*, the code to load it in a script or a notebook. The search starts
+from the group holding the selected data (``where``), so the right one is loaded even if other data of the file have
+the same name and origin:
 
 .. code-block:: python
 
     from pymodaq_data.h5modules.data_saving import DataLoader
 
     with DataLoader('scan_000.h5') as loader:
-        dwa = loader.load_dwa_from_name_origin('spectro', 'Spectrometer')
+        dwa = loader.load_dwa_from_name_origin('spectro', 'Spectrometer', where='/RawData/scan_000/Data0D')
 
 The same trees are available from a script:
 
