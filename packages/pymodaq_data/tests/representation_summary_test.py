@@ -119,7 +119,7 @@ def test_summary_includes_the_navigation_axes_saved_in_the_root_group(tmp_path):
         data_saver.add_data(group, DataToExport('x', data=[dwa]), indexes=(0,))
     saver.close_file()
     tree = build_tree(path, 'module')
-    leaf = next(i for i in tree.walk() if i.path)
+    leaf = next(i for i in tree.walk() if i.path and i.file_path and not i.children)
     assert 'pos: 5' in leaf.summary and 'wl' in leaf.summary
     with DataLoader(path) as loader:
         node = next(n for n in loader.walk_nodes('/') if getattr(n, 'attrs', None) is not None
@@ -152,3 +152,57 @@ def test_navigation_axes_saved_in_the_group_of_the_data():
     nav = DataInfo('/RawData/Det/DataND/CH00/NavAxes/Axis00', 'pos', kind='axis',
                    attrs={'label': 'pos', 'size': 5, 'index': 0, 'offset': 0., 'scaling': 1.})
     assert [a.label for a in data_summary(data, [nav]).axes if a.navigation] == ['pos']
+
+
+def test_module_mode_lists_the_modules_that_saved_settings_but_no_data(tmp_path):
+    path = tmp_path / 'scan_act.h5'
+    saver = H5SaverLowLevel(backend='h5py')
+    saver.init_file(file_name=path, new_file=True)
+    det = saver.add_det_group(saver.raw_group, title='Spectrometer', settings_as_xml='<settings/>')
+    saver.add_act_group(saver.raw_group, title='Stage', settings_as_xml='<settings/>')
+    spectro = DataRaw('spectro', data=[np.arange(4.)], origin='Spectrometer')
+    with DataToExportSaver(saver) as data_saver:
+        data_saver.add_data(det, DataToExport('x', data=[spectro]))
+    saver.close_file()
+    tree = build_tree(path, 'module')
+    assert [m.label for m in tree.children] == ['Spectrometer', 'Stage']
+    stage = tree.find('Stage')
+    assert stage.path == stage.group_path and stage.path.startswith('/RawData/') and not stage.children
+    assert tree.find('Spectrometer').find('spectro').group_path == tree.find('Spectrometer').group_path
+    with pytest.raises(ValueError):
+        stage.load()  # no data to load below an actuator
+    assert tree.find('Spectrometer').load() is not None
+
+
+def test_other_modes_ignore_the_module_groups(tmp_path):
+    path = tmp_path / 'scan_act2.h5'
+    saver = H5SaverLowLevel(backend='h5py')
+    saver.init_file(file_name=path, new_file=True)
+    saver.add_act_group(saver.raw_group, title='Stage', settings_as_xml='<settings/>')
+    saver.close_file()
+    for mode in ('concept', 'quantity'):
+        assert not [i for i in build_tree(path, mode).walk() if i.label == 'Stage']
+
+
+def test_long_labels_are_shortened_with_the_full_label_in_the_tooltip(tmp_path):
+    from pymodaq_data.h5modules.representations import shorten
+    from pymodaq_data.h5modules.representations.summaries import MAX_LABEL
+    from pymodaq_data.h5modules.representations import HIERARCHY_MODE
+    assert shorten('short', 24) == 'short' and shorten('x' * 30, 10) == 'x' * 9 + '…' and shorten('x' * 30, 0) == 'x' * 30
+    path = tmp_path / 'long.h5'
+    saver = H5SaverLowLevel(backend='h5py')
+    saver.init_file(file_name=path, new_file=True)
+    det = saver.add_det_group(saver.raw_group, title='Spectrometer', settings_as_xml='<settings/>')
+    long_label = 'elapsed time since the start of the scan'
+    dwa = DataRaw(long_label, data=[np.arange(4.)], origin='Spectrometer', labels=[long_label])
+    with DataToExportSaver(saver) as data_saver:
+        data_saver.add_data(det, DataToExport('x', data=[dwa]))
+    saver.close_file()
+    for mode in ('module', 'concept', 'quantity'):
+        leaves = [i for i in build_tree(path, mode).walk() if i.path and i.path.endswith('Data00')]
+        assert leaves and all(len(i.label) < len(long_label) for i in leaves)
+        if mode != 'module':  # the module mode names the data after the title of the data
+            assert all('…' in i.label and long_label in i.tooltip and i.path in i.tooltip for i in leaves)
+    hierarchy = [i for i in build_tree(path, HIERARCHY_MODE).walk() if i.path and i.path.endswith('Data00')]
+    assert hierarchy and all(len(i.label) <= len('Data00 · ') + MAX_LABEL and long_label in i.tooltip
+                             for i in hierarchy)

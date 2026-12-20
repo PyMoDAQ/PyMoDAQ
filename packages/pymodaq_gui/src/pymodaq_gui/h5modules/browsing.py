@@ -54,8 +54,10 @@ def rep_item_to_qtree(item: representations.RepItem) -> QtWidgets.QTreeWidgetIte
     """Convert a RepItem tree into a QTreeWidgetItem tree with the same columns as h5tree_to_QTree:
     [name, summary, h5 path], the path being empty for items that do not stand for a node."""
     qitem = QtWidgets.QTreeWidgetItem([item.label, item.summary, item.path or ''])
-    if item.tooltip:
-        qitem.setToolTip(0, item.tooltip)
+    qitem.setData(0, Qt.UserRole, item.group_path)  # the group of the module, where its settings are saved
+    tooltip = '\n'.join(t for t in (item.tooltip, item.summary) if t)  # the summary is not displayed in the tree
+    if tooltip:
+        qitem.setToolTip(0, tooltip)
     for child in item.children:
         qitem.addChild(rep_item_to_qtree(child))
     return qitem
@@ -89,6 +91,7 @@ class View(QObject):
         # self.ui.h5file_tree = TreeLayout(Form,col_counts=2,labels=["Node",'Pixmap'])
         self.h5file_tree = TreeLayout(widget, col_counts=2, labels=["Node", "Summary"])
         self.h5file_tree.tree.setMinimumWidth(300)
+        self.h5file_tree.tree.setColumnHidden(1, True)  # the summary is in the tooltip and the summary panel
 
         self.h5file_tree.item_clicked_sig.connect(self.item_clicked_sig.emit)
         self.h5file_tree.item_double_clicked_sig.connect(self.item_double_clicked_sig.emit)
@@ -137,6 +140,11 @@ class View(QObject):
 
     def current_node_path(self):
         return self.h5file_tree.current_node_path()
+
+    def current_group_path(self) -> str:
+        """Path of the group of the module that saved the selected item (where its settings are), '' if unknown"""
+        item = self.h5file_tree.tree.currentItem()
+        return str(item.data(0, Qt.UserRole) or '') if item is not None else ''
 
     def add_actions(self, actions: List[QtWidgets.QAction]):
         for action in actions:
@@ -599,6 +607,10 @@ class H5Browser(CustomApp):
                 return
 
             attr_dict, settings, scan_settings, pixmaps = self.h5utils.get_h5_attributes(self.current_node_path)
+            group_path = self.view.current_group_path()
+            if not settings and scan_settings is None and group_path and group_path != self.current_node_path:
+                # a data (or a representation not showing groups): the settings are those of its module
+                _, settings, scan_settings, _ = self.h5utils.get_h5_attributes(group_path)
 
             for child in self.settings_attributes.settings.children():
                 child.remove()

@@ -278,7 +278,8 @@ def test_summary_snippet_and_column(qtbot, h5_path):
         return found
 
     items = data_items()
-    assert items and all(item.text(1) for item in items)  # the summary column is filled without loading data
+    assert tree.isColumnHidden(1)  # the summary does not take room in the tree...
+    assert items and all(item.text(1) and item.text(1) in item.toolTip(0) for item in items)  # ...it is in the tooltip
     tree.setCurrentItem(items[0])
     assert not browser.view.summary_label.isHidden()
     assert browser.get_action('copy_snippet').isEnabled()
