@@ -417,7 +417,7 @@ def python_snippet(file: str, name: str, origin: str = '') -> str:
     origin_arg = f', {origin!r}' if origin else ''
     return ('from pymodaq_data.h5modules.data_saving import DataLoader\n\n'
             f'with DataLoader({str(file)!r}) as loader:\n'
-            f'    dwa = loader.load_data_from_name_origin({name!r}{origin_arg})\n')
+            f'    dwa = loader.load_dwa_from_name_origin({name!r}{origin_arg})\n')
 
 
 def _leaf(info: DataInfo, multi_file: bool, with_group: bool = False) -> RepItem:

@@ -284,7 +284,7 @@ def test_summary_snippet_and_column(qtbot, h5_path):
     assert browser.get_action('copy_snippet').isEnabled()
     browser.copy_python_snippet()
     snippet = QtWidgets.QApplication.clipboard().text()
-    assert 'load_data_from_name_origin(' in snippet and str(h5_path) in snippet
+    assert 'load_dwa_from_name_origin(' in snippet and str(h5_path) in snippet
     exec(compile(snippet, 'snippet', 'exec'), {})  # the snippet runs
 
     tree.setCurrentItem(tree.topLevelItem(0))  # a grouping item: no summary, no snippet
