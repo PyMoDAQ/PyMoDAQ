@@ -196,3 +196,12 @@ def test_close_all_without_dashboard_only_closes_the_extension(close_all, qtbot)
     extension = Ext(DockArea(), None)
 
     assert extension.quit_fun() is True
+
+
+def test_an_unused_legacy_logger_quits_without_error(caplog):
+    """No logger was chosen: there is nothing to close"""
+    from pymodaq.extensions.daq_logger.daq_logger_legacy import DAQ_Logger
+
+    with loaded_extension(DAQ_Logger) as (dashboard, logger):
+        assert logger.logger is None
+    assert not [record for record in caplog.records if record.levelname in ('ERROR', 'CRITICAL')]
