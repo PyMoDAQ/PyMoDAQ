@@ -35,3 +35,30 @@ def test_a_scan_does_not_keep_the_dashboard_alive(qtbot):
     QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
     gc.collect()
     assert gone() is None
+
+
+def test_a_stop_after_the_end_of_a_scan_does_nothing_wrong(qtbot):
+    """As at the end of a batch: the saver worker of the scan is gone, the stop does not touch it"""
+    with loaded_extension(DAQScan) as (dashboard, scan):
+        scan.show_file_attributes = lambda *args: True
+        run_a_1d_scan(qtbot, dashboard, scan)
+        acquisition = scan.scan_acquisition
+        qtbot.waitUntil(lambda: not acquisition.settings['saver_worker', 'worker_running'], timeout=10000)
+
+        acquisition.stop()
+
+        assert acquisition.saver_worker is None
+
+
+def test_a_stop_after_the_end_of_a_scan_ends_the_saving_once(qtbot):
+    with loaded_extension(DAQScan) as (dashboard, scan):
+        scan.show_file_attributes = lambda *args: True
+        run_a_1d_scan(qtbot, dashboard, scan)
+        acquisition = scan.scan_acquisition
+        qtbot.waitUntil(lambda: not acquisition.settings['saver_worker', 'worker_running'], timeout=10000)
+        terminated = []
+        acquisition.workers_terminated.connect(lambda: terminated.append(True))
+
+        acquisition.stop()
+
+        assert not terminated
