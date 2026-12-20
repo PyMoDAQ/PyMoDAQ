@@ -1425,8 +1425,12 @@ class DataLoader:
             nodes = unique
 
         if all_matches:
-            return DataToExport('Loaded data', data=[self.load_data(node, with_bkg=with_bkg, load_all=load_all)
-                                                     for node in nodes])
+            loaded = [self.load_data(node, with_bkg=with_bkg, load_all=load_all) for node in nodes]
+            origins = [dwa.origin for dwa in loaded]
+            dte = DataToExport('Loaded data', data=loaded)
+            for dwa, origin_ in zip(loaded, origins):  # DataToExport gives its name to data without origin
+                dwa.origin = origin_
+            return dte
         if not nodes:
             raise NameError(f'No dwa matching this name: {name} and origin: {origin} hanging from {where}')
         if len(nodes) > 1:

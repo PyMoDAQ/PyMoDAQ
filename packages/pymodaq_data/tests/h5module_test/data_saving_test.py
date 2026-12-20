@@ -1114,6 +1114,9 @@ class TestDataLoader:
                 first = data_loader.load_data_from_name_origin(origin=dte[0].origin)
                 assert isinstance(first, DataWithAxes)
 
+                # an empty origin is kept (not replaced by the name of the container)
+                for d in loaded:
+                    assert d.origin == dte[0].origin
                 # nothing matching
                 assert len(data_loader.load_data_from_name_origin('nope', all_matches=True)) == 0
                 with pytest.raises(NameError):
