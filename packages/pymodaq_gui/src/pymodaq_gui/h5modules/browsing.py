@@ -786,22 +786,24 @@ class H5Browser(CustomApp):
             if self.h5utils.h5file is not None:
                 self.view.clear()
                 base_node = self.h5utils.root()
+                infos = representations.data_infos(base_node, Path(self.h5utils.h5_file_name or '').stem)
+                modes = representations.mode_names(infos)  # no ontology mode if nothing is annotated
                 self.view.set_modes([(HIERARCHY_MODE, 'HDF5 hierarchy')] +
-                                    [(name, representations.mode_title(name)) for name in representations.mode_names()],
-                                    self.mode)
+                                    [(name, representations.mode_title(name)) for name in modes], self.mode)
                 known = [(name, name) for name in representations.semantics_names()]
                 files = self._ontology_files()
                 if self.semantics_key not in [NO_SEMANTICS] + [name for name, _ in known] + files:
                     files.append(self.semantics_key)  # current choice, even if not stored
                 known += [(file, Path(file).name) for file in files]
                 self.view.set_semantics_choices([(NO_SEMANTICS, 'No ontology')] + known, self.semantics_key)
-                self.view.semantics_combo.setEnabled(self.mode != HIERARCHY_MODE)
-                if self.mode == HIERARCHY_MODE or self.mode not in representations.mode_names():
+                self.view.semantics_combo.setEnabled(  # only the ontology modes use it
+                    self.mode in modes and getattr(representations.RepresentationModeFactory.create(self.mode),
+                                                   'needs_annotations', False))
+                if self.mode == HIERARCHY_MODE or self.mode not in modes:
                     base_tree_item, pixmap_items = h5tree_to_QTree(base_node)
                     self.view.add_base_item(base_tree_item)
                     self.view.add_widget_to_tree(pixmap_items)
                 else:
-                    infos = representations.data_infos(base_node, Path(self.h5utils.h5_file_name or '').stem)
                     embedded = representations.embedded_semantics(base_node, self._embedded_error)  # saved in the file
                     semantics = (representations.CompositeSemantics([p for p in (self._semantics, embedded) if p])
                                  if embedded else self._semantics)

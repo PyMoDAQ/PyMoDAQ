@@ -206,3 +206,23 @@ def test_long_labels_are_shortened_with_the_full_label_in_the_tooltip(tmp_path):
     hierarchy = [i for i in build_tree(path, HIERARCHY_MODE).walk() if i.path and i.path.endswith('Data00')]
     assert hierarchy and all(len(i.label) <= len('Data00 · ') + MAX_LABEL and long_label in i.tooltip
                              for i in hierarchy)
+
+
+def test_ontology_modes_are_left_out_when_nothing_is_annotated(tmp_path):
+    from pymodaq_data.h5modules.representations import mode_names, data_infos, has_annotations, QUANTITY_KIND
+    from pymodaq_data.h5modules.browsing import H5BrowserUtil
+    path = tmp_path / 'plain.h5'
+    saver = H5SaverLowLevel(backend='h5py')
+    saver.init_file(file_name=path, new_file=True)
+    det = saver.add_det_group(saver.raw_group, title='Spectrometer', settings_as_xml='<settings/>')
+    with DataToExportSaver(saver) as data_saver:
+        data_saver.add_data(det, DataToExport('x', data=[DataRaw('a', data=[np.arange(4.)], origin='Spectrometer')]))
+    saver.close_file()
+    h5 = H5BrowserUtil(backend='h5py')
+    h5.init_file(file_name=path, new_file=False, mode='r')
+    infos = data_infos(h5.root(), 'plain')
+    h5.close_file()
+    assert not has_annotations(infos)
+    assert mode_names(infos) == ['module'] and set(mode_names()) >= {'concept', 'quantity', 'module'}
+    infos[0].attrs[QUANTITY_KIND] = 'qudt:Time'
+    assert has_annotations(infos) and set(mode_names(infos)) >= {'concept', 'quantity', 'module'}

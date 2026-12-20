@@ -15,7 +15,8 @@ Modes from other packages are loaded from the ``pymodaq.h5_representations`` ent
 from abc import ABC, abstractmethod
 from typing import Callable, Dict, List, Optional, Union
 
-from pymodaq_data.h5modules.representations.items import DataInfo, RepItem, logger
+from pymodaq_data.h5modules.representations.items import DataInfo, RepItem, logger, SEMANTIC_IRI, QUANTITY_KIND, \
+    UNIT_IRI
 from pymodaq_data.h5modules.representations.semantics import SemanticsBase, _load_entry_points
 
 
@@ -23,6 +24,7 @@ class RepresentationMode(ABC):
     """A way to arrange the data nodes of one or several files in a tree"""
     name: str = ''
     title: str = ''
+    needs_annotations: bool = False  # True for a mode organising the data by their ontology annotations
 
     @abstractmethod
     def build(self, infos: List[DataInfo], semantics: SemanticsBase) -> RepItem:
@@ -69,10 +71,15 @@ class RepresentationModeFactory:
         return inner_wrapper
 
     @classmethod
-    def names(cls) -> List[str]:
-        """Names of the registered modes (also loads those declared by entry points)"""
+    def names(cls, infos: Optional[List[DataInfo]] = None) -> List[str]:
+        """Names of the registered modes (also loads those declared by entry points).
+
+        If ``infos`` is given, the modes that organise the data by their annotations are left out when no data
+        node is annotated (they would show everything as unannotated)"""
         _load_entry_points()
-        return list(cls.builders)
+        if infos is None or has_annotations(infos):
+            return list(cls.builders)
+        return [name for name, mode in cls.builders.items() if not getattr(mode, 'needs_annotations', False)]
 
     @classmethod
     def title(cls, name: str) -> str:
@@ -101,9 +108,15 @@ def register_mode(name: str, title: str = ''):
     return RepresentationModeFactory.register(name, title)
 
 
-def mode_names() -> List[str]:
-    """Names of the registered modes (also loads those declared by entry points)"""
-    return RepresentationModeFactory.names()
+def has_annotations(infos: List[DataInfo]) -> bool:
+    """Whether at least one data or axis node carries an ontology annotation (concept, quantity kind or unit)"""
+    return any(info.attrs.get(key) for info in infos for key in (SEMANTIC_IRI, QUANTITY_KIND, UNIT_IRI))
+
+
+def mode_names(infos: Optional[List[DataInfo]] = None) -> List[str]:
+    """Names of the registered modes (also loads those declared by entry points), without the modes needing
+    annotations if ``infos`` is given and none of them is annotated"""
+    return RepresentationModeFactory.names(infos)
 
 
 def mode_title(name: str) -> str:

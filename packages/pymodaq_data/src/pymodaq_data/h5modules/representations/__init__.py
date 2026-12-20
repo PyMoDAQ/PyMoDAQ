@@ -27,7 +27,7 @@ from pymodaq_data.h5modules.representations.semantics import (  # noqa: F401
 from pymodaq_data.h5modules.representations.summaries import (  # noqa: F401
     explicit_node_name, shorten, main_group, main_group_path, data_summary, node_summary, python_snippet)
 from pymodaq_data.h5modules.representations.modes import (  # noqa: F401
-    RepresentationMode, RepresentationModeFactory, register_mode, mode_names, mode_title, build_mode)
+    RepresentationMode, RepresentationModeFactory, register_mode, mode_names, mode_title, build_mode, has_annotations)
 from pymodaq_data.h5modules.representations.modes.concept import ConceptMode, concept_mode  # noqa: F401
 from pymodaq_data.h5modules.representations.modes.quantity import QuantityMode, quantity_mode  # noqa: F401
 from pymodaq_data.h5modules.representations.modes.module import ModuleMode, module_mode  # noqa: F401

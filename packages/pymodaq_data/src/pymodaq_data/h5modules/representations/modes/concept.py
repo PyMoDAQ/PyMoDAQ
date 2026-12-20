@@ -9,6 +9,7 @@ from pymodaq_data.h5modules.representations.semantics import SemanticsBase
 
 @RepresentationModeFactory.register('concept', 'By concept')
 class ConceptMode(RepresentationMode):
+    needs_annotations = True
     """Data grouped by what they are (``semantic_iri``), under their more general concepts if the active
     semantics provider knows them."""
 

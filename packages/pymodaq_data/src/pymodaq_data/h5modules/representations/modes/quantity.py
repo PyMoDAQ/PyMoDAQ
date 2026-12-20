@@ -42,6 +42,7 @@ def _by_quantity_and_unit(infos: List[DataInfo], semantics: SemanticsBase, make_
 
 @RepresentationModeFactory.register('quantity', 'By quantity and unit')
 class QuantityMode(RepresentationMode):
+    needs_annotations = True
     """Data grouped by quantity kind, then by unit; the axes are in a separate 'Axes' branch grouped the
     same way, each telling which data it belongs to and whether it is a signal or a navigation axis."""
 
