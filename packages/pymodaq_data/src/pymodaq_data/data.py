@@ -3357,24 +3357,22 @@ class DataWithAxes(DataBase, SerializableBase):
         return self._derived_from_slicing(new_arrays_data, new_errors_data, axes, tuple(nav_indexes), distribution)
 
     def _derived_from_slicing(self, arrays, errors, axes, nav_indexes, distribution) -> 'DataWithAxes':
-        """The data obtained by slicing this one. It is derived from the data, not an acquisition: a ``DataRaw``
-        (or a ``DataFromPlugins``) gives a ``DataCalculated``, the other kinds (``DataCalculated``,
-        ``DataFromRoi``...) are kept. It keeps what describes the data: name, origin, units, labels, timestamp,
-        averaging and the extra attributes.
+        """The data obtained by slicing this one. It is derived from the data, not an acquisition: whatever the kind
+        of this data (``DataRaw``, ``DataFromPlugins``, ``DataFromRoi``...), the result is a ``DataCalculated``. It
+        keeps what describes the data: name, origin, units, labels, timestamp, averaging and the extra attributes.
 
         The extra attributes controlling the plotting and the saving by the modules (do_plot, do_save) are not
         propagated.
         """
-        klass = DataCalculated if isinstance(self, DataRaw) else self.__class__
-        data = klass(self.name,
-                     data=arrays,
-                     errors=errors,
-                     nav_indexes=tuple(nav_indexes),
-                     axes=axes,
-                     source=DataSource.calculated, origin=self.origin,
-                     labels=self.labels[:],
-                     units=self.units,
-                     distribution=distribution)
+        data = DataCalculated(self.name,
+                              data=arrays,
+                              errors=errors,
+                              nav_indexes=tuple(nav_indexes),
+                              axes=axes,
+                              origin=self.origin,
+                              labels=self.labels[:],
+                              units=self.units,
+                              distribution=distribution)
         data.timestamp = self.timestamp
         data.averaged = self.averaged
         data.n_averaged = self.n_averaged

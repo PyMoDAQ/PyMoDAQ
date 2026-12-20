@@ -138,9 +138,9 @@ class TestReviewedCases:
         return DataRaw('d', data=[array], axes=axes, nav_indexes=labels_nav, **kwargs)
 
     def test_slicing_data_from_roi(self):
-        from pymodaq_data.data import DataFromRoi
+        from pymodaq_data.data import DataFromRoi, DataCalculated
         sliced = DataFromRoi('r', data=[np.arange(3.)]).isig[:2]
-        assert isinstance(sliced, DataFromRoi)
+        assert type(sliced) is DataCalculated  # any sliced data is a calculated one
 
     def test_sliced_data_is_calculated_and_control_attributes_are_not_propagated(self):
         dwa = self.make(np.random.rand(3, 4))
@@ -174,12 +174,12 @@ class TestReviewedCases:
 
 
 class TestSlicingGivesCalculatedData:
-    def test_raw_becomes_calculated_and_calculated_kinds_are_kept(self):
+    def test_any_sliced_data_is_calculated(self):
         raw = data_mod.DataRaw('r', data=[np.arange(6.).reshape(2, 3)], units='V',
                                axes=[data_mod.Axis('y', data=np.arange(2.)), data_mod.Axis('x', data=np.arange(3.))])
         sliced = raw.isig[:, 1:]
         assert type(raw) is data_mod.DataRaw and raw.source.name == 'raw'
         assert type(sliced) is data_mod.DataCalculated and sliced.source.name == 'calculated'
         roi = data_mod.DataFromRoi('roi', data=[np.arange(6.).reshape(2, 3)])
-        assert type(roi.isig[0:1, :]) is data_mod.DataFromRoi
+        assert type(roi.isig[0:1, :]) is data_mod.DataCalculated and type(roi) is data_mod.DataFromRoi
         assert type(sliced.isig[0:1, :]) is data_mod.DataCalculated
