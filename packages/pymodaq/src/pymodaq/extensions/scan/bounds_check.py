@@ -16,7 +16,7 @@ from typing import Optional, Sequence
 import numpy as np
 from qtpy import QtWidgets
 
-__all__ = ['OutOfBounds', 'find_out_of_bounds', 'OutOfBoundsDialog', 'describe']
+__all__ = ['OutOfBounds', 'find_out_of_bounds', 'sends_its_positions', 'OutOfBoundsDialog', 'describe']
 
 
 @dataclass
@@ -32,6 +32,15 @@ class OutOfBounds:
 def bounds_of(actuator) -> Optional[tuple[float, float]]:
     method = getattr(actuator, 'bounds', None)
     return method() if callable(method) else None
+
+
+def sends_its_positions(scanner) -> bool:
+    """Whether *scanner* sends its actuators its ``positions`` (ScannerBase's ``data_actuator_at``); one that
+    reimplements it may send them other values (see ScannerBase.data_actuator_at), so its positions say nothing of
+    the moves"""
+    from pymodaq.utils.scanner.scan_factory import ScannerBase
+    method = getattr(type(scanner), 'data_actuator_at', None)
+    return method is None or method is ScannerBase.data_actuator_at
 
 
 def find_out_of_bounds(actuators: Sequence, positions: Optional[np.ndarray]) -> list[OutOfBounds]:

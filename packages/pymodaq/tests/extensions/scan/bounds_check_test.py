@@ -1,15 +1,19 @@
 # -*- coding: utf-8 -*-
 """The scan's positions checked against its actuators' bounds before it starts"""
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock, call
 
 import numpy as np
 import pytest
 from qtpy import QtWidgets
 
 from pymodaq.extensions.scan import bounds_check
-from pymodaq.extensions.scan.bounds_check import OutOfBoundsDialog, describe, find_out_of_bounds
+from pymodaq.extensions.scan.bounds_check import (OutOfBoundsDialog, describe, find_out_of_bounds,
+                                                  sends_its_positions)
 from pymodaq.extensions.scan.daq_scan import DAQScan
+from pymodaq.utils.scanner.scan_factory import ScannerBase
+from pymodaq.utils.scanner.scanners._1d_scanners import Scan1DLinear
+from pymodaq_utils.utils import ThreadCommand
 
 
 class Actuator:
@@ -69,7 +73,7 @@ def scan():
     """What DAQScan._check_bounds uses of a DAQScan"""
     x, y = Actuator('x', (0, 10)), Actuator('y')
     app = SimpleNamespace(modules_manager=SimpleNamespace(actuators=[x, y]),
-                          scanner=SimpleNamespace(positions=grid([0, 20], [0, 1])),
+                          scanner=SimpleNamespace(positions=grid([0, 20], [0, 1]), scanner=SimpleNamespace()),
                           _show_popups=True, batch_started=False, mainwindow=None, _bounds_ignored=[],
                           update_status=Mock())
     app._restore_bounds = lambda: DAQScan._restore_bounds(app)
@@ -108,15 +112,6 @@ class TestCheckBounds:
         DAQScan._restore_bounds(app)  # at Scan_done
         assert x.enabled_calls == [False, True] and app._bounds_ignored == []
 
-    def test_bounds_left_unticked_by_a_scan_that_did_not_end_are_ticked_back_at_the_next_start(
-            self, scan, monkeypatch, qtbot):
-        app, x, y = scan
-        answer(monkeypatch, True)
-        DAQScan._check_bounds(app)
-        app.scanner.positions = grid([0, 10], [0, 1])
-        assert DAQScan._check_bounds(app)
-        assert x.enabled_calls == [False, True]
-
     @pytest.mark.parametrize('popups, batch', [(False, False), (True, True)])
     def test_with_nobody_to_ask_the_scan_does_not_start(self, scan, monkeypatch, popups, batch):
         app, x, y = scan
@@ -125,3 +120,78 @@ class TestCheckBounds:
         assert not DAQScan._check_bounds(app)
         assert shown == [] and x.enabled_calls == []
         assert 'The scan does not start: x: 2 of 4' in app.update_status.call_args[0][0]
+
+    def test_a_refused_batch_ends_so_that_a_start_by_hand_asks(self, scan, monkeypatch):
+        app, x, y = scan
+        app.batch_started = True
+        assert not DAQScan._check_bounds(app)
+        assert app.batch_started is False
+
+    def test_a_scanner_sending_other_values_than_its_positions_is_not_checked(self, scan, monkeypatch):
+        app, x, y = scan
+
+        class Shaping:
+            def data_actuator_at(self, scan_index, axis_index=0):
+                ...
+        app.scanner.scanner = Shaping()
+        shown = answer(monkeypatch, False)
+        assert DAQScan._check_bounds(app) and shown == []
+
+
+def test_only_scanners_keeping_the_base_data_actuator_at_send_their_positions():
+    class Shaping(Scan1DLinear):
+        def data_actuator_at(self, scan_index, axis_index=0):
+            ...
+    assert sends_its_positions(Scan1DLinear.__new__(Scan1DLinear))
+    assert not sends_its_positions(Shaping.__new__(Shaping))
+    assert ScannerBase.data_actuator_at is Scan1DLinear.data_actuator_at
+
+
+def daq_scan(go_to_ini: bool, batch: bool = False) -> MagicMock:
+    app = MagicMock()
+    app.settings.__getitem__.side_effect = lambda key: go_to_ini if key == ('scan_options', 'go_to_ini_positions') \
+        else MagicMock()
+    app.batch_started = batch
+    return app
+
+
+class TestBoundsGivenBack:
+    """Ignored bounds are ticked back once the scan's own moves are over, before anybody else can move"""
+
+    def test_at_scan_done_after_the_return_to_the_first_point(self):
+        app = daq_scan(go_to_ini=True)
+        DAQScan.thread_status(app, ThreadCommand('Scan_done'))
+        moves = [c for c in app.mock_calls if c in (call.set_ini_positions(), call._restore_bounds())]
+        assert moves == [call.set_ini_positions(), call._restore_bounds()]
+
+    def test_at_scan_done_of_a_batch_member(self):
+        app = daq_scan(go_to_ini=False, batch=True)
+        DAQScan.thread_status(app, ThreadCommand('Scan_done'))
+        app._restore_bounds.assert_called_once()
+
+    def test_at_stop_without_a_return_move_before_the_controls_are_given_back(self):
+        app = daq_scan(go_to_ini=False)
+        DAQScan.stop_scan(app)
+        order = [c for c in app.mock_calls if c in (call._restore_bounds(), call.modules_manager.enable_modules(True))]
+        assert order == [call._restore_bounds(), call.modules_manager.enable_modules(True)]
+
+    def test_at_stop_with_a_return_move_they_wait_for_scan_done(self):
+        app = daq_scan(go_to_ini=True)
+        DAQScan.stop_scan(app)
+        app._restore_bounds.assert_not_called()
+
+    def test_at_the_next_start_when_a_scan_did_not_end(self):
+        app = daq_scan(go_to_ini=False)
+        app.update_average_option.side_effect = RuntimeError('stop here')
+        with pytest.raises(RuntimeError):
+            DAQScan.start_scan(app)
+        app._restore_bounds.assert_called_once()
+
+    def test_when_the_acquisition_fails_to_launch(self):
+        app = daq_scan(go_to_ini=False)
+        app.is_action_checked.return_value = False
+        app.set_scan.return_value = True
+        app._launch_acquisition.side_effect = OSError('no file')
+        with pytest.raises(OSError):
+            DAQScan.start_scan(app)
+        assert app._restore_bounds.call_count == 2  # at the start, then after the failure
