@@ -127,6 +127,7 @@ class ExtensionWorker(QObject):
         self._processor_worker_class: type[ProcessorWorker] = ProcessorWorker
 
         self.n_tasks: dict[str, int] = {}
+        self._n_jobs_done: dict[str, int] = {}  # per worker, the number of jobs it has told it has done
 
         self._running = False
         self.workers_terminated.connect(self._on_workers_terminated)
@@ -217,7 +218,7 @@ class ExtensionWorker(QObject):
             pass
 
         # 3 terminate the saver worker once its queue is empty
-        if self.settings[SaverWorker.worker_setting_name, 'worker_tasks'] == 0:
+        if self._pending_jobs() == 0:
             self.terminate_workers()
         else:
             self._workers_done.connect(self.terminate_workers)
@@ -236,6 +237,7 @@ class ExtensionWorker(QObject):
         # managing saver worker
         self.module_and_data_saver.h5saver = self._app.h5saver
         self.n_tasks[SaverWorker.name] = 0
+        self._n_jobs_done[SaverWorker.name] = 0
         self.saver_worker = SaverWorker(saver=self.module_and_data_saver, )
         self.thread_manager.create_thread_for_worker(SaverWorker.name, self.saver_worker)
         self.saver_worker.n_jobs_done_signal.connect(self.update_worker_ntask)
@@ -251,14 +253,25 @@ class ExtensionWorker(QObject):
         # managing processor worker
         self.module_and_data_saver.h5saver = self._app.h5saver
         self.n_tasks[self._processor_worker_class.name] = 0
+        self._n_jobs_done[self._processor_worker_class.name] = 0
         self._processor_worker = self._processor_worker_class(h5saver=self.h5_manager.h5saver, )
         self.thread_manager.create_thread_for_worker(self._processor_worker_class.name, self._processor_worker)
         self._processor_worker.n_jobs_done_signal.connect(self.update_worker_ntask)
         self.thread_manager.start_thread(self._processor_worker_class.name)
         self.settings[self._processor_worker_class.worker_setting_name, 'worker_running'] = True
 
+    def _pending_jobs(self) -> int:
+        """The number of jobs sent to the workers (``thread_manager.n_jobs``) that they have not told they have done
+
+        Not the ``worker_tasks`` setting: it is only updated when a worker has done a job, so the job sent just before
+        a stop (the last point of a scan) is not in it.
+        """
+        return sum(max(0, self.thread_manager.n_jobs.get(name, 0) - n_done)
+                   for name, n_done in self._n_jobs_done.items())
+
     @QtCore.Slot(str, int)
     def update_worker_ntask(self, worker_name: str, n_saved: int):
+        self._n_jobs_done[worker_name] = n_saved
         self.n_tasks[worker_name] = self.thread_manager.n_jobs[worker_name] - n_saved
         if worker_name in self.thread_manager.workers:
             self.settings[self.thread_manager.get_worker(worker_name).worker_setting_name, 'worker_tasks'] = (
