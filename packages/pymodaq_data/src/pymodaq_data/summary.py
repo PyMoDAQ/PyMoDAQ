@@ -140,6 +140,11 @@ class DataSummary:
         return [axis for axis in self.axes if not axis.navigation]
 
     @property
+    def distribution(self) -> str:
+        """``uniform`` (on a grid) or ``spread`` (scattered points), told always as they are read differently"""
+        return 'spread' if self.spread else 'uniform'
+
+    @property
     def is_point(self) -> bool:
         """True for the data of a detector giving one value per channel (no signal axis to tell)"""
         if not self.signal_axes:
@@ -157,12 +162,14 @@ class DataSummary:
     def one_line(self) -> str:
         """``<DataRaw 'spectro' [V] (pos: 5 | wl: 10, t: 20)>``"""
         units = f' [{self.units}]' if self.units else ''
-        return f"<{self.class_name} '{self.name}'{units} {self.shape_text()}>"
+        spread = ' spread' if self.spread else ''  # uniform is the default, only the other one is told
+        return f"<{self.class_name} '{self.name}'{units} {self.shape_text()}{spread}>"
 
     def summary_line(self) -> str:
         """``DataND (pos: 5 | wl: 10, t: 20) [V]``: what a tree needs next to the name of a data"""
         units = f' [{self.units}]' if self.units else ''
-        return f'{self.dim} {self.shape_text()}{units}'.strip()
+        spread = ' spread' if self.spread else ''
+        return f'{self.dim} {self.shape_text()}{units}{spread}'.strip()
 
     def _channels_text(self) -> str:
         n = len(self.labels)
@@ -186,7 +193,7 @@ class DataSummary:
             head += f'  from {self.origin}'
         if self.units:
             head += f'  [{self.units}]'
-        head += '  ' + '  '.join(text for text in (self.source, self.dim, 'spread' if self.spread else '') if text)
+        head += '  ' + '  '.join(text for text in (self.source, self.dim, self.distribution) if text)
         lines = [head.rstrip(), '  ' + self._channels_text()]
         rows = self._rows()
         if rows:
@@ -208,7 +215,7 @@ class DataSummary:
             title += f' from {esc(self.origin)}'
         if self.units:
             title += f' [{esc(self.units)}]'
-        details = ' &middot; '.join(esc(text) for text in (self.source, self.dim, 'spread' if self.spread else '',
+        details = ' &middot; '.join(esc(text) for text in (self.source, self.dim, self.distribution,
                                                           self._channels_text()) if text)
         rows = ''.join(f'<tr><td>{esc(title_)}</td><td>{esc(axis.label)}</td><td align="right">'
                        f'{axis.size}</td><td>{esc(axis.range_text)}</td></tr>' for title_, axis in self._rows())

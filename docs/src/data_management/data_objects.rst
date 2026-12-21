@@ -425,7 +425,7 @@ full description and a Jupyter notebook shows it as an HTML table.
 >>> dwa
 <DataRaw 'spectro' [V] (pos: 5 | wl: 10)>
 >>> print(dwa)
-DataRaw 'spectro'  from Spectrometer  [V]  raw  DataND
+DataRaw 'spectro'  from Spectrometer  [V]  raw  DataND  uniform
 1 channel: CH00
 navigation  pos    5 pts   0 … 4 mm
 signal      wl    10 pts   500 … 600 nm

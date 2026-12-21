@@ -33,7 +33,7 @@ class TestDataSummary:
 
     def test_text_gives_the_range_of_each_axis(self, spectro):
         text = str(spectro)
-        assert text.splitlines()[0] == "DataRaw 'spectro'  from Spectrometer  [V]  raw  DataND"
+        assert text.splitlines()[0] == "DataRaw 'spectro'  from Spectrometer  [V]  raw  DataND  uniform"
         assert '1 channel: CH00' in text
         assert '0 … 1 mm' in text  # the last point of the axis, not one step further
         assert '500 … 600 nm' in text
@@ -98,6 +98,8 @@ class TestSpreadAxesInSummary:
         axes = DataSummary.from_data(dwa).axes
         assert [axis.range_text for axis in axes] == ['0 … 3 mm', '1 … 5 mm']
         assert not any(axis.unsorted for axis in axes)
+        assert str(dwa).splitlines()[0].endswith('DataND  spread')
+        assert repr(dwa) == "<DataRaw 'sp' (x: 4, y: 4 | point) spread>"
 
 
 class TestDataToExportRepr:
