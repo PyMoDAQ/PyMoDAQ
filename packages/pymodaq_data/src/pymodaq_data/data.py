@@ -290,11 +290,16 @@ def _nav_indexes_from_labels(nav_indexes, axes) -> Any:
     indexes = []
     for item in nav_indexes:
         if isinstance(item, str):
-            found = [axis.index for axis in (axes or []) if getattr(axis, 'label', None) == item]
+            found = sorted({int(axis.index) for axis in (axes or []) if getattr(axis, 'label', None) == item})
             if not found:
                 raise KeyError(f"No axis labelled '{item}' for the navigation, the axes are: "
                                f"{[getattr(axis, 'label', None) for axis in (axes or [])]}")
-            indexes.append(found[0])
+            if len(found) > 1:
+                raise ValueError(f"The label '{item}' is shared by axes of several dimensions {found}: "
+                                 f"give the index of the dimension instead")
+            index = found[0]
+            if index not in indexes:  # the navigation axes of spread data share one dimension
+                indexes.append(index)
         else:
             indexes.append(item)
     return tuple(indexes)
@@ -1815,7 +1820,9 @@ class AxesManagerBase:
     @nav_indexes.setter
     def nav_indexes(self, nav_indexes: IterableType[int]):
         if isinstance(nav_indexes, Iterable):
-            nav_indexes = tuple(nav_indexes)
+            if isinstance(nav_indexes, str):
+                nav_indexes = (nav_indexes,)
+            nav_indexes = _nav_indexes_from_labels(tuple(nav_indexes), self._axes)
             valid = True
             for index in nav_indexes:
                 if index not in self.get_axes_index():
@@ -3088,12 +3095,32 @@ class DataWithAxes(DataBase, SerializableBase):
 
     @nav_indexes.setter
     def nav_indexes(self, indexes: IterableType[IndexType]):
-        """create new axis manager with new navigation indexes"""
+        """create new axis manager with new navigation indexes, given as indexes or as labels of axes"""
+        if isinstance(indexes, str):
+            indexes = (indexes,)
+        indexes = _nav_indexes_from_labels(indexes, self.axes)
         self.set_axes_manager(self.shape, axes=self.axes, nav_indexes=indexes)
         self.get_dim_from_data_axes()
 
     def get_nav_axes(self) -> List[Axis]:
         return self._am.get_nav_axes()
+
+    def get_sig_axes(self) -> List[Axis]:
+        """All the signal axes (the ones that are not navigation axes, whatever their size), counterpart of `get_nav_axes`"""
+        axes = []
+        for index in self.sig_indexes:
+            axes.extend(self._am.get_axis_from_index(index, create=True))
+        return [copy.copy(axis) for axis in axes if axis is not None]
+
+    @property
+    def nav_labels(self) -> List[str]:
+        """Labels of the navigation axes, to be used with `nav_indexes=` or `sel`/`isel`"""
+        return [axis.label for axis in self.get_nav_axes()]
+
+    @property
+    def sig_labels(self) -> List[str]:
+        """Labels of the signal axes"""
+        return [axis.label for axis in self.get_sig_axes()]
 
     def get_sig_index(self) -> List[Axis]:
         return self._am.get_signal_axes()
