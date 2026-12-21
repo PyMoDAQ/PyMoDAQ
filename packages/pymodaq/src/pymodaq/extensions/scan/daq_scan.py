@@ -1259,7 +1259,8 @@ class DAQScan(CustomExt):
         if not self._show_popups or self.batch_started:
             logger.error(f'The scan does not start: {message}')
             self.update_status(f'The scan does not start: {message}')
-            self.batch_started = False  # the batch ends here: a Start by hand then asks
+            if self.batch_started:
+                self._end_refused_batch()
             return False
         dialog = OutOfBoundsDialog(found, parent=self.mainwindow)
         if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
@@ -1272,6 +1273,16 @@ class DAQScan(CustomExt):
                 self._bounds_ignored.append(actuator)
         logger.info(f'Bounds ignored for this scan: {message}')
         return True
+
+    def _end_refused_batch(self):
+        """A batch member refused at its start ends the batch, as its last Scan_done would have: no Scan_done comes,
+        so Start and the remote controls are given back here, and a Start by hand then asks"""
+        self.batch_started = False
+        self.set_action_enabled('ini_positions', True)
+        self.set_action_enabled(WorkFlowActions.START, True)
+        remote_manager = getattr(self.dashboard, 'remote_manager', None)
+        if remote_manager is not None:
+            remote_manager.activate_all(True)
 
     def _restore_bounds(self):
         """Tick back the Set Bounds this scan unticked"""

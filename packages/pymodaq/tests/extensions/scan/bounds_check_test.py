@@ -11,6 +11,7 @@ from pymodaq.extensions.scan import bounds_check
 from pymodaq.extensions.scan.bounds_check import (OutOfBoundsDialog, describe, find_out_of_bounds,
                                                   sends_its_positions)
 from pymodaq.extensions.scan.daq_scan import DAQScan
+from pymodaq_gui.utils.custom_app import WorkFlowActions
 from pymodaq.utils.scanner.scan_factory import ScannerBase
 from pymodaq.utils.scanner.scanners._1d_scanners import Scan1DLinear
 from pymodaq_utils.utils import ThreadCommand
@@ -77,6 +78,8 @@ def scan():
                           _show_popups=True, batch_started=False, mainwindow=None, _bounds_ignored=[],
                           update_status=Mock())
     app._restore_bounds = lambda: DAQScan._restore_bounds(app)
+    app.set_action_enabled, app.dashboard = Mock(), MagicMock()
+    app._end_refused_batch = lambda: DAQScan._end_refused_batch(app)
     return app, x, y
 
 
@@ -121,11 +124,20 @@ class TestCheckBounds:
         assert shown == [] and x.enabled_calls == []
         assert 'The scan does not start: x: 2 of 4' in app.update_status.call_args[0][0]
 
-    def test_a_refused_batch_ends_so_that_a_start_by_hand_asks(self, scan, monkeypatch):
+    def test_a_member_refused_after_a_completed_one_ends_the_batch_and_gives_start_back(self, scan, monkeypatch):
         app, x, y = scan
-        app.batch_started = True
-        assert not DAQScan._check_bounds(app)
+        done = daq_scan(go_to_ini=False, batch=True)  # the first member completes: Start stays disabled
+        DAQScan.thread_status(done, ThreadCommand('Scan_done'))
+        assert call(WorkFlowActions.START, True) not in done.set_action_enabled.mock_calls
+        done.loop_scan_batch.assert_called_once()
+        app.batch_started = True  # the next member is out of bounds
+        shown = answer(monkeypatch, True)
+        assert not DAQScan._check_bounds(app) and shown == []
         assert app.batch_started is False
+        app.set_action_enabled.assert_any_call(WorkFlowActions.START, True)
+        app.dashboard.remote_manager.activate_all.assert_called_once_with(True)
+        app.batch_started = False  # a Start by hand then asks
+        assert DAQScan._check_bounds(app) and len(shown) == 1
 
     def test_a_scanner_sending_other_values_than_its_positions_is_not_checked(self, scan, monkeypatch):
         app, x, y = scan
