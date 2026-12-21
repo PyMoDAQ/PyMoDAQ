@@ -195,9 +195,9 @@ Here I create my data and background object:
 ...                           Axis('haxis', index=1, data=np.array([10, 11, 12]))])
 >>> bkg = data.deepcopy()
 >>> data
-<DataWithAxes: mydata <u: > <len:1> (|2, 3)>
+<DataWithAxes 'mydata' (vaxis: 2, haxis: 3)>
 >>> bkg
-<DataWithAxes: mydata <u: > <len:1> (|2, 3)>
+<DataWithAxes 'mydata' (vaxis: 2, haxis: 3)>
 
 I add a *detector* node in the h5file:
 
@@ -228,7 +228,7 @@ It saved automatically the Axis objects associated with the data
 
 >>> loaded_data = datasaver.load_data('/RawData/Detector000/Data00')
 >>> loaded_data
-<DataWithAxes: mydata <u: > <len:1> (|2, 3)>
+<DataWithAxes 'mydata' (vaxis: 2, haxis: 3)>
 >>> loaded_data == data
 True
 >>> loaded_data is data
@@ -254,7 +254,7 @@ I now have a Bkg data type and can load data with or without bkg included:
 
 >>> loaded_data_bkg = datasaver.load_data('/RawData/Detector000/Data00', with_bkg=True)
 >>> loaded_data_bkg
-<DataWithAxes: mydata <u: > <len:1> (|2, 3)>
+<DataWithAxes 'mydata' (vaxis: 2, haxis: 3)>
 >>> loaded_data_bkg == loaded_data
 False
 >>> loaded_data_bkg.data[0]
