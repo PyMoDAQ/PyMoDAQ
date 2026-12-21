@@ -440,15 +440,15 @@ Slicing and selecting by label
 Slicing keeps the units, the name, the origin and the other attributes. The result is derived from the acquisition, so
 any sliced data (a ``DataRaw``, a ``DataFromRoi``...) is a ``DataCalculated``.
 ``isig``/``inav`` select with indexes, ``vsig``/``vnav`` with values, and ``sel``/``isel`` do the same by axis label
-(a tuple is an inclusive range, ``None`` an open end; ``vsig`` excludes its end as a slice
-does, ``sel`` includes both bounds):
+(a tuple is a range with its start included and its end excluded, as a slice and as an ROI, ``None`` leaves an end
+open; a single value selects the nearest point):
 
 >>> sliced = dwa.inav[2]
 >>> type(sliced).__name__, sliced.units
 ('DataCalculated', 'V')
 >>> dwa.isig[2:4]                       # by index, the signal axes only
 <DataCalculated 'spectro' [V] (pos: 5 | wl: 2)>
->>> dwa.vsig[512:535]                   # by value (end excluded), the signal axes only
+>>> dwa.vsig[512:535]                   # by value, the signal axes only
 <DataCalculated 'spectro' [V] (pos: 5 | wl: 2)>
 >>> dwa.sel(wl=(512, 535))              # by axis label
 <DataCalculated 'spectro' [V] (pos: 5 | wl: 2)>
