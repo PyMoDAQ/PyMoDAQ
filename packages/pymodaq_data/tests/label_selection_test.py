@@ -283,3 +283,50 @@ class TestQuantitiesAndStringsAsValues:
         dwa = self.make()
         assert dwa.vsig['520 nm'].data[0].item() == dwa.data[0][20]
         assert dwa.sel(wl='0.52 um').data[0].item() == dwa.data[0][20]
+
+
+class TestSpreadNavigationAxes:
+    """The navigation axes of spread data share one dimension: slicing it slices all of them together"""
+    @staticmethod
+    def make():
+        x = np.array([0., 2., 1., 3., 2.5])
+        y = np.array([5., 1., 4., 2., 3.])
+        return data_mod.DataRaw(
+            'm', data=[np.arange(55.).reshape(5, 11)], distribution='spread', nav_indexes=(0,),
+            axes=[data_mod.Axis('x', units='mm', data=x, index=0, spread_order=0),
+                  data_mod.Axis('y', units='mm', data=y, index=0, spread_order=1),
+                  data_mod.Axis('wl', units='nm', data=np.linspace(500, 600, 11), index=1)])
+
+    @staticmethod
+    def nav_values(dwa):
+        return {axis.label: axis.get_data().tolist() for axis in dwa.axes if axis.label in ('x', 'y')}
+
+    @pytest.mark.parametrize('slice_it', [
+        lambda d: d.inav[1:3],
+        lambda d: d.isel.x[1:3],     # by the label of one of the spread axes...
+        lambda d: d.isel.y[1:3],     # ...or of the other: same points
+        lambda d: d.isel(x=slice(1, 3)),
+    ])
+    def test_all_the_spread_axes_are_sliced_together(self, slice_it):
+        sub = slice_it(self.make())
+        assert self.nav_values(sub) == {'x': [2., 1.], 'y': [1., 4.]}
+        assert sub.data[0][0, 0] == 11.  # the data are the rows 1 and 2
+        assert sub.distribution.name == 'spread'
+
+    def test_one_point_leaves_no_navigation_axis(self):
+        for sub in (self.make().inav[2], self.make().isel(x=2)):
+            assert self.nav_values(sub) == {}
+            assert sub.data[0][0] == 22.
+            assert sub.distribution.name == 'uniform'
+
+    def test_selection_by_value_along_spread_axes_is_refused(self):
+        dwa = self.make()
+        with pytest.raises(NotImplementedError):
+            dwa.sel(x=(1, 3))
+        with pytest.raises(NotImplementedError):
+            dwa.vnav[1:3]
+
+    def test_signal_selection_keeps_the_spread_axes(self):
+        sub = self.make().sel(wl=(520, 550))
+        assert self.nav_values(sub) == self.nav_values(self.make())
+        assert sub.distribution.name == 'spread'
