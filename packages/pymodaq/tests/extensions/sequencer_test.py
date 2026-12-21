@@ -150,7 +150,7 @@ class TestSequenceWorker:
     def test_the_end_of_a_sequence_stops_the_run_once_whatever_the_runs_before(self, qtbot, monkeypatch):
         """Each run connected the end of the main sequence to the worker's stop again, never disconnecting it:
         the Nth run was stopped N times"""
-        from unittest.mock import Mock
+        from unittest.mock import MagicMock, Mock
         from qtpy import QtCore
         from pymodaq.extensions.sequencer.sequencer import SequenceWorker
 
@@ -169,16 +169,21 @@ class TestSequenceWorker:
                 self.enable_workflow_actions = Mock()
                 self.update_status = Mock()
                 self.status_manager = Mock()
+                self.settings = MagicMock()  # read by the base stop (the saver's pending tasks)
 
         app = App()
         app.main_sequence.set_log_callback = Mock()
         worker = SequenceWorker(app)
         stops = []
-        monkeypatch.setattr(SequenceWorker.__bases__[0], 'stop', lambda self, msg=None: stops.append(msg))
+        cleanup = SequenceWorker._stop
+
+        def counted_stop(self, msg=None):
+            stops.append(msg)
+            cleanup(self, msg)
+        monkeypatch.setattr(SequenceWorker, '_stop', counted_stop)  # the real base stop calls it
 
         for _ in range(3):
             worker._start()
             app.main_sequence.sequence_finished.emit()
-            worker._stop()
 
         assert len(stops) == 3  # once per run, not 1 + 2 + 3
