@@ -167,7 +167,7 @@ And load back from it, an Axis object identical to the initial one (but not the 
 
 >>> loaded_axis = axis_saver.load_axis('/RawData/Axis00')
 >>> loaded_axis
-Axis: <label: myaxis> - <units: seconds> - <index: 0>
+<Axis 'myaxis' [seconds] (4 pts, 3 … 15, index 0)>
 >>> loaded_axis == axis
 True
 >>> loaded_axis is axis

@@ -110,7 +110,14 @@ The `Axis` object stores the information about the data's axis
 >>> from pymodaq_data.data import Axis
 >>> axis = Axis('myaxis', units='seconds', data=np.array([3,7,11,15]), index=0)
 >>> axis
-Axis: <label: myaxis> - <units: seconds> - <index: 0>
+<Axis 'myaxis' [seconds] (4 pts, 3 … 15, index 0)>
+The repr is one line: the label, the units, then the number of points, the range and the index of the dimension the axis
+describes. ``(descending)`` or ``(not sorted)`` is added when it is the case. ``print`` gives more:
+
+>>> print(axis)
+Axis 'myaxis'  [seconds]  index 0
+  4 pts   3 … 15 seconds   linear, step 4
+
 
 It has a name, units, actual data as a numpy array and an index referring to which dimension of Data
 the axis is referring to. For example, ``index=0`` for the vertical axis of 2D data and ``index=1`` for the
@@ -164,8 +171,8 @@ metadata and functionalities.
 >>> data
 <DataWithAxes: mydata <u: > <len:1> (|2, 3)>
 >>> data.axes
-[Axis: <label: vaxis> - <units: > - <index: 0>,
- Axis: <label: haxis> - <units: > - <index: 1>]
+[<Axis 'vaxis' (2 pts, -1 … 1, index 0)>,
+ <Axis 'haxis' (3 pts, 10 … 12, index 1)>]
 
 This object has a few more methods and properties related to the presence of axes. It has in particular an
 ``AxesManager`` attribute that deals with the ``Axis`` objects and the Data's representation ``(|2, 3)``
@@ -347,6 +354,20 @@ This ordering will be very important for plotting of the data, see for instance 
 
    Non uniform 2D plotting of Spread ``DataWithAxes``.
 
+The summary tells the distribution and the range (min … max) of each scattered axis:
+
+>>> print(data)
+DataRaw 'images'  raw  DataND  spread
+  1 channel: CH00
+  navigation  xaxis   150 pts   0 … 3
+              yaxis   150 pts   1 … 5
+  ...
+
+The spread navigation axes share one dimension, so selecting by index slices all of them together
+(``data.inav[1:3]``, ``data.isel.xaxis[1:3]`` and ``data.isel.yaxis[1:3]`` give the same points), and one point leaves
+a uniform data without navigation axis. Selecting by value along them (``sel``, ``vnav``) is not possible and raises a
+``NotImplementedError``; the signal axes can be selected by value as usual.
+
 
 
 Special DataWithAxes
@@ -404,3 +425,99 @@ or get dwa from their dimensionality, their name, the number of axes they have .
 Dwa can also be appended or removed to/from a ``DataToExport``.
 
 For more details see :ref:`datatoexport_api`
+
+
+Friendlier access to the data
+-----------------------------
+
+The objects tell what they are and let you reach their parts by name rather than by index
+(the model is `xarray <https://docs.xarray.dev>`_).
+
+Printing
+^^^^^^^^
+
+The repr names the axes; the ones before the bar are navigation axes, the others signal axes (``spread`` is added
+at the end for spread data, uniform being the default). ``print`` gives the full description, with the distribution
+(``uniform`` or ``spread``) in the first line, and a Jupyter notebook shows it as an HTML table. The range of each axis
+is its first and last values, with ``(descending)`` or ``(not sorted)`` (then the real min … max) when it is the case.
+
+>>> dwa = DataRaw('spectro', units='V', data=[np.random.rand(5, 10)], origin='Spectrometer',
+...               axes=[Axis('pos', units='mm', data=np.arange(5.)),
+...                     Axis('wl', units='nm', data=np.linspace(500, 600, 10))],
+...               nav_indexes=('pos',))
+>>> dwa
+<DataRaw 'spectro' [V] (pos: 5 | wl: 10)>
+>>> print(dwa)
+DataRaw 'spectro'  from Spectrometer  [V]  raw  DataND  uniform
+1 channel: CH00
+navigation  pos    5 pts   0 … 4 mm
+signal      wl    10 pts   500 … 600 nm
+errors: no   averaged: no
+
+The index of an axis is inferred from the shape of the data and the size of the axes (the position in the list when
+several dimensions have the same size), and the navigation axes can be given by label.
+
+Slicing and selecting by label
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Slicing keeps the units, the name, the origin and the other attributes. The result is derived from the acquisition, so
+any sliced data (a ``DataRaw``, a ``DataFromRoi``...) is a ``DataCalculated``.
+``isig``/``inav`` select with indexes, ``vsig``/``vnav`` with values, and ``sel``/``isel`` do the same by axis label
+(a tuple is a range with its start included and its end excluded, as a slice and as an ROI, ``None`` leaves an end
+open; a single value selects the nearest point). A range of values is always read in ascending order, whatever the
+direction of the axis: ``None`` stands for the lowest or highest value and the bounds may be given in either order.
+The selected points keep the order they have in the axis. Values are numbers (in the units of the axis), pint
+quantities or strings with their unit (``'512.5 nm'``, ``'0.5125 um'``), converted to the units of the axis:
+
+>>> sliced = dwa.inav[2]
+>>> type(sliced).__name__, sliced.units
+('DataCalculated', 'V')
+>>> dwa.isig[2:4]                       # by index, the signal axes only
+<DataCalculated 'spectro' [V] (pos: 5 | wl: 2)>
+>>> dwa.vsig[512:535]                   # by value, the signal axes only
+<DataCalculated 'spectro' [V] (pos: 5 | wl: 2)>
+>>> dwa.sel(wl=(512, 535))              # by axis label
+<DataCalculated 'spectro' [V] (pos: 5 | wl: 2)>
+>>> dwa.sel(pos=2.0, wl=(512, 535))     # nearest position, a range of wavelengths
+>>> dwa.sel.wl[512:535]                 # same as dwa.sel(wl=(512, 535))
+>>> dwa.isel.pos[1:3]
+>>> dwa.axis['wl']                      # or dwa.axis[1], the axis with index 1
+<Axis 'wl' [nm] (10 pts, 500 … 600, index 1)>
+
+Getting the arrays
+^^^^^^^^^^^^^^^^^^
+
+>>> dwa['CH00'].shape       # a channel by its label
+(5, 10)
+>>> dwa.array.shape         # the first channel
+(5, 10)
+>>> dwa.quantity.units      # a pint quantity, with the units
+Unit("volt")
+
+A ``DataToExport`` is grouped by origin and gives its data by name, or by ``origin/name``:
+
+>>> dte = DataToExport('run', data=[dwa, camera_dwa])
+>>> dte
+DataToExport 'run' (2)
+  Spectrometer
+    spectro  DataND (pos: 5 | wl: 10) [V]
+  Camera
+    cam  Data2D (axis 0: 4, axis 1: 4)
+>>> dte['spectro']
+>>> dte['Camera/cam']
+
+Loading from a file by name and origin
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Both the name and the origin are optional, and the whole file is searched (recursively, from ``where='/'`` by
+default). ``load_dwa_from_name_origin`` returns one ``DataWithAxes``: the search stops at the first matching data, in
+the order of the file tree, and a ``NameError`` is raised if there is none. This is expected: it does not look for
+other matching data, so give enough information (name and origin) to select the one you want.
+``load_dte_from_name_origin`` searches the whole tree and always returns a ``DataToExport`` with none, one or several
+data:
+
+>>> with DataLoader('scan_000.h5') as loader:
+...     dwa = loader.load_dwa_from_name_origin('spectro')
+...     from_camera = loader.load_dte_from_name_origin(origin='Camera')
+
+A runnable before/now comparison is in ``packages/pymodaq_data/examples/before_now_data_objects.ipynb``.

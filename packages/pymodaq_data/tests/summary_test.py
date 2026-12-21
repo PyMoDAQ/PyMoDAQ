@@ -33,7 +33,7 @@ class TestDataSummary:
 
     def test_text_gives_the_range_of_each_axis(self, spectro):
         text = str(spectro)
-        assert text.splitlines()[0] == "DataRaw 'spectro'  from Spectrometer  [V]  raw  DataND"
+        assert text.splitlines()[0] == "DataRaw 'spectro'  from Spectrometer  [V]  raw  DataND  uniform"
         assert '1 channel: CH00' in text
         assert '0 … 1 mm' in text  # the last point of the axis, not one step further
         assert '500 … 600 nm' in text
@@ -68,6 +68,40 @@ class TestDataSummary:
         assert summary.shape_text() == '(axis 0: 5 | axis 1: 10)'
 
 
+class TestAxisOrderInSummary:
+    @staticmethod
+    def summary_of(values):
+        axis = data_mod.Axis('wl', units='nm', data=np.array(values))
+        dwa = data_mod.DataRaw('d', data=[np.arange(len(values), dtype=float)], axes=[axis])
+        return DataSummary.from_data(dwa)
+
+    def test_descending_axis_is_told_as_it_is(self):
+        text = self.summary_of([4., 3., 2., 1., 0.]).axes[0].range_text
+        assert text == '4 … 0 nm (descending)'
+
+    def test_unsorted_axis_tells_its_real_range(self):
+        axis = self.summary_of([1., 9., 2.]).axes[0]
+        assert axis.unsorted
+        assert axis.range_text == '1 … 9 nm (not sorted)'
+
+    def test_sorted_axes_are_not_flagged(self):
+        assert not self.summary_of([0., 1., 2.]).axes[0].unsorted
+
+
+class TestSpreadAxesInSummary:
+    def test_spread_axes_tell_their_range_without_the_unsorted_flag(self):
+        x, y = np.array([0., 2., 1., 3.]), np.array([5., 1., 4., 2.])
+        dwa = data_mod.DataRaw(
+            'sp', data=[np.arange(4.)], nav_indexes=(0,), distribution='spread',
+            axes=[data_mod.Axis('x', units='mm', data=x, index=0, spread_order=0),
+                  data_mod.Axis('y', units='mm', data=y, index=0, spread_order=1)])
+        axes = DataSummary.from_data(dwa).axes
+        assert [axis.range_text for axis in axes] == ['0 … 3 mm', '1 … 5 mm']
+        assert not any(axis.unsorted for axis in axes)
+        assert str(dwa).splitlines()[0].endswith('DataND  spread')
+        assert repr(dwa) == "<DataRaw 'sp' (x: 4, y: 4 | point) spread>"
+
+
 class TestDataToExportRepr:
     def test_grouped_by_origin(self, spectro):
         point = data_mod.DataRaw('pd', data=[np.array([1.])], units='mW', origin='Spectrometer')
@@ -91,3 +125,27 @@ def test_axes_not_saved_are_named_by_their_index():
     assert summary.shape_text() == '(Temperature: 21 | axis 1: 512)'
     point = DataSummary.from_attributes(dict(shape=(21,), nav_indexes=(0,), data_dimension='Data0D'), [nav])
     assert point.is_point and point.shape_text() == '(Temperature: 21 | point)'
+
+
+class TestAxisRepr:
+    def test_one_line(self):
+        axis = data_mod.Axis('wl', units='nm', data=np.linspace(500, 600, 11), index=1)
+        assert repr(axis) == "<Axis 'wl' [nm] (11 pts, 500 … 600, index 1)>"
+
+    def test_no_units_no_brackets(self):
+        assert repr(data_mod.Axis('n', data=np.arange(5.))) == "<Axis 'n' (5 pts, 0 … 4, index 0)>"
+
+    def test_linear_axis_is_not_loaded_and_tells_its_step(self):
+        axis = data_mod.Axis('t', units='ps', offset=0, scaling=0.5, size=20)
+        assert str(axis) == "Axis 't'  [ps]  index 0\n  20 pts   0 … 9.5 ps   linear, step 0.5"
+
+    def test_descending_and_not_sorted_are_told(self):
+        descending = data_mod.Axis('n', data=np.array([4., 3., 1., 0.]))
+        assert repr(descending) == "<Axis 'n' (4 pts, 4 … 0 (descending), index 0)>"
+        unsorted = data_mod.Axis('x', units='mm', data=np.array([1., 9., 2.]), spread_order=1)
+        assert repr(unsorted) == "<Axis 'x' [mm] (3 pts, 1 … 9 (not sorted), index 0, spread_order 1)>"
+        assert str(unsorted).splitlines()[-1].endswith('1 … 9 mm (not sorted)   array')
+
+    def test_html(self):
+        axis = data_mod.Axis('wl', units='nm', data=np.linspace(500, 600, 11), index=1)
+        assert '500 … 600 nm' in axis._repr_html_()

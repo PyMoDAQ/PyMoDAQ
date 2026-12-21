@@ -139,7 +139,7 @@ def _index_selection(axis: 'Axis', selection, is_index: bool) -> Union[int, slic
 def value_range_to_slice(axis: 'Axis', start, stop) -> slice:
     """The slice of indexes of the points of an axis with ``start <= value < stop``
 
-    The bounds are numbers or pint quantities (converted to the units of the axis), in any order, and None leaves an
+    The bounds are numbers, pint quantities or strings such as ``"512 nm"`` (converted to the units of the axis), in any order, and None leaves an
     end open. It does not depend on the direction of the axis. It is the single resolver of the ranges of values,
     for ``sel`` and for ``vsig``/``vnav``.
 
@@ -177,9 +177,14 @@ def nearest_index(axis: 'Axis', value) -> int:
 
 
 def _as_axis_units(axis: 'Axis', value) -> Optional[float]:
-    """A number in the units of the axis (a pint quantity is converted), None stays None"""
+    """A number in the units of the axis (a pint quantity or a string such as ``'512 nm'`` is converted), None stays None"""
     if value is None:
         return None
+    if isinstance(value, str):
+        from pymodaq_data import Q_
+        value = Q_(value.strip())  # '512.5 nm' is a quantity, '512.5' is a plain number in the units of the axis
+        if value.dimensionless and value.units == Q_(1).units:
+            return float(value.magnitude)
     if hasattr(value, 'm_as'):
         return float(value.m_as(axis.units))
     return float(value)
