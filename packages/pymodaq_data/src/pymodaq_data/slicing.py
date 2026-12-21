@@ -59,11 +59,12 @@ class LabelSlicers:
 
     Three equivalent ways to write the same selection::
 
-        dwa.sel(pos=2, wl=(512, 535))     # call: a tuple is a range, both ends included, None leaves an end open
+        dwa.sel(pos=2, wl=(512, 535))     # call: a tuple is a range, the end is excluded, None leaves an end open
         dwa.sel.wl[512:535]               # named indexer: an axis label, then a slice
         dwa.sel['wave length', 512:535]   # for a label that is not a valid Python name
 
     ``sel`` takes values in the units of the axis (or pint quantities) and picks the nearest point for a single value;
+    a range ``(start, stop)`` selects the points with ``start <= value < stop``, as ``vsig`` does;
     ``isel`` takes indexes (an int or a slice). Whatever the selection, the result has the same kind as the data and
     keeps its name, origin, units, labels and attributes. The axes selected with a single value are removed.
     """
@@ -139,11 +140,11 @@ def _index_selection(axis: 'Axis', selection, is_index: bool) -> Union[int, slic
         if low is not None:
             mask &= values >= low
         if high is not None:
-            mask &= values <= high
+            mask &= values < high  # a range of values is half-open: start <= value < stop
         found = np.flatnonzero(mask)
         if found.size == 0:
             raise ValueError(f'No point of the axis {axis.label} (range: {values.min():.4g} - {values.max():.4g} '
-                             f'{axis.units}) between {low} and {high}')
+                             f'{axis.units}) from {low} to {high} (end excluded)')
         if found.size > 1 and np.any(np.diff(found) != 1):
             raise NotImplementedError(f'The points of the axis {axis.label} selected by the range are not contiguous '
                                       f'(axis not sorted), a selection of separate points is not supported yet')

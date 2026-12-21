@@ -47,9 +47,9 @@ class TestSelectionByLabel:
         assert np.allclose(selected.axis['wl'].get_data(), [522.2222, 533.3333], atol=1e-3)
         assert np.allclose(selected.data[0], spectro.data[0][2, 2:4, :])
 
-    def test_both_ends_are_included(self, spectro):
+    def test_the_end_is_excluded(self, spectro):
         wl = np.linspace(500, 600, 10)
-        assert spectro.sel(wl=(wl[2], wl[5])).shape == (5, 4, 20)
+        assert spectro.sel(wl=(wl[2], wl[5])).shape == (5, 3, 20)  # start <= value < stop
 
     def test_open_ends(self, spectro):
         assert spectro.sel(wl=(570, None)).shape == (5, 3, 20)
@@ -165,12 +165,12 @@ class TestReviewedCases:
             with pytest.raises(ValueError):
                 dwa.sel(x=bounds)
         assert list(dwa.sel(x=(1, None)).data[0]) == [1., 2.]
-        assert list(dwa.sel(x=(None, 1)).data[0]) == [0., 1.]
+        assert list(dwa.sel(x=(None, 1)).data[0]) == [0.]  # the end is excluded
 
     def test_non_contiguous_range_is_refused(self):
         dwa = self.make(np.arange(3.), axes=[Axis('x', data=np.array([1., 9., 2.]), index=0)])
         with pytest.raises(NotImplementedError):
-            dwa.sel(x=(1, 2))
+            dwa.sel(x=(1, 3))
 
 
 class TestSlicingGivesCalculatedData:
@@ -202,10 +202,11 @@ class TestValueSlicingSelectsTheSamePointsAsSel:
                 inside = (wl >= low) & (wl < high)
                 np.testing.assert_array_equal(by_vsig.data[0].reshape(3, -1), dwa.data[0][:, inside])  # one point: dim dropped
 
-    def test_a_bound_on_a_point_is_excluded_by_vsig_only(self):
+    def test_the_end_is_excluded_by_both_even_on_a_point(self):
         dwa = self.make(np.linspace(500, 600, 101))
-        assert dwa.sel(wl=(510, 520)).axis['wl'].get_data()[-1] == 520  # sel: both bounds included
-        assert dwa.vsig[510:520].axis['wl'].get_data()[-1] == 519  # a slice: the end is excluded
+        for selected in (dwa.sel(wl=(510, 520)), dwa.vsig[510:520], dwa.vsig[520:510], dwa.sel(wl=(520, 510))):
+            wl = selected.axis['wl'].get_data()
+            assert wl[0] == 510 and wl[-1] == 519
 
     def test_open_ends_and_single_value(self):
         wl = np.linspace(500, 600, 101)
