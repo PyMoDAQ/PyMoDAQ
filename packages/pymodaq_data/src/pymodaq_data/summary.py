@@ -142,7 +142,8 @@ class DataSummary:
                    name=str(attrs.get('title', attrs.get('label', ''))), origin=str(attrs.get('origin', '') or ''),
                    units=str(attrs.get('units', '') or ''), source=str(attrs.get('source', '')),
                    dim=str(attrs.get('data_dimension', attrs.get('dim', ''))), spread=str(attrs.get('distribution', '')) == 'spread',
-                   labels=labels, shape=shape, axes=axes, errors=bool(attrs.get('errors', False)),
+                   labels=labels, shape=shape, axes=axes, errors=bool(attrs['errors']) if 'errors' in attrs else None,  # unknown without the sibling nodes
+                   
                    averaged=bool(attrs.get('averaged', False)), n_averaged=int(attrs.get('n_averaged', 0) or 0),
                    term=term if isinstance(term, str) else ', '.join(str(t) for t in term))
 

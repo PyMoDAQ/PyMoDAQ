@@ -273,3 +273,10 @@ def test_load_by_concept_with_the_same_label_for_two_concepts(tmp_path):
         load_by_concept(path, 'Spectrum')  # the label alone does not tell which one
     loaded = load_by_concept(path, 'https://x.org/b#Spectrum')  # the IRI does
     assert [dwa.name for dwa in loaded] == ['second']
+
+
+def test_summary_from_attributes_without_errors_attribute_is_unknown():
+    from pymodaq_data.summary import DataSummary
+    assert DataSummary.from_attributes({'shape': (3,)}).errors is None
+    assert DataSummary.from_attributes({'shape': (3,), 'errors': True}).errors is True
+    assert DataSummary.from_attributes({'shape': (3,), 'errors': False}).errors is False

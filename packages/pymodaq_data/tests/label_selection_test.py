@@ -477,3 +477,13 @@ class TestReviewFindings:
         dte = data_mod.DataToExport('x', data=[dwa])
         assert dte['rack/camera/image'] is dwa
         assert dte['image'] is dwa
+
+
+class TestIntegerQuantities:
+    def test_quantity_in_the_units_of_the_axis_stays_exact(self):
+        from pymodaq_data import Q_
+        b = 2 ** 53
+        dwa = DataRaw('d', data=[np.array([10., 11., 12.])],
+                      axes=[Axis('t', units='ns', data=np.array([b, b + 1, b + 4], dtype=np.int64))])
+        assert dwa.sel(t=Q_(b + 1, 'ns')).data[0].tolist() == [11.]
+        assert dwa.sel(t=(Q_(b + 1, 'ns'), Q_(b + 4, 'ns'))).data[0].tolist() == [11.]

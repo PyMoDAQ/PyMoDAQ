@@ -212,7 +212,10 @@ def _as_axis_units(axis: 'Axis', value) -> Optional[Union[int, float]]:
         if value.dimensionless and value.units == Q_(1).units:
             value = value.magnitude
     if hasattr(value, 'm_as'):
-        return float(value.m_as(axis.units))
+        magnitude = value.m_as(axis.units)
+        if isinstance(magnitude, (int, np.integer)) and not isinstance(magnitude, (bool, np.bool_)):
+            return int(magnitude)  # same units: an integer stays exact
+        return float(magnitude)
     if isinstance(value, (int, np.integer)) and not isinstance(value, (bool, np.bool_)):
         return int(value)
     return float(value)
