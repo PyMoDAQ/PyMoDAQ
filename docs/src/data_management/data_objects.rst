@@ -441,7 +441,9 @@ Slicing keeps the units, the name, the origin and the other attributes. The resu
 any sliced data (a ``DataRaw``, a ``DataFromRoi``...) is a ``DataCalculated``.
 ``isig``/``inav`` select with indexes, ``vsig``/``vnav`` with values, and ``sel``/``isel`` do the same by axis label
 (a tuple is a range with its start included and its end excluded, as a slice and as an ROI, ``None`` leaves an end
-open; a single value selects the nearest point):
+open; a single value selects the nearest point). A range of values is always read in ascending order, whatever the
+direction of the axis: ``None`` stands for the lowest or highest value and the bounds may be given in either order.
+The selected points keep the order they have in the axis:
 
 >>> sliced = dwa.inav[2]
 >>> type(sliced).__name__, sliced.units
