@@ -79,7 +79,7 @@ class TestEasierConstruction:
 
     def test_navigation_indexes_by_label(self):
         axes = [data_mod.Axis('wl', data=np.arange(8.)), data_mod.Axis('pos', data=np.arange(3.))]
-        dwa = data_mod.DataRaw('d', data=[np.zeros((8, 3))], axes=axes, nav_indexes=('pos',))
+        dwa = data_mod.DataRaw('d', data=[np.zeros((8, 3))], axes=axes, nav_labels=('pos',))
         assert dwa.nav_indexes == (1,)
 
     def test_unknown_navigation_label(self):
@@ -97,7 +97,7 @@ class TestAxesIndexFromShape:
         # the axes are given in the opposite order of the dimensions of the data
         dwa = data_mod.DataRaw('d', data=[np.zeros((5, 10))],
                                axes=[data_mod.Axis('wl', data=np.arange(10.)), data_mod.Axis('pos', data=np.arange(5.))],
-                               nav_indexes=('pos',))
+                               nav_labels=('pos',))
         assert dwa.axis['wl'].index == 1 and dwa.axis['pos'].index == 0
         assert dwa.nav_indexes == (0,)
 

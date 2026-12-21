@@ -283,26 +283,35 @@ def _infer_axes_indexes(axes: Iterable[Axis], distribution, data=None) -> List[A
     return axes
 
 
-def _nav_indexes_from_labels(nav_indexes, axes) -> Any:
-    """The navigation indexes, the labels of the axes being replaced by the index of the axis"""
-    if nav_indexes is None or isinstance(nav_indexes, (int, np.integer)):
-        return nav_indexes
-    indexes = []
-    for item in nav_indexes:
-        if isinstance(item, str):
-            found = sorted({int(axis.index) for axis in (axes or []) if getattr(axis, 'label', None) == item})
-            if not found:
-                raise KeyError(f"No axis labelled '{item}' for the navigation, the axes are: "
-                               f"{[getattr(axis, 'label', None) for axis in (axes or [])]}")
-            if len(found) > 1:
-                raise ValueError(f"The label '{item}' is shared by axes of several dimensions {found}: "
-                                 f"give the index of the dimension instead")
-            index = found[0]
-            if index not in indexes:  # the navigation axes of spread data share one dimension
-                indexes.append(index)
-        else:
-            indexes.append(item)
+def _labels_to_indexes(labels, axes) -> Tuple[int, ...]:
+    """The indexes of the dimensions described by the axes labelled ``labels``
+
+    A label that is not the one of an axis raises a KeyError, one shared by axes of several dimensions a ValueError
+    (use the indexes then). The navigation axes of spread data share one dimension, which is returned once.
+    """
+    if isinstance(labels, str):
+        labels = (labels,)
+    indexes: List[int] = []
+    for label in labels:
+        if not isinstance(label, str):
+            raise TypeError(f"Labels of axes are expected (strings), got {label!r}: use indexes with nav_indexes")
+        found = sorted({int(axis.index) for axis in (axes or []) if getattr(axis, 'label', None) == label})
+        if not found:
+            raise KeyError(f"No axis labelled '{label}', the axes are: "
+                           f"{[getattr(axis, 'label', None) for axis in (axes or [])]}")
+        if len(found) > 1:
+            raise ValueError(f"The label '{label}' is shared by axes of several dimensions {found}: "
+                             f"use nav_indexes with the index of the dimension instead")
+        if found[0] not in indexes:
+            indexes.append(found[0])
     return tuple(indexes)
+
+
+def _check_indexes(indexes):
+    """Indexes (not labels) are expected: raise a TypeError helping to use nav_labels if labels were given"""
+    if isinstance(indexes, str) or (isinstance(indexes, (list, tuple)) and any(isinstance(i, str) for i in indexes)):
+        raise TypeError(f"nav_indexes expects indexes of dimensions, not labels ({indexes!r}): use nav_labels")
+    return indexes
 
 
 def _compute_slices_from_axis(axis: Axis, _slice, *ignored, is_index=True, **ignored_also):
@@ -1820,9 +1829,7 @@ class AxesManagerBase:
     @nav_indexes.setter
     def nav_indexes(self, nav_indexes: IterableType[int]):
         if isinstance(nav_indexes, Iterable):
-            if isinstance(nav_indexes, str):
-                nav_indexes = (nav_indexes,)
-            nav_indexes = _nav_indexes_from_labels(tuple(nav_indexes), self._axes)
+            nav_indexes = tuple(_check_indexes(nav_indexes))
             valid = True
             for index in nav_indexes:
                 if index not in self.get_axes_index():
@@ -2268,15 +2275,23 @@ class DataWithAxes(DataBase, SerializableBase):
                  errors: Optional[Iterable[np.ndarray]] = None,
                  **kwargs):
 
+        nav_labels = kwargs.pop('nav_labels', None)
         if 'nav_axes' in kwargs:
             nav_axes = kwargs.pop('nav_axes')
-            if not _holds_labels(nav_axes):
+            if _holds_labels(nav_axes):
+                nav_labels = nav_axes
+            else:
                 deprecation_msg('nav_axes parameter should only be used with the labels of the axes, '
                                 'use nav_indexes for indexes')
-            nav_indexes = nav_axes
+                nav_indexes = nav_axes
 
         axes = _infer_axes_indexes(axes, distribution, data)
-        nav_indexes = _nav_indexes_from_labels(nav_indexes, axes)
+        if nav_labels is not None:
+            if nav_indexes is not None and not (isinstance(nav_indexes, Iterable) and len(tuple(nav_indexes)) == 0):
+                raise ValueError('Give either nav_indexes or nav_labels, not both')
+            nav_indexes = _labels_to_indexes(nav_labels, axes)
+        else:
+            nav_indexes = _check_indexes(nav_indexes)
 
         x_axis = kwargs.pop('x_axis') if 'x_axis' in kwargs else None
         y_axis = kwargs.pop('y_axis') if 'y_axis' in kwargs else None
@@ -3095,10 +3110,8 @@ class DataWithAxes(DataBase, SerializableBase):
 
     @nav_indexes.setter
     def nav_indexes(self, indexes: IterableType[IndexType]):
-        """create new axis manager with new navigation indexes, given as indexes or as labels of axes"""
-        if isinstance(indexes, str):
-            indexes = (indexes,)
-        indexes = _nav_indexes_from_labels(indexes, self.axes)
+        """create new axis manager with new navigation indexes (indexes of dimensions, see `nav_labels` for labels)"""
+        indexes = _check_indexes(indexes)
         self.set_axes_manager(self.shape, axes=self.axes, nav_indexes=indexes)
         self.get_dim_from_data_axes()
 
@@ -3114,8 +3127,12 @@ class DataWithAxes(DataBase, SerializableBase):
 
     @property
     def nav_labels(self) -> List[str]:
-        """Labels of the navigation axes, to be used with `nav_indexes=` or `sel`/`isel`"""
+        """Labels of the navigation axes, they can be set (the labels only, see `nav_indexes` for indexes)"""
         return [axis.label for axis in self.get_nav_axes()]
+
+    @nav_labels.setter
+    def nav_labels(self, labels: Union[str, IterableType[str]]):
+        self.nav_indexes = _labels_to_indexes(labels, self.axes)
 
     @property
     def sig_labels(self) -> List[str]:
