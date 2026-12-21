@@ -132,24 +132,48 @@ def _index_selection(axis: 'Axis', selection, is_index: bool) -> Union[int, slic
             raise ValueError('A range is a tuple (start, stop)')
         selection = slice(*selection)
     if isinstance(selection, slice):
-        low = _as_axis_units(axis, selection.start)
-        high = _as_axis_units(axis, selection.stop)
-        if low is not None and high is not None and low > high:
-            low, high = high, low  # explicit bounds can be given in any order
-        mask = np.ones(values.shape, dtype=bool)  # an open end does not bound anything
-        if low is not None:
-            mask &= values >= low
-        if high is not None:
-            mask &= values < high  # a range of values is half-open: start <= value < stop
-        found = np.flatnonzero(mask)
-        if found.size == 0:
-            raise ValueError(f'No point of the axis {axis.label} (range: {values.min():.4g} - {values.max():.4g} '
-                             f'{axis.units}) from {low} to {high} (end excluded)')
-        if found.size > 1 and np.any(np.diff(found) != 1):
-            raise NotImplementedError(f'The points of the axis {axis.label} selected by the range are not contiguous '
-                                      f'(axis not sorted), a selection of separate points is not supported yet')
-        return slice(int(found[0]), int(found[-1]) + 1)
-    return int(np.argmin(np.abs(values - _as_axis_units(axis, selection))))
+        return value_range_to_slice(axis, selection.start, selection.stop)
+    return nearest_index(axis, selection)
+
+
+def value_range_to_slice(axis: 'Axis', start, stop) -> slice:
+    """The slice of indexes of the points of an axis with ``start <= value < stop``
+
+    The bounds are numbers or pint quantities (converted to the units of the axis), in any order, and None leaves an
+    end open. It does not depend on the direction of the axis. It is the single resolver of the ranges of values,
+    for ``sel`` and for ``vsig``/``vnav``.
+
+    Raises
+    ------
+    ValueError
+        if no point of the axis is in the range
+    NotImplementedError
+        if the points in the range are not contiguous (the axis is not sorted)
+    """
+    values = np.asarray(axis.get_data(), dtype=float)
+    low = _as_axis_units(axis, start)
+    high = _as_axis_units(axis, stop)
+    if low is not None and high is not None and low > high:
+        low, high = high, low  # explicit bounds can be given in any order
+    mask = np.ones(values.shape, dtype=bool)  # an open end does not bound anything
+    if low is not None:
+        mask &= values >= low
+    if high is not None:
+        mask &= values < high  # a range of values is half-open: start <= value < stop
+    found = np.flatnonzero(mask)
+    if found.size == 0:
+        raise ValueError(f'No point of the axis {axis.label} (range: {np.nanmin(values):.4g} - {np.nanmax(values):.4g} '
+                         f'{axis.units}) from {low} to {high} (end excluded)')
+    if found.size > 1 and np.any(np.diff(found) != 1):
+        raise NotImplementedError(f'The points of the axis {axis.label} selected by the range are not contiguous '
+                                  f'(axis not sorted), a selection of separate points is not supported yet')
+    return slice(int(found[0]), int(found[-1]) + 1)
+
+
+def nearest_index(axis: 'Axis', value) -> int:
+    """Index of the point of an axis the nearest to a value (a number or a pint quantity)"""
+    values = np.asarray(axis.get_data(), dtype=float)  # floats: no overflow with unsigned integers, NaN are ignored
+    return int(np.nanargmin(np.abs(values - _as_axis_units(axis, value))))
 
 
 def _as_axis_units(axis: 'Axis', value) -> Optional[float]:

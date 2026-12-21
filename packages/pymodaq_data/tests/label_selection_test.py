@@ -215,3 +215,46 @@ class TestValueSlicingSelectsTheSamePointsAsSel:
         assert len(dwa.vsig[:550].axis['wl'].get_data()) == 50
         assert dwa.vsig[512.4].shape == (3,)  # the nearest point
         assert dwa.vsig[512.4].data[0][0] == dwa.data[0][0, 12]
+
+
+class TestOneResolverForValueRanges:
+    """sel and vsig/vnav resolve a range of values with the same function"""
+    @staticmethod
+    def make(wl):
+        return data_mod.DataRaw('d', data=[np.arange(len(wl), dtype=float)], axes=[data_mod.Axis('wl', data=wl)])
+
+    def same(self, dwa, low, high):
+        by_sel = dwa.sel(wl=(low, high)).data[0]
+        np.testing.assert_array_equal(dwa.vsig[low:high].data[0], by_sel)
+        return by_sel
+
+    def test_descending_axis_with_bounds_on_points(self):
+        dwa = self.make(np.arange(600., 499., -10.))  # 600, 590, ..., 500
+        np.testing.assert_array_equal(dwa.vsig[510:550].axis['wl'].get_data(), [540, 530, 520, 510])
+        self.same(dwa, 510, 550)
+
+    def test_open_bounds_on_a_descending_axis(self):
+        dwa = self.make(np.arange(600., 499., -10.))
+        assert list(dwa.vsig[:550].axis['wl'].get_data()) == [540., 530., 520., 510., 500.]
+        assert list(dwa.vsig[550:].axis['wl'].get_data())[0] == 600.
+        assert list(dwa.vsig[550:].axis['wl'].get_data())[-1] == 550.
+        np.testing.assert_array_equal(dwa.vsig[:550].data[0], dwa.sel(wl=(None, 550)).data[0])
+        np.testing.assert_array_equal(dwa.vsig[550:].data[0], dwa.sel(wl=(550, None)).data[0])
+
+    def test_unsorted_axis_is_refused_by_both(self):
+        dwa = self.make(np.array([1., 9., 2.]))
+        with pytest.raises(NotImplementedError):
+            dwa.sel(wl=(1, 3))
+        with pytest.raises(NotImplementedError):
+            dwa.vsig[1:3]
+
+    def test_single_value_with_unsigned_integer_and_nan_axes(self):
+        unsigned = self.make(np.array([1, 3, 8], dtype=np.uint8))
+        assert unsigned.vsig[-1].data[0].item() == 0.  # the nearest point
+        with_nan = self.make(np.array([0., np.nan, 10.]))
+        assert with_nan.vsig[10.].data[0].item() == 2.
+
+    def test_range_narrower_than_the_spacing_selects_nothing(self):
+        dwa = self.make(np.arange(4.))
+        with pytest.raises(ValueError):
+            dwa.vsig[0.25:1]
