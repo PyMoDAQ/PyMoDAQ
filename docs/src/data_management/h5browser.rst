@@ -99,6 +99,11 @@ of the data (shape, axes and units, read from the attributes without loading it)
 under the tree for the selected data. An axis that was not saved in the file (a scan does not always save the signal
 axes) is listed by its index (``axis 1``).
 
+The filter box above the tree (the same search box as in the settings trees, with the same rule) shows only the nodes
+whose name or summary contains the text, whatever the case, for instance ``spread``, ``Data2D`` or a module name. The
+parents of a matching node stay visible and are expanded, and all the content of a matching group is shown. The filter is
+kept when the representation mode changes, and an empty box shows everything again.
+
 A right click on a data gives *Copy Python snippet*, the code to load it in a script or a notebook. The search starts
 from the group holding the selected data (``where``), so the right one is loaded even if other data of the file have
 the same name and origin:
