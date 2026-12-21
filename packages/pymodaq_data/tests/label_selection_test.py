@@ -47,9 +47,9 @@ class TestSelectionByLabel:
         assert np.allclose(selected.axis['wl'].get_data(), [522.2222, 533.3333], atol=1e-3)
         assert np.allclose(selected.data[0], spectro.data[0][2, 2:4, :])
 
-    def test_both_ends_are_included(self, spectro):
+    def test_the_end_is_excluded(self, spectro):
         wl = np.linspace(500, 600, 10)
-        assert spectro.sel(wl=(wl[2], wl[5])).shape == (5, 4, 20)
+        assert spectro.sel(wl=(wl[2], wl[5])).shape == (5, 3, 20)  # start <= value < stop
 
     def test_open_ends(self, spectro):
         assert spectro.sel(wl=(570, None)).shape == (5, 3, 20)
@@ -165,12 +165,12 @@ class TestReviewedCases:
             with pytest.raises(ValueError):
                 dwa.sel(x=bounds)
         assert list(dwa.sel(x=(1, None)).data[0]) == [1., 2.]
-        assert list(dwa.sel(x=(None, 1)).data[0]) == [0., 1.]
+        assert list(dwa.sel(x=(None, 1)).data[0]) == [0.]  # the end is excluded
 
     def test_non_contiguous_range_is_refused(self):
         dwa = self.make(np.arange(3.), axes=[Axis('x', data=np.array([1., 9., 2.]), index=0)])
         with pytest.raises(NotImplementedError):
-            dwa.sel(x=(1, 2))
+            dwa.sel(x=(1, 3))
 
 
 class TestSlicingGivesCalculatedData:
@@ -183,3 +183,78 @@ class TestSlicingGivesCalculatedData:
         roi = data_mod.DataFromRoi('roi', data=[np.arange(6.).reshape(2, 3)])
         assert type(roi.isig[0:1, :]) is data_mod.DataCalculated and type(roi) is data_mod.DataFromRoi
         assert type(sliced.isig[0:1, :]) is data_mod.DataCalculated
+
+
+class TestValueSlicingSelectsTheSamePointsAsSel:
+    @staticmethod
+    def make(wl):
+        return data_mod.DataRaw('d', data=[np.random.rand(3, len(wl))],
+                                axes=[data_mod.Axis('pos', data=np.arange(3.)), data_mod.Axis('wl', data=wl)],
+                                nav_indexes=('pos',))
+
+    def test_same_points_on_linear_array_and_descending_axes(self):
+        for wl in (np.linspace(500, 600, 101), np.array([500, 503, 510, 520, 540, 560, 600.]),
+                   np.linspace(600, 500, 101)):
+            dwa = self.make(wl)
+            for low, high in ((512.5, 535.5), (499, 530.5), (505.5, 700)):  # bounds between points
+                by_sel, by_vsig = dwa.sel(wl=(low, high)), dwa.vsig[low:high]
+                np.testing.assert_array_equal(by_vsig.data[0].ravel(), by_sel.data[0].ravel())  # slicing drops a dim of 1 point
+                inside = (wl >= low) & (wl < high)
+                np.testing.assert_array_equal(by_vsig.data[0].reshape(3, -1), dwa.data[0][:, inside])  # one point: dim dropped
+
+    def test_the_end_is_excluded_by_both_even_on_a_point(self):
+        dwa = self.make(np.linspace(500, 600, 101))
+        for selected in (dwa.sel(wl=(510, 520)), dwa.vsig[510:520], dwa.vsig[520:510], dwa.sel(wl=(520, 510))):
+            wl = selected.axis['wl'].get_data()
+            assert wl[0] == 510 and wl[-1] == 519
+
+    def test_open_ends_and_single_value(self):
+        wl = np.linspace(500, 600, 101)
+        dwa = self.make(wl)
+        assert dwa.vsig[:].shape == dwa.shape and len(dwa.vsig[550:].axis['wl'].get_data()) == 51
+        assert len(dwa.vsig[:550].axis['wl'].get_data()) == 50
+        assert dwa.vsig[512.4].shape == (3,)  # the nearest point
+        assert dwa.vsig[512.4].data[0][0] == dwa.data[0][0, 12]
+
+
+class TestOneResolverForValueRanges:
+    """sel and vsig/vnav resolve a range of values with the same function"""
+    @staticmethod
+    def make(wl):
+        return data_mod.DataRaw('d', data=[np.arange(len(wl), dtype=float)], axes=[data_mod.Axis('wl', data=wl)])
+
+    def same(self, dwa, low, high):
+        by_sel = dwa.sel(wl=(low, high)).data[0]
+        np.testing.assert_array_equal(dwa.vsig[low:high].data[0], by_sel)
+        return by_sel
+
+    def test_descending_axis_with_bounds_on_points(self):
+        dwa = self.make(np.arange(600., 499., -10.))  # 600, 590, ..., 500
+        np.testing.assert_array_equal(dwa.vsig[510:550].axis['wl'].get_data(), [540, 530, 520, 510])
+        self.same(dwa, 510, 550)
+
+    def test_open_bounds_on_a_descending_axis(self):
+        dwa = self.make(np.arange(600., 499., -10.))
+        assert list(dwa.vsig[:550].axis['wl'].get_data()) == [540., 530., 520., 510., 500.]
+        assert list(dwa.vsig[550:].axis['wl'].get_data())[0] == 600.
+        assert list(dwa.vsig[550:].axis['wl'].get_data())[-1] == 550.
+        np.testing.assert_array_equal(dwa.vsig[:550].data[0], dwa.sel(wl=(None, 550)).data[0])
+        np.testing.assert_array_equal(dwa.vsig[550:].data[0], dwa.sel(wl=(550, None)).data[0])
+
+    def test_unsorted_axis_is_refused_by_both(self):
+        dwa = self.make(np.array([1., 9., 2.]))
+        with pytest.raises(NotImplementedError):
+            dwa.sel(wl=(1, 3))
+        with pytest.raises(NotImplementedError):
+            dwa.vsig[1:3]
+
+    def test_single_value_with_unsigned_integer_and_nan_axes(self):
+        unsigned = self.make(np.array([1, 3, 8], dtype=np.uint8))
+        assert unsigned.vsig[-1].data[0].item() == 0.  # the nearest point
+        with_nan = self.make(np.array([0., np.nan, 10.]))
+        assert with_nan.vsig[10.].data[0].item() == 2.
+
+    def test_range_narrower_than_the_spacing_selects_nothing(self):
+        dwa = self.make(np.arange(4.))
+        with pytest.raises(ValueError):
+            dwa.vsig[0.25:1]

@@ -39,7 +39,7 @@ from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_data.plotting.plotter.plotter import PlotterFactory
 from pymodaq_data.numpy_func import HANDLED_FUNCTIONS, HANDLED_UFUNCS, process_arguments_for_ufuncs
 from pymodaq_data import Q_, ureg, Unit
-from pymodaq_data.slicing import SpecialSlicersData, LabelSlicers, AxisAccessor
+from pymodaq_data.slicing import SpecialSlicersData, LabelSlicers, AxisAccessor, value_range_to_slice, nearest_index
 from pymodaq_data.summary import DataSummary, dte_text, dte_html
 from serializall import SerializableFactory, SerializableBase
 
@@ -244,24 +244,6 @@ class DataDistribution(BaseEnum):
     spread = 1
 
 
-def _value_to_index(axis: Axis, value) -> int:
-    """Index of the axis data corresponding to a value, clipped to [0, len(axis)]
-
-    Works for ascending and descending axes. As for :meth:`Axis.find_index`, a value above (below for
-    descending axes) the last one is clipped to len(axis) so that it can be used as the (exclusive) stop of a slice
-    """
-    if isinstance(value, Q_):
-        value = value.m_as(axis.units)
-    axis_data = axis.get_data()
-    if len(axis_data) > 1 and axis_data[0] > axis_data[-1]:  # descending axis
-        if value >= axis_data[0]:
-            return 0
-        if value <= axis_data[-1]:
-            return len(axis_data)
-        return int(np.argmin(np.abs(axis_data - value)))
-    return axis.find_index(value)
-
-
 def _holds_labels(items) -> bool:
     """True if ``items`` is a (non empty) sequence of axis labels"""
     return isinstance(items, (list, tuple)) and len(items) > 0 and all(isinstance(item, str) for item in items)
@@ -331,20 +313,12 @@ def _compute_slices_from_axis(axis: Axis, _slice, *ignored, is_index=True, **ign
     """
     if not is_index:
         if isinstance(_slice, (numbers.Number, Q_)):
-            _slice = axis.find_index(_slice)
+            _slice = nearest_index(axis, _slice)
         elif _slice is Ellipsis:
             return _slice
         elif isinstance(_slice, slice) and not (_slice.start is None and
                 _slice.stop is None and _slice.step is None):
-            start = _value_to_index(
-                axis, _slice.start if _slice.start is not None else axis.get_data()[0])
-            stop = _value_to_index(
-                axis, _slice.stop if _slice.stop is not None else axis.get_data()[-1])
-            start, stop = sorted((start, stop))
-            if start == stop:
-                raise ValueError(f'The slice {_slice.start}:{_slice.stop} does not select any point of '
-                                 f'the axis {axis.label} (range: {np.min(axis.get_data())} - {np.max(axis.get_data())})')
-            _slice = slice(start, stop)
+            _slice = value_range_to_slice(axis, _slice.start, _slice.stop)  # the points with start <= value < stop
     return _slice
 
 
