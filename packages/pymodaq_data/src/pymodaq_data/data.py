@@ -1815,7 +1815,7 @@ class AxesManagerBase:
     @nav_indexes.setter
     def nav_indexes(self, nav_indexes: IterableType[int]):
         if isinstance(nav_indexes, Iterable):
-            nav_indexes = tuple(nav_indexes)
+            nav_indexes = _nav_indexes_from_labels(tuple(nav_indexes), self._axes)
             valid = True
             for index in nav_indexes:
                 if index not in self.get_axes_index():
@@ -3088,12 +3088,29 @@ class DataWithAxes(DataBase, SerializableBase):
 
     @nav_indexes.setter
     def nav_indexes(self, indexes: IterableType[IndexType]):
-        """create new axis manager with new navigation indexes"""
+        """create new axis manager with new navigation indexes, given as indexes or as labels of axes"""
+        if isinstance(indexes, str):
+            indexes = (indexes,)
+        indexes = _nav_indexes_from_labels(indexes, self.axes)
         self.set_axes_manager(self.shape, axes=self.axes, nav_indexes=indexes)
         self.get_dim_from_data_axes()
 
     def get_nav_axes(self) -> List[Axis]:
         return self._am.get_nav_axes()
+
+    def get_sig_axes(self) -> List[Axis]:
+        """The signal axes (the ones that are not navigation axes), counterpart of `get_nav_axes`"""
+        return self._am.get_signal_axes()
+
+    @property
+    def nav_labels(self) -> List[str]:
+        """Labels of the navigation axes, to be used with `nav_indexes=` or `sel`/`isel`"""
+        return [axis.label for axis in self.get_nav_axes()]
+
+    @property
+    def sig_labels(self) -> List[str]:
+        """Labels of the signal axes"""
+        return [axis.label for axis in self.get_sig_axes()]
 
     def get_sig_index(self) -> List[Axis]:
         return self._am.get_signal_axes()

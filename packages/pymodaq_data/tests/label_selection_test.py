@@ -360,3 +360,35 @@ class TestListOfPointsIsRefusedClearly:
         assert dwa.isig[2:4].shape == (5, 2)
         assert dwa.inav[2].shape == (11,)
         assert dwa.inav[1:3, ].shape == (2, 11)
+
+
+class TestNavigationByLabel:
+    @staticmethod
+    def _dwa(nav):
+        return DataRaw('d', data=[np.zeros((3, 4))],
+                       axes=[Axis('pos', data=np.arange(3.), index=0), Axis('wl', data=np.arange(4.), index=1)],
+                       nav_indexes=nav)
+
+    def test_labels_readers(self):
+        dwa = self._dwa(('pos',))
+        assert dwa.nav_labels == ['pos']
+        assert dwa.sig_labels == ['wl']
+        assert [axis.label for axis in dwa.get_sig_axes()] == ['wl']
+
+    def test_setter_accepts_labels(self):
+        dwa = self._dwa(('wl',))
+        dwa.nav_indexes = ('pos',)
+        assert tuple(dwa.nav_indexes) == (0,)
+        assert tuple(dwa.sig_indexes) == (1,)
+        dwa.nav_indexes = 'wl'
+        assert tuple(dwa.nav_indexes) == (1,)
+        assert dwa.sig_labels == ['pos']
+
+    def test_setter_accepts_indexes_and_mix(self):
+        dwa = self._dwa(('pos',))
+        dwa.nav_indexes = (1,)
+        assert dwa.nav_labels == ['wl']
+
+    def test_unknown_label(self):
+        with pytest.raises(KeyError):
+            self._dwa(('pos',)).nav_indexes = ('nope',)
