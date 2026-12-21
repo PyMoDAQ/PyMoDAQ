@@ -244,11 +244,6 @@ class DataDistribution(BaseEnum):
     spread = 1
 
 
-def _holds_labels(items) -> bool:
-    """True if ``items`` is a (non empty) sequence of axis labels"""
-    return isinstance(items, (list, tuple)) and len(items) > 0 and all(isinstance(item, str) for item in items)
-
-
 def _infer_axes_indexes(axes: Iterable[Axis], distribution, data=None) -> List[Axis]:
     """The axes with the index of the dimension of the data they describe, when none of them was given an index
 
@@ -2277,13 +2272,8 @@ class DataWithAxes(DataBase, SerializableBase):
 
         nav_labels = kwargs.pop('nav_labels', None)
         if 'nav_axes' in kwargs:
-            nav_axes = kwargs.pop('nav_axes')
-            if _holds_labels(nav_axes):
-                nav_labels = nav_axes
-            else:
-                deprecation_msg('nav_axes parameter should only be used with the labels of the axes, '
-                                'use nav_indexes for indexes')
-                nav_indexes = nav_axes
+            deprecation_msg('nav_axes parameter should not be used anymore, use nav_indexes')
+            nav_indexes = kwargs.pop('nav_axes')
 
         axes = _infer_axes_indexes(axes, distribution, data)
         if nav_labels is not None:

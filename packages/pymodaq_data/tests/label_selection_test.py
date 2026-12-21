@@ -382,8 +382,10 @@ class TestNavigationByLabel:
         with pytest.raises(TypeError):
             self._dwa(nav_indexes=('pos',))
 
-    def test_legacy_nav_axes_with_labels(self):
-        assert tuple(self._dwa(nav_axes=('wl',)).nav_indexes) == (1,)
+    def test_nav_axes_stays_deprecated_and_takes_indexes(self):
+        assert tuple(self._dwa(nav_axes=(1,)).nav_indexes) == (1,)
+        with pytest.raises(TypeError):
+            self._dwa(nav_axes=('wl',))
 
     def test_readers(self):
         dwa = self._dwa(nav_labels=('pos',))
