@@ -342,6 +342,10 @@ class SequenceWorker(ExtensionWorker):
         super().stop(msg)
 
     def _stop(self, msg: str = None):
+        try:  # connected by _start: once per run
+            self.app.main_sequence.sequence_finished.disconnect(self.stopped)
+        except (TypeError, RuntimeError):
+            pass
         for sequence in self.app.sequences:
             sequence.recursive_disconnect_elts()
 
