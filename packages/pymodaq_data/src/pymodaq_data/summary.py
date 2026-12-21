@@ -73,6 +73,11 @@ class AxisSummary:
         return f'{self.label}: {self.size}'
 
 
+def _yes_no(flag: Optional[bool]) -> str:
+    """``yes``, ``no``, or ``unknown`` when the flag is None"""
+    return 'unknown' if flag is None else ('yes' if flag else 'no')
+
+
 @dataclass
 class DataSummary:
     """Summary of a DataWithAxes, see the module documentation"""
@@ -86,7 +91,7 @@ class DataSummary:
     labels: List[str] = field(default_factory=list)
     shape: Tuple[int, ...] = ()
     axes: List[AxisSummary] = field(default_factory=list)
-    errors: bool = False
+    errors: Optional[bool] = False  # None: unknown (an h5 node does not tell, see node_summary)
     averaged: bool = False
     n_averaged: int = 0
     term: str = ''  # label or IRI of the ontology term assigned to the data, if any
@@ -137,7 +142,8 @@ class DataSummary:
                    name=str(attrs.get('title', attrs.get('label', ''))), origin=str(attrs.get('origin', '') or ''),
                    units=str(attrs.get('units', '') or ''), source=str(attrs.get('source', '')),
                    dim=str(attrs.get('data_dimension', attrs.get('dim', ''))), spread=str(attrs.get('distribution', '')) == 'spread',
-                   labels=labels, shape=shape, axes=axes, errors=bool(attrs.get('errors', False)),
+                   labels=labels, shape=shape, axes=axes, errors=bool(attrs['errors']) if 'errors' in attrs else None,  # unknown without the sibling nodes
+                   
                    averaged=bool(attrs.get('averaged', False)), n_averaged=int(attrs.get('n_averaged', 0) or 0),
                    term=term if isinstance(term, str) else ', '.join(str(t) for t in term))
 
@@ -213,7 +219,7 @@ class DataSummary:
                 lines.append(f'  {title:<11} {axis.label:<{width}}  {size:>7}   {axis.range_text}'.rstrip())
         if self.term:
             lines.append(f'  term: {self.term}')
-        lines.append(f'  errors: {"yes" if self.errors else "no"}   averaged: '
+        lines.append(f'  errors: {_yes_no(self.errors)}   averaged: '
                      + (f'yes ({self.n_averaged})' if self.averaged else 'no'))
         return '\n'.join(lines)
 
@@ -235,7 +241,7 @@ class DataSummary:
         extra = []
         if self.term:
             extra.append(f'term: {esc(self.term)}')
-        extra.append(f'errors: {"yes" if self.errors else "no"}')
+        extra.append(f'errors: {_yes_no(self.errors)}')
         extra.append('averaged: ' + (f'yes ({self.n_averaged})' if self.averaged else 'no'))
         return (f'<div>{title}<br><small>{details}</small>{table}<small>{" &middot; ".join(extra)}</small></div>')
 

@@ -226,3 +226,57 @@ def test_ontology_modes_are_left_out_when_nothing_is_annotated(tmp_path):
     assert mode_names(infos) == ['module'] and set(mode_names()) >= {'concept', 'quantity', 'module'}
     infos[0].attrs[QUANTITY_KIND] = 'qudt:Time'
     assert has_annotations(infos) and set(mode_names(infos)) >= {'concept', 'quantity', 'module'}
+
+
+def test_summary_tells_if_the_errors_are_saved(tmp_path):
+    from pymodaq_data.h5modules.data_saving import DataSaverLoader
+    from pymodaq_data.h5modules.representations import node_summary
+
+    def errors_of_first(*data_list):
+        saver = H5SaverLowLevel(backend='h5py')
+        saver.init_file(file_name=tmp_path / f'errors{len(data_list)}{int(data_list[0].errors is not None)}.h5',
+                        new_file=True)
+        data_saver = DataSaverLoader(saver)
+        group = saver.get_set_group(saver.raw_group, 'Det')
+        for dwa in data_list:
+            data_saver.add_data(group, dwa)
+        node = next(n for n in group.children().values() if n.name == 'Data00')
+        errors = node_summary(node).errors
+        saver.close_file()
+        return errors
+
+    plain = DataRaw('a', data=[np.random.rand(5)])
+    with_errors = DataRaw('b', data=[np.random.rand(5)], errors=[np.random.rand(5)])
+    assert errors_of_first(plain) is False
+    assert errors_of_first(with_errors) is True
+    assert errors_of_first(plain, with_errors) is None  # the error nodes are not linked to a data: unknown
+    assert 'errors: unknown' in node_summary_text_unknown()
+
+
+def node_summary_text_unknown():
+    from pymodaq_data.summary import DataSummary
+    return DataSummary(class_name='DataRaw', name='a', errors=None).to_text()
+
+
+def test_load_by_concept_with_the_same_label_for_two_concepts(tmp_path):
+    dte = DataToExport('test')
+    for name, iri in (('first', 'https://x.org/a#Spectrum'), ('second', 'https://x.org/b#Spectrum')):
+        dwa = DataRaw(name, data=[np.random.rand(10)], axes=[Axis('x', data=np.arange(10.), index=0)])
+        dwa.add_extra_attribute(semantic_iri=iri)
+        dte.append(dwa)
+    saver = H5SaverLowLevel(backend='h5py')
+    path = tmp_path / 'concepts.h5'
+    saver.init_file(file_name=path, new_file=True)
+    DataToExportSaver(saver).add_data(saver.get_set_group(saver.raw_group, 'Det'), dte)
+    saver.close_file()
+    with pytest.raises(ValueError, match='several concepts'):
+        load_by_concept(path, 'Spectrum')  # the label alone does not tell which one
+    loaded = load_by_concept(path, 'https://x.org/b#Spectrum')  # the IRI does
+    assert [dwa.name for dwa in loaded] == ['second']
+
+
+def test_summary_from_attributes_without_errors_attribute_is_unknown():
+    from pymodaq_data.summary import DataSummary
+    assert DataSummary.from_attributes({'shape': (3,)}).errors is None
+    assert DataSummary.from_attributes({'shape': (3,), 'errors': True}).errors is True
+    assert DataSummary.from_attributes({'shape': (3,), 'errors': False}).errors is False

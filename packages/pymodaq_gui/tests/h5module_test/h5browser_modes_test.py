@@ -263,7 +263,8 @@ def test_quantity_mode_shows_axes(qtbot, h5_path, monkeypatch):
     assert len(shown) == 1  # the axis data are shown as in the standard hierarchy
 
 
-def test_summary_snippet_and_column(qtbot, h5_path):
+def test_summary_snippet_and_column(qtbot, h5_path, monkeypatch):
+    monkeypatch.setattr(browsing, 'config', FakeConfig())
     browser = open_browser(qtbot, h5_path)
     browser.set_mode('module')
     tree = browser.view.h5file_tree.tree
@@ -332,3 +333,46 @@ def test_filter_is_kept_when_the_mode_changes(qtbot, h5_path, monkeypatch):
     for mode in ('concept', 'module', 'hdf5'):
         browser.set_mode(mode)
         assert len(visible_leaves(browser.view.h5file_tree.tree)) == 1, mode
+
+
+def test_filter_finds_the_summary_in_the_hdf5_hierarchy(qtbot, h5_path, monkeypatch):
+    monkeypatch.setattr(browsing, 'config', FakeConfig())
+    browser = open_browser(qtbot, h5_path)
+    tree = browser.view.h5file_tree.tree
+    browser.set_mode('hdf5')
+    browser.view.filter_tree('x: 10')  # the axis of the data, told by the summary only
+    assert len(visible_leaves(tree)) == 2
+    browser.view.filter_tree('x: 11')
+    assert visible_leaves(tree) == []
+
+
+def test_filter_finds_the_full_name_of_a_shortened_label(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setattr(browsing, 'config', FakeConfig())
+    long_name = 'elapsed time since the start of the scan, in seconds, as measured by the controller'
+    dte = DataToExport('test', data=[DataRaw(long_name, data=[np.random.rand(10)], labels=['t'],
+                                             axes=[Axis('x', data=np.arange(10.), index=0)])])
+    h5 = H5SaverLowLevel()
+    path = tmp_path / 'long.h5'
+    h5.init_file(file_name=path, new_file=True)
+    DataToExportSaver(h5).add_data(h5.get_set_group(h5.raw_group, 'Det'), dte)
+    h5.close_file()
+    browser = open_browser(qtbot, path)
+    tree = browser.view.h5file_tree.tree
+    browser.view.filter_tree('as measured by the controller')  # the end is cut in the label, not in the tooltip
+    assert len(visible_leaves(tree)) == 1
+
+
+def test_settings_of_the_previous_selection_are_cleared(qtbot, h5_path, monkeypatch):
+    monkeypatch.setattr(browsing, 'config', FakeConfig())
+    browser = open_browser(qtbot, h5_path)
+    tree = browser.view.h5file_tree.tree
+    browser.settings.addChild({'name': 'stale', 'title': 'stale', 'type': 'str', 'value': 'from another module'})
+    assert browser.settings.children()
+    stack, leaf = [tree.topLevelItem(i) for i in range(tree.topLevelItemCount())], None
+    while stack and leaf is None:
+        item = stack.pop()
+        stack += [item.child(i) for i in range(item.childCount())]
+        leaf = item if item.text(2).endswith('Data00') else None
+    tree.setCurrentItem(leaf)
+    browser.show_h5_attributes()  # this data has no settings of its own nor from its module
+    assert browser.settings.children() == []

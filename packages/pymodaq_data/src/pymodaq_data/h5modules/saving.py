@@ -183,7 +183,8 @@ class H5SaverLowLevel(H5Backend):
         swmr_mode: bool
             If True, prepare the file for SWMR (h5py backend only)
         mode: str
-            valid if new_file is False. Then could be 'r' for readonly or 'a' to append data
+            valid if new_file is False. Then could be 'r' for readonly or 'a' to append data. In read mode the file
+            given is opened as is (a FileNotFoundError is raised if it does not exist)
 
         Returns
         -------
@@ -193,7 +194,13 @@ class H5SaverLowLevel(H5Backend):
         datetime_now = datetime.datetime.now().astimezone()  # timezone aware: the instant stays unambiguous
 
         if file_name is not None and isinstance(file_name, Path):
-            if 'h5' not in file_name.suffix:
+            if mode == 'r' and not new_file:
+                # a file opened for reading is the one given: it is neither renamed (a .hdf5 file is not its .h5
+                # sibling) nor created if it does not exist
+                if not file_name.is_file():
+                    raise FileNotFoundError(f'The file {file_name} does not exist, it cannot be opened for reading')
+                self.h5_file_name = file_name.name
+            elif 'h5' not in file_name.suffix:
                 self.h5_file_name = file_name.stem + ".h5"
             else:
                 self.h5_file_name = file_name.name
