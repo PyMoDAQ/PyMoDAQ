@@ -39,7 +39,7 @@ from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_data.plotting.plotter.plotter import PlotterFactory
 from pymodaq_data.numpy_func import HANDLED_FUNCTIONS, HANDLED_UFUNCS, process_arguments_for_ufuncs
 from pymodaq_data import Q_, ureg, Unit
-from pymodaq_data.slicing import SpecialSlicersData, LabelSlicers, AxisAccessor, value_range_to_slice, nearest_index
+from pymodaq_data.slicing import LIST_OF_POINTS_MESSAGE, SpecialSlicersData, LabelSlicers, AxisAccessor, value_range_to_slice, nearest_index
 from pymodaq_data.summary import DataSummary, dte_text, dte_html
 from serializall import SerializableFactory, SerializableBase
 
@@ -3278,6 +3278,10 @@ class DataWithAxes(DataBase, SerializableBase):
             Object of the same type as the initial data, derived from DataWithAxes. But with lower
             data size due to the slicing and with eventually less axes.
         """
+        if isinstance(slices, (list, np.ndarray)):  # one selection per dimension is given as a tuple, not as a list
+            raise NotImplementedError(LIST_OF_POINTS_MESSAGE)
+        if isinstance(slices, tuple) and any(isinstance(_slice, (list, np.ndarray)) for _slice in slices):
+            raise NotImplementedError(LIST_OF_POINTS_MESSAGE)
         if isinstance(slices, (numbers.Number, Q_, str, slice)):
             slices = [slices]
 

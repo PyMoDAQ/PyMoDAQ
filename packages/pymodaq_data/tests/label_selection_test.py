@@ -330,3 +330,33 @@ class TestSpreadNavigationAxes:
         sub = self.make().sel(wl=(520, 550))
         assert self.nav_values(sub) == self.nav_values(self.make())
         assert sub.distribution.name == 'spread'
+
+
+class TestListOfPointsIsRefusedClearly:
+    @staticmethod
+    def make():
+        return data_mod.DataRaw(
+            's', data=[np.arange(55.).reshape(5, 11)], nav_indexes=(0,),
+            axes=[data_mod.Axis('pos', data=np.arange(5.), index=0),
+                  data_mod.Axis('wl', units='nm', data=np.linspace(500, 600, 11), index=1)])
+
+    @pytest.mark.parametrize('select', [
+        lambda d: d.isig[[1, 3, 5]],
+        lambda d: d.isig[np.array([1, 3, 5])],
+        lambda d: d.vsig[[510, 530, 550]],
+        lambda d: d.inav[[0, 2]],
+        lambda d: d.vnav[[0, 2]],
+        lambda d: d.inav[[0, 2],],
+        lambda d: d.sel(wl=[510, 530, 550]),
+        lambda d: d.isel(pos=[0, 2]),
+    ])
+    def test_same_clear_error_everywhere(self, select):
+        with pytest.raises(NotImplementedError, match='list of separate points'):
+            select(self.make())
+
+    def test_slices_and_numbers_still_work(self):
+        dwa = self.make()
+        assert dwa.inav[1:3].shape == (2, 11)
+        assert dwa.isig[2:4].shape == (5, 2)
+        assert dwa.inav[2].shape == (11,)
+        assert dwa.inav[1:3, ].shape == (2, 11)
