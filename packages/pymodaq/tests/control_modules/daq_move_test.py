@@ -87,6 +87,17 @@ class TestDAQMove:
         assert daq_move._in_error  # the status LED stays in error: the move_failed status does not clear it
         daq_move.quit_fun()
 
+    def test_bounds_are_none_until_set_bounds_is_ticked(self, ini_daq_move_without_ui):
+        daq_move, qtbot = ini_daq_move_without_ui
+        assert daq_move.bounds() is None
+        daq_move.settings.child(ACTUATOR_SETTINGS_KEY, 'bounds', 'min_bound').setValue(-2.)
+        daq_move.settings.child(ACTUATOR_SETTINGS_KEY, 'bounds', 'max_bound').setValue(3.)
+        daq_move.set_bounds_enabled(True)
+        assert daq_move.settings[ACTUATOR_SETTINGS_KEY, 'bounds', 'is_bounds']
+        assert daq_move.bounds() == (-2., 3.)
+        daq_move.set_bounds_enabled(False)
+        assert daq_move.bounds() is None
+
     def test_current_value_gets_the_title_as_origin(self, ini_daq_move_without_ui):
         """Reading current_value when its origin is empty sets the origin (it used to recurse for ever)"""
         daq_move, qtbot = ini_daq_move_without_ui

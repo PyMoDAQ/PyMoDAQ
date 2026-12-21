@@ -50,6 +50,7 @@ from pymodaq.utils.h5modules import module_saving
 from pymodaq.utils.scanner.scan_selector import ScanSelector, SelectorItem
 from pymodaq.utils.data import DataActuator
 from pymodaq.extensions.scan.manager.scan_manager import ScanManager
+from pymodaq.extensions.scan.bounds_check import OutOfBoundsDialog, describe, find_out_of_bounds
 from pymodaq_gui.utils.widgets.spinbox import QSpinBox_ro
 
 from pymodaq_gui.utils.app_worker import ExtensionWorker, SaverWorker
@@ -271,6 +272,7 @@ class DAQScan(CustomExt):
 
         self.batcher: BatchScanner = None
         self.batch_started = False
+        self._bounds_ignored: list = []  # the actuators whose Set Bounds this scan unticked, ticked back at its end
         self.ind_batch = 0
 
         self.modules_manager.actuators_changed[list].connect(self.update_actuators)
@@ -1088,6 +1090,7 @@ class DAQScan(CustomExt):
 
         elif status.command == "Scan_done":
 
+            self._restore_bounds()
             self.modules_manager.reset_signals()
             self.status_manager.set_scan_done()
             self._set_selection_enabled(True)
@@ -1230,12 +1233,46 @@ class DAQScan(CustomExt):
                 if not module.initialized_state:
                     raise DAQ_ScanException('module ' + module.title + " is not initialized")
 
+            if not self._check_bounds():
+                return False
+
             self.enable_workflow_actions(True)
             return True
 
         except Exception as e:
             logger.exception(str(e))
             self.enable_workflow_actions(False)
+
+    def _check_bounds(self) -> bool:
+        """Whether the scan may start as far as its actuators' bounds go (see
+        :mod:`~pymodaq.extensions.scan.bounds_check`): none of its positions out of bounds, or the user chose to
+        ignore these bounds for this scan. Nobody to ask (a batch, popups turned off): the scan does not start."""
+        self._restore_bounds()  # left over by a scan that did not reach its end
+        found = find_out_of_bounds(self.modules_manager.actuators, self.scanner.positions)
+        if not found:
+            return True
+        message = describe(found)
+        if not self._show_popups or self.batch_started:
+            logger.error(f'The scan does not start: {message}')
+            self.update_status(f'The scan does not start: {message}')
+            return False
+        dialog = OutOfBoundsDialog(found, parent=self.mainwindow)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            self.update_status(f'Scan cancelled: {message}')
+            return False
+        titles = {item.title for item in found}
+        for actuator in self.modules_manager.actuators:
+            if actuator.title in titles:
+                actuator.set_bounds_enabled(False)
+                self._bounds_ignored.append(actuator)
+        logger.info(f'Bounds ignored for this scan: {message}')
+        return True
+
+    def _restore_bounds(self):
+        """Tick back the Set Bounds this scan unticked"""
+        for actuator in self._bounds_ignored:
+            actuator.set_bounds_enabled(True)
+        self._bounds_ignored = []
 
     def set_metadata_about_current_scan(self):
         """
