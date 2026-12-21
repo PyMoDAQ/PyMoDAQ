@@ -1894,3 +1894,32 @@ class TestEq:
         assert dat1 == dat2
 
 
+
+
+class TestSlicingKeepsWhatDescribesTheData:
+    @staticmethod
+    def make(cls=data_mod.DataRaw):
+        return cls('spectro', units='V', origin='Spectrometer', labels=['sig'],
+                   data=[np.random.rand(5, 10)], nav_indexes=(0,),
+                   axes=[data_mod.Axis('pos', units='mm', data=np.arange(5.), index=0),
+                         data_mod.Axis('wl', units='nm', data=np.linspace(500, 600, 10), index=1)])
+
+    @pytest.mark.parametrize('slice_it', [lambda d: d.inav[2], lambda d: d.inav[1:3], lambda d: d.isig[2:5],
+                                          lambda d: d.isig[3]])
+    @pytest.mark.parametrize('cls', [data_mod.DataRaw, data_mod.DataCalculated])
+    def test_units_name_origin_labels_are_kept(self, slice_it, cls):
+        dwa = self.make(cls)
+        dwa.n_averaged = 3
+        sub = slice_it(dwa)
+        assert isinstance(sub, data_mod.DataCalculated)
+        assert sub.units == 'V'
+        assert (sub.name, sub.origin, sub.labels) == ('spectro', 'Spectrometer', ['sig'])
+        assert sub.timestamp == dwa.timestamp
+        assert sub.n_averaged == 3
+
+    def test_extra_attributes_are_kept_except_the_ones_of_the_modules(self):
+        dwa = self.make()
+        dwa.add_extra_attribute(my_attr='x', do_plot=True, do_save=False)
+        sub = dwa.inav[1:3]
+        assert sub.my_attr == 'x'
+        assert not hasattr(sub, 'do_plot') and not hasattr(sub, 'do_save')
