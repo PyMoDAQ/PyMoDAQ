@@ -37,7 +37,7 @@ Vocabulary agreed in the design of the friendlier data objects (2026-10-24).
   along them is refused. The summary always says `uniform` or `spread` (the one-line repr only `spread`).
 - `isel(label=i)`: select by index on a named axis. `sel(label=v)`: select by value (nearest point).
 - Ranges in the call form: a tuple `(a, b)` (the points with `a <= value < b`, as for a slice or an ROI; `None` leaves an end open) or a `slice(a, b)`.
-  A tuple is a range (`None` for an open end): `dwa.sel(pos=2, wl=(512, 535))`. A list of separate points is not supported yet.
+  A tuple is a range (`None` for an open end): `dwa.sel(pos=2, wl=(512, 535))`. A list of separate points (`isig[[1, 3]]`, `sel(wl=[512, 520])`...) is refused by all of them with a clear `NotImplementedError`.
 - Named indexers (call and bracket forms are both available): `dwa.sel.wl[512:535]` by value and `dwa.isel.pos[1:3]` by index.
   A label that is not a valid Python name or clashes with an attribute: `dwa.sel['wave length', 512:535]`.
 - `dwa[a:b]` is left as it is (slice of the channel list); it is not used for axis selection.

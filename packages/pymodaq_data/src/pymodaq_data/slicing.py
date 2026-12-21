@@ -113,11 +113,14 @@ class _LabelIndexer:
         return self._slicers({self._label: selection})
 
 
+LIST_OF_POINTS_MESSAGE = ('A list of separate points is not supported: use a slice for a range of indexes (isig, inav, isel) '
+                          'or a tuple or a slice for a range of values (vsig, vnav, sel)')
+
+
 def _index_selection(axis: 'Axis', selection, is_index: bool) -> Union[int, slice]:
     """The index (int) or the slice of indexes an axis selection stands for"""
     if isinstance(selection, (list, np.ndarray)):
-        raise NotImplementedError('A list of points is not supported yet: use a tuple for a range of values or a '
-                                  'slice for a range of indexes')
+        raise NotImplementedError(LIST_OF_POINTS_MESSAGE)
     if isinstance(selection, slice) and selection.step not in (None, 1) and not is_index:
         raise ValueError('A step cannot be given in a selection by value')
     if is_index:
