@@ -137,7 +137,14 @@ def node_summary(node):
             break
         ancestor = ancestor.parent_node
     info = info_of(node)
-    return data_summary(info, siblings)
+    summary = data_summary(info, siblings)
+    # the errors are saved as ErrorBar nodes next to the data (one per data having errors, not linked to a data by
+    # an attribute): none means no errors, as many as data means all have some, else the attributes cannot tell
+    kinds = [str(n.attrs['data_type']) for n in node.parent_node.children().values()
+             if n.attrs['CLASS'] != 'GROUP' and 'data_type' in n.attrs.attrs_name]
+    n_errors, n_data = kinds.count('error'), kinds.count('data')
+    summary.errors = False if n_errors == 0 else (True if n_errors == n_data else None)
+    return summary
 
 
 def python_snippet(file: str, name: str, origin: str = '', where: str = '') -> str:

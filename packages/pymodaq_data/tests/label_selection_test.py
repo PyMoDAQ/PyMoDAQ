@@ -440,3 +440,40 @@ class TestNavigationByLabel:
                       nav_indexes=(0,))
         with pytest.raises(ValueError):
             dwa.nav_labels = ('a',)
+
+
+class TestReviewFindings:
+    def test_more_axes_than_dimensions_keep_the_shared_default_index(self):
+        # several actuators scanned along one dimension (the Bayesian observations): the axes are all on dimension 0
+        dwa = DataRaw('obs', data=[np.arange(3.)], axes=[Axis('a', data=np.arange(3.)), Axis('b', data=np.arange(3.))])
+        assert [axis.index for axis in dwa.axes] == [0, 0]
+
+    def test_empty_index_selection(self):
+        for axis in (Axis('x', data=np.arange(3.)), Axis('x', units='mm', scaling=1., offset=0., size=3)):
+            dwa = DataRaw('d', data=[np.arange(3.)], axes=[axis])
+            empty = dwa.isel.x[1:1]
+            assert empty.shape == (0,)
+            assert empty.axis['x'].size == 0 and empty.axis['x'].units == 'mm' * (axis.units == 'mm')
+
+    def test_label_shared_by_two_axes(self):
+        dwa = DataRaw('d', data=[np.zeros((3, 4))],
+                      axes=[Axis('a', data=np.arange(3.), index=0), Axis('a', data=np.arange(4.), index=1)])
+        with pytest.raises(ValueError, match='shared'):
+            dwa.axis['a']
+        with pytest.raises(ValueError):
+            dwa.isel(a=1)
+        assert dwa.axis[1].size == 4  # by index still works
+
+    def test_integer_axes_beyond_float_precision(self):
+        b = 2 ** 53
+        dwa = DataRaw('d', data=[np.array([10., 11., 12.])], axes=[Axis('t', data=np.array([b, b + 1, b + 4], dtype=np.int64))])
+        assert dwa.sel(t=(b + 1, b + 4)).data[0].tolist() == [11.]  # b, equal to b + 1 as a float, is below the range
+        assert dwa.sel(t=b + 1).data[0].tolist() == [11.]
+        assert dwa.vsig[b + 1].data[0].tolist() == [11.]
+        assert dwa.sel(t=b + 3).data[0].tolist() == [12.]  # the nearest of b + 4 and b + 1
+
+    def test_data_to_export_full_name_with_a_slash_in_the_origin(self):
+        dwa = DataRaw('image', origin='rack/camera', data=[np.zeros(3)])
+        dte = data_mod.DataToExport('x', data=[dwa])
+        assert dte['rack/camera/image'] is dwa
+        assert dte['image'] is dwa

@@ -129,7 +129,6 @@ def _index_selection(axis: 'Axis', selection, is_index: bool) -> Union[int, slic
         if isinstance(selection, slice):
             return selection
         raise TypeError(f'isel takes an int or a slice for the axis {axis.label}, not {selection!r}')
-    values = np.asarray(axis.get_data(), dtype=float)
     if isinstance(selection, tuple):
         if len(selection) != 2:
             raise ValueError('A range is a tuple (start, stop)')
@@ -153,7 +152,7 @@ def value_range_to_slice(axis: 'Axis', start, stop) -> slice:
     NotImplementedError
         if the points in the range are not contiguous (the axis is not sorted)
     """
-    values = np.asarray(axis.get_data(), dtype=float)
+    values = _axis_values(axis)
     low = _as_axis_units(axis, start)
     high = _as_axis_units(axis, stop)
     if low is not None and high is not None and low > high:
@@ -173,23 +172,49 @@ def value_range_to_slice(axis: 'Axis', start, stop) -> slice:
     return slice(int(found[0]), int(found[-1]) + 1)
 
 
+_EXACT_FLOAT_INTEGER = 2 ** 53  # the integers up to this value are exact as floats
+
+
+def _axis_values(axis: 'Axis') -> np.ndarray:
+    """The values of an axis: integers are kept as integers (exact comparisons), the others are floats"""
+    values = np.asarray(axis.get_data())
+    if np.issubdtype(values.dtype, np.integer):
+        return values
+    return values.astype(float)
+
+
 def nearest_index(axis: 'Axis', value) -> int:
-    """Index of the point of an axis the nearest to a value (a number or a pint quantity)"""
-    values = np.asarray(axis.get_data(), dtype=float)  # floats: no overflow with unsigned integers, NaN are ignored
-    return int(np.nanargmin(np.abs(values - _as_axis_units(axis, value))))
+    """Index of the point of an axis the nearest to a value (a number or a pint quantity)
+
+    The distances are exact for integer axes and integer values, even beyond 2**53 (timestamps in ns for instance).
+    """
+    values = _axis_values(axis)
+    target = _as_axis_units(axis, value)
+    if target is None:
+        raise ValueError('A value is needed to find the nearest point of an axis')
+    if np.issubdtype(values.dtype, np.integer):
+        if isinstance(target, int) and values.size > 0 and max(abs(int(values.max())), abs(int(values.min()))) > _EXACT_FLOAT_INTEGER:
+            return int(np.argmin(np.abs(values.astype(object) - target)))  # python integers: no rounding, no overflow
+        return int(np.argmin(np.abs(values.astype(float) - float(target))))  # floats: no overflow with unsigned integers
+    return int(np.nanargmin(np.abs(values - float(target))))  # NaN are ignored
 
 
-def _as_axis_units(axis: 'Axis', value) -> Optional[float]:
-    """A number in the units of the axis (a pint quantity or a string such as ``'512 nm'`` is converted), None stays None"""
+def _as_axis_units(axis: 'Axis', value) -> Optional[Union[int, float]]:
+    """A number in the units of the axis (a pint quantity or a string such as ``'512 nm'`` is converted), None stays None
+
+    Integers stay integers (exact), the other values are floats.
+    """
     if value is None:
         return None
     if isinstance(value, str):
         from pymodaq_data import Q_
         value = Q_(value.strip())  # '512.5 nm' is a quantity, '512.5' is a plain number in the units of the axis
         if value.dimensionless and value.units == Q_(1).units:
-            return float(value.magnitude)
+            value = value.magnitude
     if hasattr(value, 'm_as'):
         return float(value.m_as(axis.units))
+    if isinstance(value, (int, np.integer)) and not isinstance(value, (bool, np.bool_)):
+        return int(value)
     return float(value)
 
 
@@ -200,7 +225,8 @@ class AxisAccessor:
     >>> dwa.axis[1]         # the axis having index 1 (the dimension of the data it describes)
     >>> dwa.axis('wl')      # same as dwa.axis['wl']
 
-    A KeyError listing the axes is raised if there is none. For spread data, several navigation axes share the same
+    A KeyError listing the axes is raised if there is none, a ValueError if several axes have the same label (use the
+    index then). For spread data, several navigation axes share the same
     index: a list of them is then returned when asking for this index.
     """
     def __init__(self, dwa):
@@ -212,6 +238,9 @@ class AxisAccessor:
             found = [axis for axis in axes if axis.label == key]
             if not found:
                 raise KeyError(f"No axis labelled '{key}', the axes are: {[axis.label for axis in axes]}")
+            if len(found) > 1:
+                raise ValueError(f"The label '{key}' is shared by {len(found)} axes (indexes "
+                                 f"{[axis.index for axis in found]}): get the axis by its index instead")
             return found[0]
         if isinstance(key, (int, np.integer)):
             found = [axis for axis in axes if axis.index == key]

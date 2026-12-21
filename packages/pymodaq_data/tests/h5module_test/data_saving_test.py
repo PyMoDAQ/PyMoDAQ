@@ -1185,3 +1185,28 @@ class TestSWMRActivation:
         data_saver.add_data(det_group, init_data_to_export, axis_value=1.)
 
         assert not h5saver.is_swmr_active
+
+class TestLoaderOpensTheFileGiven:
+    def test_missing_file_is_not_created(self, tmp_path):
+        missing = tmp_path / 'missing.h5'
+        with pytest.raises(FileNotFoundError):
+            DataLoader(missing)
+        assert not missing.exists()
+        with pytest.raises(FileNotFoundError):
+            DataLoader(str(tmp_path / 'missing.hdf5'))
+        assert list(tmp_path.iterdir()) == []
+
+    def test_file_with_another_extension_is_not_replaced_by_its_h5_sibling(self, tmp_path):
+        data = DataRaw('spec', data=[np.arange(4.)], axes=[Axis('x', data=np.arange(4.))])
+        for name, value in (('run.h5', 1.), ('other.h5', 2.)):
+            saver = saving.H5SaverLowLevel(backend='h5py')
+            saver.init_file(file_name=tmp_path / name, new_file=True)
+            dwa = data.deepcopy()
+            dwa.data = [np.full(4, value)]
+            DataSaverLoader(saver).add_data(saver.raw_group, dwa)
+            saver.close_file()
+        (tmp_path / 'other.h5').rename(tmp_path / 'run.hdf5')  # next to run.h5, with other data
+        with DataLoader(tmp_path / 'run.hdf5') as loader:
+            assert loader.load_dwa_from_name_origin('spec').data[0][0] == 2.
+        with DataLoader(tmp_path / 'run.h5') as loader:
+            assert loader.load_dwa_from_name_origin('spec').data[0][0] == 1.

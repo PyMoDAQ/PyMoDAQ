@@ -68,9 +68,10 @@ def filter_tree_items(item: QtWidgets.QTreeWidgetItem, search_text: str = '') ->
     """Show only the items of a tree matching a text, with the rule of the settings trees
     (:func:`pymodaq_gui.parameter.utils.filter_parameter_tree`): case insensitive; an item is shown if it matches or if one
     of its descendants does (its parents are then expanded); all the descendants of a matching item are shown.
-    An item matches if the text is in its name or in its summary. Returns True if the item is shown."""
+    An item matches if the text is in its name, its summary or its tooltip (full name when the label is shortened, origin). Returns True if the item is shown."""
     def matches(it):
-        return search_text.lower() in f'{it.text(0)}\n{it.text(1)}'.lower()
+        # the tooltip holds the full name (the label can be shortened) and the origin
+        return search_text.lower() in f'{it.text(0)}\n{it.text(1)}\n{it.toolTip(0)}'.lower()
 
     def show_all(it, expand):
         it.setHidden(False)
@@ -143,7 +144,7 @@ class View(QObject):
         tree_layout.addWidget(self.semantics_combo)
         self.search_edit = SearchLineEdit(debounce_ms=200)  # the same search box as the settings trees
         self.search_edit.setPlaceholderText('Filter the tree...')
-        self.search_edit.setToolTip('Show only the nodes whose name or summary contains the text')
+        self.search_edit.setToolTip('Show only the nodes whose name, summary or origin contains the text')
         self.search_edit.searchTextChanged.connect(self.filter_tree)
         tree_layout.addWidget(self.search_edit)
         tree_layout.addWidget(widget)

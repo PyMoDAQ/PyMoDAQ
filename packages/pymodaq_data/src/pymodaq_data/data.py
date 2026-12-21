@@ -270,6 +270,8 @@ def _infer_axes_indexes(axes: Iterable[Axis], distribution, data=None) -> List[A
             else:  # nothing to match: the position if it is free, else the first free dimension
                 dim = position if position in free else free[0]
             free.remove(dim)
+            if dim >= len(shape) and len(shape) > 0:  # more axes than dimensions: keep the shared default index
+                return axes
             new_axis = copy.deepcopy(axis)
             new_axis.index = dim
             new_axis._index_is_default = False
@@ -687,6 +689,8 @@ class Axis(ExtraAttributesMixin, SerializableBase):
             data = self._data
         data = cast(np.ndarray, data)  # as in the original code, None is not handled below
 
+        if len(data) == 0:  # an empty axis (empty selection) has no scaling nor offset, it is kept as an array
+            return
         if self.is_axis_linear(data):
             if len(data) == 1:
                 self._scaling = 1
@@ -790,10 +794,11 @@ class Axis(ExtraAttributesMixin, SerializableBase):
         elif _slice is Ellipsis:
             return ax
         elif isinstance(_slice, slice):
-            if ax.is_axis_linear():
-                ax.get_scale_offset_from_data(ax.get_data().__getitem__(_slice))
-            else:
-                ax.data = ax.get_data().__getitem__(_slice)
+            selected = ax.get_data().__getitem__(_slice)
+            if len(selected) > 0 and ax.is_axis_linear():
+                ax.get_scale_offset_from_data(selected)
+            else:  # an empty selection is kept as an (empty) array
+                ax.data = selected
             return ax
 
     def __getitem__(self, item):
@@ -4161,7 +4166,7 @@ class DataToExport(ExtraAttributesMixin, DataLowLevel, SerializableBase):
         if key in names:
             if names.count(key) > 1:
                 raise DataKeyError(f"Several data have the full name '{key}' in {self.name}")
-            return self.get_data_from_full_name(key)
+            return self.data[names.index(key)]  # the member itself: the origin may contain '/' itself
         # matches are collected directly in self.data: get_data_from_names would build a DataToExport (changing the
         # origin of members without one) and would reset the container's iterator
         matches = [dwa for dwa in self.data if dwa.name == key]
