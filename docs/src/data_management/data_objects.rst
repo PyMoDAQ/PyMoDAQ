@@ -453,7 +453,7 @@ is its first and last values, with ``(descending)`` or ``(not sorted)`` (then th
 >>> dwa = DataRaw('spectro', units='V', data=[np.random.rand(5, 10)], origin='Spectrometer',
 ...               axes=[Axis('pos', units='mm', data=np.arange(5.)),
 ...                     Axis('wl', units='nm', data=np.linspace(500, 600, 10))],
-...               nav_indexes=('pos',))
+...               nav_labels=('pos',))
 >>> dwa
 <DataRaw 'spectro' [V] (pos: 5 | wl: 10)>
 >>> print(dwa)
@@ -464,7 +464,10 @@ signal      wl    10 pts   500 … 600 nm
 errors: no   averaged: no
 
 The index of an axis is inferred from the shape of the data and the size of the axes (the position in the list when
-several dimensions have the same size), and the navigation axes can be given by label.
+several dimensions have the same size). The navigation axes are given either by the index of their dimension
+(``nav_indexes=(0,)``) or by label (``nav_labels=('pos',)``), in the constructor and, afterwards, by assigning
+``dwa.nav_indexes`` (indexes only) or ``dwa.nav_labels`` (labels only). ``dwa.nav_labels`` and ``dwa.sig_labels`` read
+the labels of the navigation and signal axes.
 
 Slicing and selecting by label
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

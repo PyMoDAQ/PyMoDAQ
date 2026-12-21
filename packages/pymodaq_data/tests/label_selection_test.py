@@ -190,7 +190,7 @@ class TestValueSlicingSelectsTheSamePointsAsSel:
     def make(wl):
         return data_mod.DataRaw('d', data=[np.random.rand(3, len(wl))],
                                 axes=[data_mod.Axis('pos', data=np.arange(3.)), data_mod.Axis('wl', data=wl)],
-                                nav_indexes=('pos',))
+                                nav_labels=('pos',))
 
     def test_same_points_on_linear_array_and_descending_axes(self):
         for wl in (np.linspace(500, 600, 101), np.array([500, 503, 510, 520, 540, 560, 600.]),
@@ -363,52 +363,75 @@ class TestListOfPointsIsRefusedClearly:
 
 
 class TestNavigationByLabel:
+    """nav_indexes takes indexes only, nav_labels labels only (constructor accepts either keyword, and the setters)"""
     @staticmethod
-    def _dwa(nav):
+    def _dwa(**nav):
         return DataRaw('d', data=[np.zeros((3, 4))],
                        axes=[Axis('pos', data=np.arange(3.), index=0), Axis('wl', data=np.arange(4.), index=1)],
-                       nav_indexes=nav)
+                       **nav)
 
-    def test_labels_readers(self):
-        dwa = self._dwa(('pos',))
+    def test_constructor_with_either_keyword(self):
+        by_labels = self._dwa(nav_labels=('pos',))
+        by_indexes = self._dwa(nav_indexes=(0,))
+        assert tuple(by_labels.nav_indexes) == tuple(by_indexes.nav_indexes) == (0,)
+        assert by_indexes.nav_labels == by_labels.nav_labels == ['pos']
+
+    def test_constructor_refuses_both_and_mixed_kinds(self):
+        with pytest.raises(ValueError):
+            self._dwa(nav_labels=('pos',), nav_indexes=(0,))
+        with pytest.raises(TypeError):
+            self._dwa(nav_indexes=('pos',))
+
+    def test_nav_axes_stays_deprecated_and_takes_indexes(self):
+        assert tuple(self._dwa(nav_axes=(1,)).nav_indexes) == (1,)
+        with pytest.raises(TypeError):
+            self._dwa(nav_axes=('wl',))
+
+    def test_readers(self):
+        dwa = self._dwa(nav_labels=('pos',))
         assert dwa.nav_labels == ['pos']
         assert dwa.sig_labels == ['wl']
         assert [axis.label for axis in dwa.get_sig_axes()] == ['wl']
 
-    def test_setter_accepts_labels(self):
-        dwa = self._dwa(('wl',))
-        dwa.nav_indexes = ('pos',)
+    def test_nav_labels_setter(self):
+        dwa = self._dwa(nav_labels=('wl',))
+        dwa.nav_labels = ('pos',)
         assert tuple(dwa.nav_indexes) == (0,)
         assert tuple(dwa.sig_indexes) == (1,)
-        dwa.nav_indexes = 'wl'
+        dwa.nav_labels = 'wl'
         assert tuple(dwa.nav_indexes) == (1,)
         assert dwa.sig_labels == ['pos']
 
-    def test_setter_accepts_indexes_and_mix(self):
-        dwa = self._dwa(('pos',))
+    def test_nav_indexes_setter_takes_indexes_only(self):
+        dwa = self._dwa(nav_indexes=(0,))
         dwa.nav_indexes = (1,)
         assert dwa.nav_labels == ['wl']
+        with pytest.raises(TypeError):
+            dwa.nav_indexes = ('pos',)
+        with pytest.raises(TypeError):
+            dwa.nav_indexes = 'pos'
+        with pytest.raises(TypeError):
+            dwa.axes_manager.nav_indexes = ('pos',)
+        assert dwa.nav_labels == ['wl']
 
-    def test_unknown_label(self):
+    def test_nav_labels_setter_takes_labels_only(self):
+        dwa = self._dwa(nav_labels=('pos',))
+        with pytest.raises(TypeError):
+            dwa.nav_labels = (1,)
         with pytest.raises(KeyError):
-            self._dwa(('pos',)).nav_indexes = ('nope',)
+            dwa.nav_labels = ('nope',)
 
     def test_spread_labels_round_trip(self):
         dwa = TestSpreadNavigationAxes.make()
         assert dwa.nav_labels == ['x', 'y']
-        dwa.nav_indexes = dwa.nav_labels
+        dwa.nav_labels = dwa.nav_labels
         assert tuple(dwa.nav_indexes) == (0,)
         assert dwa.sig_labels == ['wl']
-
-    def test_axes_manager_setter_accepts_single_label(self):
-        dwa = self._dwa(('pos',))
-        dwa.axes_manager.nav_indexes = 'wl'
-        assert tuple(dwa.nav_indexes) == (1,)
 
     def test_sig_axes_include_size_one_axes(self):
         dwa = DataRaw('d', data=[np.zeros((3, 1))],
                       axes=[Axis('pos', data=np.arange(3.), index=0), Axis('one', data=np.array([1.]), index=1)],
-                      nav_indexes=('pos',))
+                      nav_labels=('pos',))
         assert dwa.sig_labels == ['one']
 
     def test_label_shared_by_several_dimensions_is_ambiguous(self):
@@ -416,4 +439,4 @@ class TestNavigationByLabel:
                       axes=[Axis('a', data=np.arange(3.), index=0), Axis('a', data=np.arange(4.), index=1)],
                       nav_indexes=(0,))
         with pytest.raises(ValueError):
-            dwa.nav_indexes = ('a',)
+            dwa.nav_labels = ('a',)
