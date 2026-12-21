@@ -19,17 +19,17 @@ Data in PyMoDAQ are objects with many characteristics:
    What is PyMoDAQ's data?.
 
 
-Because of this variety, PyMoDAQ introduce a set of objects including metadata (for instance the time of acquisition)
+Because of this variety, PyMoDAQ introduces a set of objects including metadata (for instance the time of acquisition)
 and various methods and properties to manipulate those (getting name, slicing, concatenating...). The most basic object
-is ``DataLowLevel`` whose all data objects will inherit. It is very basic and will only store a name as a string and a
+is ``DataLowLevel``, from which all data objects inherit. It is very basic and will only store a name as a string and a
 timestamp from its time of creation.
 
-Then one have ``DataBase`` objects that stores homogeneous data (data of same type) having the same shape as a list of numpy arrays.
+Then there are ``DataBase`` objects, which store homogeneous data (data of same type) having the same shape as a list of numpy arrays.
 
 Numpy is fundamental in python and it was obvious to choose that. However, instruments can acquire data having the same
 type and shape but from different channels. It then makes sense to have a list of numpy arrays.
 
-Figure :numref:`zoology` presents the different types of data objects introduced by
+:numref:`zoology` presents the different types of data objects introduced by
 PyMoDAQ, which are also described below with examples on how to use them.
 
   .. _zoology:
@@ -43,19 +43,19 @@ PyMoDAQ, which are also described below with examples on how to use them.
 DataBase
 --------
 
-`DataBase`, see :ref:`data_api`, is the most basic object to store data (it should in fact not be used for real cases,
+``DataBase``, see :ref:`data_api`, is the most basic object to store data (it should in fact not be used for real cases,
 please use DataWithAxes). It takes as argument a name,
 a :term:`DataSource`, a :term:`DataDim`, a :term:`DataDistribution`, the actual data
 as a list of numpy arrays (even for scalars), labels (a name for each element
-in the list), eventually an origin (a string from which module it originates) and
+in the list) and possibly an origin (a string from which module it originates) and
 optional named arguments.
 
 
 >>> import numpy as np
 >>> from pymodaq_data.data import DataBase, DataSource, DataDim, DataDistribution
->>> data = DataBase('mydata', units= 'ms', source=DataSource['raw'],\
-distribution=DataDistribution['uniform'], data=[np.array([1,2,3]), np.array([4,5,6])],\
-labels=['channel1', 'channel2'], origin="documentation's code")
+>>> data = DataBase('mydata', units='ms', source=DataSource['raw'],
+...                 distribution=DataDistribution['uniform'], data=[np.array([1,2,3]), np.array([4,5,6])],
+...                 labels=['channel1', 'channel2'], origin="documentation's code")
 
 When instantiated, some checks are performed:
 
@@ -82,13 +82,13 @@ in the numpy arrays), the shape (shape of the numpy arrays).
 3
 
 One can also make mathematical operations between data
-objects (sum, substraction, averaging) or appending numpy arrays (of same type and shape) to the data object and
-iterating over the numpy arrays with the standard `for` loop. The summation/substraction of two data object involve to
-first convert them in the same units (will raise an error if not possible)
+objects (sum, subtraction, averaging) or appending numpy arrays (of same type and shape) to the data object and
+iterating over the numpy arrays with the standard `for` loop. The summation/subtraction of two data objects first converts them
+to the same units (will raise an error if not possible)
 
 >>> for subdata in data:
-      print(subdata)
-      print(subdata.shape)
+...     print(subdata)
+...     print(subdata.shape)
 [1 2 3]
 (3,)
 [4 5 6]
@@ -97,7 +97,7 @@ first convert them in the same units (will raise an error if not possible)
 For a full description see :ref:`data_objects`.
 
 Of course for data that are not scalar, a very important information is the axis associated with the data (one axis
-for waveforms, two for 2D data or more for hyperspectral data). PyMoDAQ therefore introduces `Axis` and `DataWithAxes`
+for waveforms, two for 2D data or more for hyperspectral data). PyMoDAQ therefore introduces `Axis` and ``DataWithAxes``
 objects.
 
 .. _data_axis:
@@ -119,11 +119,11 @@ horizontal (or inversely, it's up to you...).
 Because there is no need to store a linearly spaced array, when instantiated, the ``Axis`` object will, for linear
 axis's data replace it by None but compute an offset and a scaling factor
 
->>> axis.data
+>>> print(axis.data)
 None
->>> axis.offset
+>>> print(axis.offset)
 3
->>> axis.scaling
+>>> print(axis.scaling)
 4.0
 >>> axis.size
 4
@@ -136,7 +136,7 @@ array([ 3.,  7., 11., 15.])
 
 and mathematical methods:
 
->>> axis.mean()
+>>> print(axis.mean())
 11.0
 >>> axis.find_index(11.0)
 2
@@ -157,12 +157,12 @@ PyMoDAQ therefore introduces ``DataWithAxes`` which inherits from ``DataBase`` a
 metadata and functionalities.
 
 >>> from pymodaq_data.data import DataWithAxes
->>> data = DataWithAxes('mydata', source=DataSource['raw'], dim=DataDim['Data2D'], \
-distribution=DataDistribution['uniform'], data=[np.array([[1,2,3], [4,5,6]])],\
-axes=[Axis('vaxis', index=0, data=np.array([-1, 1])),
-Axis('haxis', index=1, data=np.array([10, 11, 12]))])
+>>> data = DataWithAxes('mydata', source=DataSource['raw'], dim=DataDim['Data2D'],
+...                     distribution=DataDistribution['uniform'], data=[np.array([[1,2,3], [4,5,6]])],
+...                     axes=[Axis('vaxis', index=0, data=np.array([-1, 1])),
+...                           Axis('haxis', index=1, data=np.array([10, 11, 12]))])
 >>> data
-<DataWithAxes, mydata, (|2, 3)>
+<DataWithAxes: mydata <u: > <len:1> (|2, 3)>
 >>> data.axes
 [Axis: <label: vaxis> - <units: > - <index: 0>,
  Axis: <label: haxis> - <units: > - <index: 1>]
@@ -194,23 +194,21 @@ Units management
 Units are now fully included in the data objects. It means that operations (like a sum) between data
 objects will be done by converting both objects in the same units before doing the operation.
 
-.. code-block::
-
 >>> import numpy as np
 >>> from pymodaq_data.data import DataRaw
 >>> array = np.array([0, 1, 2])
 >>> dwa_s = DataRaw('data', units='s', data=[array])
 >>> dwa_ms = DataRaw('data', units='ms', data=[array])
 >>> (dwa_s + dwa_ms)[0]
-[0., 1.001, 2.002]
+array([0.   , 1.001, 2.002])
 
 The same applies when using the append method. Units can also easily be changed using:
 
-.. code-block::
+.. code-block:: python
 
-  >>> dwa_ms = dwa_s.units_as('ms')
+  dwa_ms = dwa_s.units_as('ms')
   # or in place
-  >>> dwa_s.units = 'ms'
+  dwa_s.units = 'ms'
 
 
 .. _errors:
@@ -220,7 +218,7 @@ Uncertainty/error bars
 The result of a measurement can be captured through averaging of several identical data. This
 batch of data can be saved as a higher dimensionality data (see :ref:`DAQ_Scan_module` averaging).
 However the data could also be represented by the mean of this average and the standard deviation from
-the mean. `DataWithAxes` introduces therefore this concept as another object attribute: `errors`.
+the mean. ``DataWithAxes`` introduces therefore this concept as another object attribute: `errors`.
 
 .. code-block::
 
@@ -247,11 +245,11 @@ DataND and a representation of (100|256,1024).
 This is why ``DataWithAxes`` can be instantiated with another parameter: ``nav_indexes``. This is a tuple
 containing the index of the axes that should be considered as Navigation. For instance:
 
->>> data = DataWithAxes('mydata', source=DataSource['raw'], dim=DataDim['Data2D'], \
-distribution=DataDistribution['uniform'], data=[np.array([[1,2,3], [4,5,6]])],\
-axes=[Axis('vaxis', index=0, data=np.array([-1, 1])),
-Axis('haxis', index=1, data=np.array([10, 11, 12]))],
-nav_indexes = (1,))
+>>> data = DataWithAxes('mydata', source=DataSource['raw'], dim=DataDim['Data2D'],
+...                     distribution=DataDistribution['uniform'], data=[np.array([[1,2,3], [4,5,6]])],
+...                     axes=[Axis('vaxis', index=0, data=np.array([-1, 1])),
+...                           Axis('haxis', index=1, data=np.array([10, 11, 12]))],
+...                     nav_indexes=(1,))
 
 here because I specified nav_indexes as a non-empty tuple, the dimensionality of the data is actually DataND:
 
@@ -261,36 +259,36 @@ here because I specified nav_indexes as a non-empty tuple, the dimensionality of
 and the representation shows the navigation/signal parts of the data
 
 >>> data
-<DataWithAxes, mydata, (3|2)>
+<DataWithAxes: mydata <u: > <len:1> (3|2)>
 
 That is completely controlled from the ``nav_indexes`` attribute and the corresponding Axis's attribute: ``ìndex``.
 
 >>> data.nav_indexes = (0,)
 >>> data
-<DataWithAxes, mydata, (2|3)>
+<DataWithAxes: mydata <u: > <len:1> (2|3)>
 >>> data.sig_indexes
-(1,)
+(np.int64(1),)
 
 >>> data.nav_indexes = (0, 1)
 >>> data
-<DataWithAxes, mydata, (2,3|)>
+<DataWithAxes: mydata <u: > <len:1> (2, 3|)>
 >>> data.sig_indexes
 ()
 
 >>> data.nav_indexes = ()
 >>> data
-<DataWithAxes, mydata, (|2, 3)>
+<DataWithAxes: mydata <u: > <len:1> (|2, 3)>
 >>> data.dim
 <DataDim.Data2D: 2>
 >>> data.sig_indexes
-(0, 1)
+(np.int64(0), np.int64(1))
 
 When using DataND another slicer property can be used:
 
 >>> data.nav_indexes = (0, 1)
 >>> sub_data = data.inav[1:, 1:]
 >>> sub_data
-<DataWithAxes, mydata, (2|)>
+<DataWithAxes: mydata <u: > <len:1> (2|)>
 >>> sub_data.data[0]
 array([5, 6])
 
@@ -298,26 +296,24 @@ but ``sub_data`` is a ``DataWithAxes`` so could be further sliced also along the
 
 >>> data.nav_indexes = (0,)
 >>> data
-<DataWithAxes, mydata, (2|3)>
+<DataWithAxes: mydata <u: > <len:1> (2|3)>
 >>> data.inav[0]
-<DataWithAxes, mydata, (|3)>
+<DataWithAxes: mydata <u: > <len:1> (|3)>
 >>> data.inav[0].isig[2]
-<DataWithAxes, mydata, (|1)>
+<DataWithAxes: mydata <u: > <len:1> (|1)>
 
 
 Uniform and Spread Data
 -----------------------
 
 So far, everything we've said can be well understood for data taken on a uniform grid (1D, 2D or more). But
-some scanning possibilities of the DAQ_Scan (Tabular) allows to scan on specifics (and possibly random) values
+some scanning possibilities of the DAQ_Scan (Tabular) let you scan on specific (and possibly random) values
 of the actuators. In that case the distribution is ``DataDistribution['spread']``. Such distribution will be
 differently plotted and differently saved in a h5file. It's dimensionality will be DataND and a specific AxesManager
 will be used. Let's consider an example:
 
-One can take images data (20x30 pixels) as a function of 2 parameters, say xaxis and yaxis non-uniformly spaced
-
->>> data.shape = (150, 20, 30)
->>> data.nav_indexes = (0,)
+One can take images data (20x30 pixels) as a function of 2 parameters, say xaxis and yaxis non-uniformly spaced:
+150 images, so data of shape (150, 20, 30), with ``nav_indexes=(0,)``.
 
 The first dimension (150) corresponds to the navigation (there are 150 non uniform data points taken)
 The  second and third correspond to signal data, here an image of size (20x30 pixels)
@@ -326,8 +322,10 @@ so:
 * ``nav_indexes`` is (0, )
 * ``sig_indexes`` is (1, 2)
 
->>> xaxis = Axis(name=xaxis, index=0, data=...)
->>> yaxis = Axis(name=yaxis, index=0, data=...)
+.. code-block:: python
+
+    xaxis = Axis(label='xaxis', index=0, data=x_values)  # x_values and y_values: arrays of 150 values
+    yaxis = Axis(label='yaxis', index=0, data=y_values)
 
 both of length 150 and both referring to the first index (0) of the shape
 
@@ -335,8 +333,12 @@ both of length 150 and both referring to the first index (0) of the shape
 In fact from such a data shape the number of navigation axes is unknown . In our example, they are 2. To somehow
 keep track of some ordering in these navigation axes, one adds an attribute to the ``Axis`` object: the ``spread_order``
 
->>> xaxis = Axis(name=xaxis, index=0, spread_order=0, data=...)
->>> yaxis = Axis(name=yaxis, index=0, spread_order=1, data=...)
+.. code-block:: python
+
+    xaxis = Axis(label='xaxis', index=0, spread_order=0, data=x_values)
+    yaxis = Axis(label='yaxis', index=0, spread_order=1, data=y_values)
+    data = DataRaw('images', distribution=DataDistribution['spread'], data=[images], nav_indexes=(0,),
+                   axes=[xaxis, yaxis])  # images: an array of shape (150, 20, 30)
 
 This ordering will be very important for plotting of the data, see for instance below for an adaptive scan:
 
@@ -367,7 +369,7 @@ In general a given instrument (hence its PyMoDAQ's Instrument plugin) will gener
 Data1D waveforms for each channel of an oscilloscope). Such data can be completely defined using ``DataWithAxes`` as we
 saw above.
 
-However, when then plotting such data, the user can decide to use ROI to extract some meaningfull information to be
+However, when then plotting such data, the user can decide to use ROI to extract some meaningful information to be
 displayed in a live DAQ_Scan plot. This means that the corresponding DAQ_Viewer will produce both Data1D's data but also
 several Data0D's ones depending on the number of used ROIs. To export (emit signals) or save (to h5), it would be much
 better to have a specialized object to deal with these non-similar data. This is the role of the ``DataToExport``
@@ -382,20 +384,22 @@ objects:
 >>> dte = DataToExport(name='a_lot_of_different_data', data=[dwa0D, dwa1D])
 >>> dte
 DataToExport: a_lot_of_different_data <len:2>
+    * <DataRaw: dwa0D <u: > <len:3> (|1)>
+    * <DataRaw: dwa1D <u: > <len:1> (|3)>
 
 It has a length of 2 because contains 2 ``DataWithAxes`` objects (dwa). One can then easily get the data from it :
 
 >>> dte[0]
-<DataRaw, dwa0D, (|1)>
+<DataRaw: dwa0D <u: > <len:3> (|1)>
 
 or get dwa from their dimensionality, their name, the number of axes they have ...
 
 >>> dte.get_data_from_dim('Data1D').data[0]
-<DataRaw, dwa1D, (|3)>
+<DataRaw: dwa1D <u: > <len:1> (|3)>
 >>> dte.get_names()
 ['dwa0D', 'dwa1D']
 >>> dte.get_data_from_name('dwa0D')
-<DataRaw, dwa0D, (|1)>
+<DataRaw: dwa0D <u: > <len:3> (|1)>
 
 Dwa can also be appended or removed to/from a ``DataToExport``.
 

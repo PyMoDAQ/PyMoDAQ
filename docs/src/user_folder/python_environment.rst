@@ -4,7 +4,7 @@ Set up a Python environment
 ============================
 
 Before installing PyMoDAQ, we recommend isolating it in a dedicated Python environment. We just need an
-internet connexion. Pick your operating system below.
+internet connection. Pick your operating system below.
 
 .. tab-set::
 

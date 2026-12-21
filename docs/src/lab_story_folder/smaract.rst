@@ -93,13 +93,13 @@ The script installs the libraries in /usr/lib:
 
    The libraries are now installed on our machine in /usr/lib.
 
-The arrows at the right of the filename indicate that there is a link that point to the lastest version of the
+The arrows at the right of the filename indicate that there is a link that point to the latest version of the
 library.
 
 .. figure:: /image/lab_story/smaract/library_links.png
    :width: 450
 
-   The .so file points towards the lastest version.
+   The .so file points towards the latest version.
 
 System configuration
 --------------------

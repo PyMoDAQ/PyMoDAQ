@@ -1,6 +1,6 @@
 .. _dashboard_manager:
 
-DashBoard Managers
+Dashboard Managers
 ==================
 
 .. note::
@@ -8,7 +8,7 @@ DashBoard Managers
   Since version 5.2.0 all the *DashBoard Managers* below share the same structure (see API and description
   below).
 
-A DashBoard Manager is a GUI allowing to create entries for a given task. These entries are
+A Dashboard Manager is a window to create entries for a given task. These entries are
 saved (and loaded) as files in the pymodaq system-wide configuration folder. The Manager GUI
 allows a unified framework to deal with entry creation, deletion, copy, reloading and execution
 (see :numref:`manager_toolbar`).
@@ -21,7 +21,7 @@ allows a unified framework to deal with entry creation, deletion, copy, reloadin
 
    A toolbar to browse, duplicate, create, delete, save, reload and execute a given entry managed by the manager.
 
-The entries browsing and execution is incorporated in the DashBoard toolbar (see :numref:`dashboard`
+Browsing and executing the entries is also possible from the Dashboard toolbar (see :numref:`dashboard`
  and :numref:`dashboard_manager_toolbar` below)
 
    .. _dashboard_manager_toolbar:
@@ -29,7 +29,7 @@ The entries browsing and execution is incorporated in the DashBoard toolbar (see
 .. figure:: /image/dashboard/dashboard_manager_toolbar.png
    :alt: toolbar
 
-   Toolbar from the manager incorporated into the DashBoard. The various managers can be opened from there and entries
+   Toolbar from the manager incorporated into the Dashboard. The various managers can be opened from there and entries
    can be browsed and directly executed. In red, the Experiment toolbar, in blue the State toolbar, in yellow the
    Overshoot toolbar and in purple the Extension toolbar (see below)
 
@@ -64,7 +64,7 @@ An Experiment entry is a set of actuators and detectors represented in a tree li
    modules.
 
 Only a few options are available for the Experiment. It is merely there to configure the type and list of
-control modules to be added in the DashBoard. The only options are related to the master/slave status
+control modules to be added in the Dashboard. The only options are related to the master/slave status
 (see :ref:`multiple_hardware`) and if it should be initialized at startup. For configuration of
 the initial settings of the control modules, see below the :ref:`state_manager`.
 
@@ -88,14 +88,14 @@ StateManager
    This State contains 5 subentries: three to set some specific settings to the Theta and
    Xaxis actuators, one to set the Temperature actuator's value and one to set the Det1D detector's setting.
    This *default* configuration is executed at startup just after the Experiment has been loaded. Each subentry is
-   set sequentially in the order displayed in the right table. You can easily drap/drop items.
+   set sequentially in the order displayed in the right table. You can easily drag and drop items.
 
 Once the :ref:`experiment_manager` is done loading its configured control modules, the StateManager
 can be opened. In fact, for each Experiment file, a state called *default* (empty by default)
 will be created and loaded after the loading of the control modules. But then any predefined State
 can be loaded at any time.
 
-A State is made by selecting a given settings (left side of figure :numref:`state_fig`)
+A State is made by selecting a given settings (left side of :numref:`state_fig`)
 and dragging/dropping it to the table on the right. You can also use double clicking
 a setting to move it to a State or use the right arrow in the middle of the window.
 If you select a group parameter, all its children will be moved in the State.
@@ -111,7 +111,7 @@ the mouse is hovering the State table), see :numref:`state_context_menu`.
 
    The StateManager context menu
 
-These allow to define:
+These let you define:
 
 * the Initialization of a given control module
 * the value of an Actuator (an absolute move will be done)
@@ -169,11 +169,11 @@ Extension Manager
 -----------------
 
 The Extension Manager is using the Manager Framework to allow the display of all installed Dashboard Extensions. You
-cannot really configure Extensions as you do with Experiments or States but the manager framework allow to have built
+cannot really configure Extensions as you do with Experiments or States but the manager framework provides built
 in toolbar (see :numref:`dashboard_manager_toolbar` in purple), to be used as a shortcut to quickly load an extension
-from the DashBoard or from other Modules (like the launcher).
+from the Dashboard or from other Modules (like the launcher).
 
-If loading an Extension from somewhere else than from a DashBoard, an empty DashBoard will be created first.
+If loading an Extension from somewhere else than from a Dashboard, an empty Dashboard will be created first.
 You'll then have to load first an Experiment before you can use your extension.
 
 
@@ -185,7 +185,7 @@ Overshoot manager
 
 .. note::
 
-  As of version 5.2.0 the overshoot manager has also be rewritten to use the general framework described above and also
+  As of version 5.2.0 the overshoot manager has also been rewritten to use the general framework described above and also
   to use entries from the StateManager to trigger a *safe* state of your experiment setup...
 
 
@@ -204,7 +204,7 @@ each with their given State. However, only one at a time is activated.
 .. figure:: /image/dashboard/overshooter_fig.png
    :alt: overshoot_fig
 
-   An example of an Overshoot creation named *default*  trigger the *default* State by monitoring if the value of
+   An example of an Overshoot creation named *default* that triggers the *default* State by monitoring if the value of
    the Xpiezo is above 10 or if the Ypiezo is below 50.
 
 

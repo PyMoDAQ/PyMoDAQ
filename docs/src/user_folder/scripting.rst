@@ -18,7 +18,7 @@ Communication between the script and the running PyMoDAQ application uses
 
 .. important::
 
-    New PyMoDAQ versions containing scripting modules automatically starts a coordinator and connects devices.
+    New PyMoDAQ versions containing scripting modules automatically start a Coordinator and connect devices.
 
 Public Classes
 --------------
@@ -43,7 +43,7 @@ Three classes are available directly from :mod:`pymodaq_scripting`:
 
 Every method that communicates over the network returns a
 :class:`~concurrent.futures.Future`.  Calling ``.result()`` on it **blocks**
-until the remote component replies and the result in set in the corresponding `Future`.
+until the remote component replies and the result is set in the corresponding ``Future``.
 
 .. code-block:: python
 

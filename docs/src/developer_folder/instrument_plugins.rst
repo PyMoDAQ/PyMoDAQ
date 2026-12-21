@@ -8,7 +8,7 @@ Instrument Plugins
    :caption: Contents:
 
 Any new hardware has to be included in PyMoDAQ within a :term:`plugin`. A PyMoDAQ's plugin is a python package
-containing several added functionalities such as instruments objects. A instrument object is a class inheriting from either
+containing several added functionalities such as instruments objects. An instrument object is a class inheriting from either
 a ``DAQ_Move_base`` or a ``DAQ_Viewer_base`` class and implementing mandatory methods for easy and quick inclusion of the instrument
 within the PyMoDAQ control modules.
 
@@ -30,7 +30,7 @@ Installation
 The main and official list of plugins is located in the `pymodaq_plugin_manager`__ repository on github. This constitutes a
 list of (contributed) python package that can be installed using the :ref:`PluginManager<plugin_manager>` (or directly using pip).
 Other unofficial plugins may also be installed if they follow PyMoDAQ's plugin specifications but you are invited
-to let know other users of the plugins you develop in order to contribute to PyMoDAQ's development.
+to let other users know of the plugins you develop in order to contribute to PyMoDAQ's development.
 
 PyMoDAQ is looking at startup for all installed packages that it can consider as its plugins. This includes by default
 the *pymodaq_plugins_mock* package of mock instruments installed on the *site_packages* location in your python distribution.
@@ -50,7 +50,7 @@ a repository already exists 1) (thorlabs, PI, Andor...) or not 2)
 #. you will use the `pymodaq_plugins_template`__  on github to create a new repo (see also the :ref:`new_plugin`
    tutorial)
 
-Once you've done that, you can clone the package locally and install it in developer using ``pip install -e .`` from
+Once you've done that, you can clone the package locally and install it in development (editable) mode using ``pip install -e .`` from
 the command line where you *cd* within the cloned package.
 This command will install the package but any change you apply on the local folder will be applied on the package.
 Then just add a new python file in the correct location.
@@ -407,7 +407,7 @@ Value Reached?
 --------------
 
 Every time, you trigger an absolute or relative value change in your DAQ_Move, PyMoDAQ will wait before
-sending a `move_done` signal. The value change is considered as done if the current value reached the
+sending a ``move_done`` signal. The value change is considered as done if the current value reached the
 target value at a certain tolerance. This tolerance is a float number called epsilon within the code and in the UI.
 
 Here is a snippet of this calculation:
@@ -539,6 +539,7 @@ the ``commit_settings`` method of the plugin class and illustrated below (still 
 The ``param`` method argument is of the type ``Parameter`` (from ``pyqtgraph``):
 
 .. code-block:: python
+   :class: no-check
 
     def commit_settings(self,param):
         """
@@ -600,6 +601,38 @@ UI like any other change.
 
 ``checkable`` is optional: without it the button is a simple push button and ``param.opts['checked']`` does not exist.
 
+Parameters with units
+*********************
+
+A numeric (``int`` or ``float``) parameter can carry its unit in its ``suffix`` option. The helpers
+:func:`pymodaq_gui.parameter.utils.q_from_param` and :func:`pymodaq_gui.parameter.utils.param_from_q` convert between
+such a parameter and a `pint <https://pint.readthedocs.io>`_ quantity (``Q_`` of ``pymodaq_data``), so that the
+conversion factors between the unit chosen by the user in the settings and the unit expected by the controller do not
+have to be written by hand. In a plugin, ``self.settings`` is a ``Parameter``: give it the child to convert.
+
+.. code-block:: python
+
+    from pymodaq_data import Q_
+    from pymodaq_gui.parameter.utils import q_from_param, param_from_q
+
+    params = [
+        {'title': 'Exposure:', 'name': 'exposure', 'type': 'float', 'value': 10., 'suffix': 'ms', 'siPrefix': False},
+    ]
+
+    def commit_settings(self, param):
+        if param.name() == 'exposure':
+            # whatever the unit of the suffix (ms, s, us...), the controller expects seconds
+            self.controller.set_exposure(q_from_param(param).m_as('s'))
+
+    def grab_data(self, Naverage=1, **kwargs):
+        # the controller may have adjusted the exposure: show it back in the unit of the suffix
+        param_from_q(Q_(self.controller.get_exposure(), 's'), self.settings.child('exposure'))
+
+``param_from_q`` takes the quantity first, then the parameter. With ``update_units=True`` the suffix is changed to the
+unit of the quantity instead of converting the quantity to the current suffix. In a class deriving from
+:class:`ParameterManager<pymodaq_gui.managers.parameter_manager.ParameterManager>` (an extension for instance), the methods
+``q_from_param`` and ``param_from_q`` accept the names of the children, see :ref:`managers`.
+
 
 
 .. _data_emission:
@@ -607,7 +640,7 @@ UI like any other change.
 Emission of data
 ----------------
 When data are ready (see :ref:`data_ready` to know about that), the plugin has to notify the viewer module in order
-to display data and eventually save them. For this PyMoDAQ use two types of signals (see pyqtsignal documentation
+to display data and possibly save them. For this PyMoDAQ uses two types of signals (see pyqtsignal documentation
 for details):
 
 * ``dte_signal_temp``
@@ -932,9 +965,9 @@ See also: :ref:`multiaxes_controller`
 When an actuator's controller can drive multiple axis (like a XY translation stage for instance), the plugin instrument
 class should defines two class attributes:
 
-* `is_multiaxis` should be set to True. This will trigger the display of the multiaxis section on the UI\n
+* ``is_multiaxis`` should be set to True. This will trigger the display of the multiaxis section on the UI\n
   Deprecated in 4.4.1 not needed anymore as one read that info from the length of the axis_names variable
-* `axes_names` should be a list or dict describing the different actuator (axis) such a controller can drive
+* ``axes_names`` should be a list or dict describing the different actuator (axis) such a controller can drive
 
 .. note::
     New in 4.4.1
@@ -957,7 +990,7 @@ class should defines two class attributes:
         # or:
         _axis_names = {'Xaxis': 0, 'Yaxis': 1, 'Zaxis': 2}
 
-would produce such display on the UI (Fig. :numref:`multiaxes_xyz`):
+would produce such display on the UI (:numref:`multiaxes_xyz`):
 
 
    .. _multiaxes_xyz:
@@ -1001,8 +1034,8 @@ Case of a dictionary of strings/integers:
 
 Other properties will then reflect the current axis units and epsilon value:
 
-* `self.epsilon`
-* `self.axis_unit`
+* ``self.epsilon``
+* ``self.axis_unit``
 
 
 
@@ -1026,7 +1059,7 @@ Such a method takes one argument, a ``ThreadCommand`` and will send this object 
   in PyMoDAQ to communicate between threads.
 
   New in 5.0.1: two extra arguments (args and kwargs) can be used to store arguments that should be passed to
-  an eventual method triggered from the ThreadCommand emission (see the command *update_ui* for an example).
+  a possible method triggered from the ThreadCommand emission (see the command *update_ui* for an example).
 
 
 Control modules share some commands,
@@ -1034,7 +1067,7 @@ see :py:meth:`thread_status<pymodaq.control_modules.utils.ControlModule.thread_s
 
 * **update_status**: call the update_status method with status attribute as a ``str``. To print info on the status bar
 * **close**: close the current thread and delete corresponding attribute on cascade.
-* **update_main_settings**: update the *main settings* in the UI settings tree. See below for an exemple.
+* **update_main_settings**: update the *main settings* in the UI settings tree. See below for an example.
   The attribute argument is a list containing:
 
   * the setting path as a tuple of strings (with the 'main_setting' parent setting)
@@ -1060,7 +1093,7 @@ see :py:meth:`thread_status<pymodaq.control_modules.utils.ControlModule.thread_s
 * **show_splash**: show the splash screen displaying info. The attribute argument is a string that will
   be displayed on the splash screen
 * **close_splash**: close the splash screen
-* **update_ui**: call a method of the control module current UI. The attribute argument is a string beeing the
+* **update_ui**: call a method of the control module current UI. The attribute argument is a string being the
   name of the method to call. The args and kwargs arguments are passed to this method
 
 Splash Screen and info

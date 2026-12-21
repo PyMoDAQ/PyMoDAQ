@@ -121,9 +121,9 @@ To get things working in a preliminary and primitive fashion we add a method tha
             spectro_data = data.get_data_from_dim('Data1D')[0]
             self.spectrum_viewer.show_data(spectro_data)
 
-Note that this assumes that the data received from the plugin contains a set of one dimensional data and that the first (or only) one dimensional array therein contains the intensity data from the spectrometer. This is where we may hit the limits for creating a generic application. A plugin written by someone else and delivering its data in a different form may not be working here. :code:`DataToExport` comes with quite a list of methods which permit to extract contained data identified by names and labels. Having a general spectrometer extension in mind, one may want to retrieve first a data set, analyse its content and give the user the choice what data item should be taken. However, that will be covered in a later chaper. For the time being, we know what's in the data item and can just go on.
+Note that this assumes that the data received from the plugin contains a set of one dimensional data and that the first (or only) one dimensional array therein contains the intensity data from the spectrometer. This is where we may hit the limits for creating a generic application. A plugin written by someone else and delivering its data in a different form may not be working here. :code:`DataToExport` comes with quite a list of methods to extract contained data identified by names and labels. Having a general spectrometer extension in mind, one may want to retrieve first a data set, analyse its content and give the user the choice what data item should be taken. However, that will be covered in a later chaper. For the time being, we know what's in the data item and can just go on.
 
-Once the dashboard has been loaded with the experiment, the devices defined in the experiment can be registered with the modules manager. This allows to obtain a reference to the detector which can be connected to the data display. The mechanism behind the scene is that once the method :code:`self.detector.grab()` is called, PyMoDAQ quests acquisition on the device in a loop. For each retrieved data item the plugin emits the signal :code:`grab_done_signal` which we have to connect to the extension's method :code:`take_data`.
+Once the dashboard has been loaded with the experiment, the devices defined in the experiment can be registered with the modules manager. This lets you obtain a reference to the detector which can be connected to the data display. The mechanism behind the scene is that once the method :code:`self.detector.grab()` is called, PyMoDAQ quests acquisition on the device in a loop. For each retrieved data item the plugin emits the signal :code:`grab_done_signal` which we have to connect to the extension's method :code:`take_data`.
 
 .. code-block::
    :emphasize-lines: 1
@@ -350,7 +350,7 @@ The parameter ``Average`` has not yet any effect. Let's change that.
                             / (n_samples**2 * (n_samples - 1)))
             return mean, error
 
-Zooming in on the error curve permits to see how the error scales now with :math:`\sqrt{n_\mathrm{average}}`.
+Zooming in on the error curve lets you see how the error scales now with :math:`\sqrt{n_\mathrm{average}}`.
 
 :code:`-> branch averaging`
 
