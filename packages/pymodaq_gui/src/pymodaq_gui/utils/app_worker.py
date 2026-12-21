@@ -1,4 +1,3 @@
-import numpy as np
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Optional
@@ -128,6 +127,7 @@ class ExtensionWorker(QObject):
         self._processor_worker_class: type[ProcessorWorker] = ProcessorWorker
 
         self.n_tasks: dict[str, int] = {}
+        self._n_jobs_done: dict[str, int] = {}  # per worker, the number of jobs it has told it has done
         self._data_preparers: list[Callable[[DataBundle], DataBundle | None]] = []
 
         self._running = False
@@ -272,7 +272,7 @@ class ExtensionWorker(QObject):
             pass
 
         # 3 terminate the saver worker once its queue is empty
-        saving_pending = self.settings[SaverWorker.worker_setting_name, 'worker_tasks'] != 0
+        saving_pending = self._pending_saves() != 0
         if saving_pending:
             self._workers_done.connect(self.terminate_workers)
         else:
@@ -295,6 +295,7 @@ class ExtensionWorker(QObject):
         # managing saver worker
         self.module_and_data_saver.h5saver = self._app.h5saver
         self.n_tasks[SaverWorker.name] = 0
+        self._n_jobs_done[SaverWorker.name] = 0
         self.saver_worker = SaverWorker(saver=self.module_and_data_saver, )
         self.thread_manager.create_thread_for_worker(SaverWorker.name, self.saver_worker)
         self.saver_worker.n_jobs_done_signal.connect(self.update_worker_ntask)
@@ -310,20 +311,33 @@ class ExtensionWorker(QObject):
         # managing processor worker
         self.module_and_data_saver.h5saver = self._app.h5saver
         self.n_tasks[self._processor_worker_class.name] = 0
+        self._n_jobs_done[self._processor_worker_class.name] = 0
         self._processor_worker = self._processor_worker_class(h5saver=self.h5_manager.h5saver, )
         self.thread_manager.create_thread_for_worker(self._processor_worker_class.name, self._processor_worker)
         self._processor_worker.n_jobs_done_signal.connect(self.update_worker_ntask)
         self.thread_manager.start_thread(self._processor_worker_class.name)
         self.settings[self._processor_worker_class.worker_setting_name, 'worker_running'] = True
 
+    def _pending_saves(self) -> int:
+        """The number of bundles sent to the saver (``thread_manager.n_jobs``) that it has not told it has saved
+
+        Not the ``worker_tasks`` setting: it is only updated when the saver has saved a bundle, so the bundle sent just
+        before a stop (the last point of a scan) is not in it. The processor is not waited for: a stop drops the jobs
+        it has not started (see :meth:`stop`).
+        """
+        return max(0, self.thread_manager.n_jobs.get(SaverWorker.name, 0) - self._n_jobs_done.get(SaverWorker.name, 0))
+
     @QtCore.Slot(str, int)
     def update_worker_ntask(self, worker_name: str, n_saved: int):
+        self._n_jobs_done[worker_name] = n_saved
         self.n_tasks[worker_name] = self.thread_manager.n_jobs[worker_name] - n_saved
         if worker_name in self.thread_manager.workers:
             self.settings[self.thread_manager.get_worker(worker_name).worker_setting_name, 'worker_tasks'] = (
                 self.n_tasks)[worker_name]
 
-        if np.all([n_task == 0 for n_task in self.n_tasks.values()]):
+        # not from n_tasks: the entry of a worker is only updated when it reports, so a bundle sent to the saver since
+        # would not be counted (the processor reporting would end the saving with it still queued)
+        if self._pending_saves() == 0:
             self._workers_done.emit()
 
     def terminate_workers(self):
