@@ -111,6 +111,7 @@ The `Axis` object stores the information about the data's axis
 >>> axis = Axis('myaxis', units='seconds', data=np.array([3,7,11,15]), index=0)
 >>> axis
 <Axis 'myaxis' [seconds] (4 pts, 3 … 15, index 0)>
+
 The repr is one line: the label, the units, then the number of points, the range and the index of the dimension the axis
 describes. ``(descending)`` or ``(not sorted)`` is added when it is the case. ``print`` gives more:
 
@@ -169,7 +170,7 @@ metadata and functionalities.
 ...                     axes=[Axis('vaxis', index=0, data=np.array([-1, 1])),
 ...                           Axis('haxis', index=1, data=np.array([10, 11, 12]))])
 >>> data
-<DataWithAxes: mydata <u: > <len:1> (|2, 3)>
+<DataWithAxes 'mydata' (vaxis: 2, haxis: 3)>
 >>> data.axes
 [<Axis 'vaxis' (2 pts, -1 … 1, index 0)>,
  <Axis 'haxis' (3 pts, 10 … 12, index 1)>]
@@ -266,25 +267,25 @@ here because I specified nav_indexes as a non-empty tuple, the dimensionality of
 and the representation shows the navigation/signal parts of the data
 
 >>> data
-<DataWithAxes: mydata <u: > <len:1> (3|2)>
+<DataWithAxes 'mydata' (haxis: 3 | vaxis: 2)>
 
 That is completely controlled from the ``nav_indexes`` attribute and the corresponding Axis's attribute: ``ìndex``.
 
 >>> data.nav_indexes = (0,)
 >>> data
-<DataWithAxes: mydata <u: > <len:1> (2|3)>
+<DataWithAxes 'mydata' (vaxis: 2 | haxis: 3)>
 >>> data.sig_indexes
 (np.int64(1),)
 
 >>> data.nav_indexes = (0, 1)
 >>> data
-<DataWithAxes: mydata <u: > <len:1> (2, 3|)>
+<DataWithAxes 'mydata' (vaxis: 2, haxis: 3 | point)>
 >>> data.sig_indexes
 ()
 
 >>> data.nav_indexes = ()
 >>> data
-<DataWithAxes: mydata <u: > <len:1> (|2, 3)>
+<DataWithAxes 'mydata' (vaxis: 2, haxis: 3)>
 >>> data.dim
 <DataDim.Data2D: 2>
 >>> data.sig_indexes
@@ -295,19 +296,19 @@ When using DataND another slicer property can be used:
 >>> data.nav_indexes = (0, 1)
 >>> sub_data = data.inav[1:, 1:]
 >>> sub_data
-<DataWithAxes: mydata <u: > <len:1> (2|)>
+<DataCalculated 'mydata' (haxis: 2 | point)>
 >>> sub_data.data[0]
 array([5, 6])
 
-but ``sub_data`` is a ``DataWithAxes`` so could be further sliced also along the signal dimension:
+but ``sub_data`` is a ``DataCalculated`` (any sliced data is) so could be further sliced also along the signal dimension:
 
 >>> data.nav_indexes = (0,)
 >>> data
-<DataWithAxes: mydata <u: > <len:1> (2|3)>
+<DataWithAxes 'mydata' (vaxis: 2 | haxis: 3)>
 >>> data.inav[0]
-<DataWithAxes: mydata <u: > <len:1> (|3)>
+<DataCalculated 'mydata' (haxis: 3)>
 >>> data.inav[0].isig[2]
-<DataWithAxes: mydata <u: > <len:1> (|1)>
+<DataCalculated 'mydata' (point)>
 
 
 Uniform and Spread Data
@@ -356,12 +357,19 @@ This ordering will be very important for plotting of the data, see for instance 
 
 The summary tells the distribution and the range (min … max) of each scattered axis:
 
->>> print(data)
-DataRaw 'images'  raw  DataND  spread
-  1 channel: CH00
-  navigation  xaxis   150 pts   0 … 3
-              yaxis   150 pts   1 … 5
-  ...
+.. code-block:: python
+
+    print(data)  # the data of the example above, the numbers depend on the points
+
+.. code-block:: text
+
+    DataRaw 'images'  raw  DataND  spread
+      1 channel: CH00
+      navigation  xaxis   150 pts   0 … 3
+                  yaxis   150 pts   1 … 5
+      signal      axis 1   20 pts
+                  axis 2   30 pts
+      errors: no   averaged: no
 
 The spread navigation axes share one dimension, so selecting by index slices all of them together
 (``data.inav[1:3]``, ``data.isel.xaxis[1:3]`` and ``data.isel.yaxis[1:3]`` give the same points), and one point leaves
@@ -404,23 +412,24 @@ objects:
 >>> dwa1D = DataRaw('dwa1D', data=[np.array([1, 2 , 3])])
 >>> dte = DataToExport(name='a_lot_of_different_data', data=[dwa0D, dwa1D])
 >>> dte
-DataToExport: a_lot_of_different_data <len:2>
-    * <DataRaw: dwa0D <u: > <len:3> (|1)>
-    * <DataRaw: dwa1D <u: > <len:1> (|3)>
+DataToExport 'a_lot_of_different_data' (2)
+  a_lot_of_different_data
+    dwa0D  Data0D (point)
+    dwa1D  Data1D (axis 0: 3)
 
 It has a length of 2 because contains 2 ``DataWithAxes`` objects (dwa). One can then easily get the data from it :
 
 >>> dte[0]
-<DataRaw: dwa0D <u: > <len:3> (|1)>
+<DataRaw 'dwa0D' (point)>
 
 or get dwa from their dimensionality, their name, the number of axes they have ...
 
 >>> dte.get_data_from_dim('Data1D').data[0]
-<DataRaw: dwa1D <u: > <len:1> (|3)>
+<DataRaw 'dwa1D' (axis 0: 3)>
 >>> dte.get_names()
 ['dwa0D', 'dwa1D']
 >>> dte.get_data_from_name('dwa0D')
-<DataRaw: dwa0D <u: > <len:3> (|1)>
+<DataRaw 'dwa0D' (point)>
 
 Dwa can also be appended or removed to/from a ``DataToExport``.
 
@@ -479,8 +488,13 @@ quantities or strings with their unit (``'512.5 nm'``, ``'0.5125 um'``), convert
 >>> dwa.sel(wl=(512, 535))              # by axis label
 <DataCalculated 'spectro' [V] (pos: 5 | wl: 2)>
 >>> dwa.sel(pos=2.0, wl=(512, 535))     # nearest position, a range of wavelengths
+<DataCalculated 'spectro' [V] (wl: 2)>
 >>> dwa.sel.wl[512:535]                 # same as dwa.sel(wl=(512, 535))
+<DataCalculated 'spectro' [V] (pos: 5 | wl: 2)>
+>>> dwa.sel(wl=('512 nm', '0.535 um'))  # values with their unit
+<DataCalculated 'spectro' [V] (pos: 5 | wl: 2)>
 >>> dwa.isel.pos[1:3]
+<DataCalculated 'spectro' [V] (pos: 2 | wl: 10)>
 >>> dwa.axis['wl']                      # or dwa.axis[1], the axis with index 1
 <Axis 'wl' [nm] (10 pts, 500 … 600, index 1)>
 
@@ -496,6 +510,7 @@ Unit("volt")
 
 A ``DataToExport`` is grouped by origin and gives its data by name, or by ``origin/name``:
 
+>>> camera_dwa = DataRaw('cam', data=[np.random.rand(4, 4)], labels=['a'], origin='Camera')
 >>> dte = DataToExport('run', data=[dwa, camera_dwa])
 >>> dte
 DataToExport 'run' (2)
@@ -504,7 +519,9 @@ DataToExport 'run' (2)
   Camera
     cam  Data2D (axis 0: 4, axis 1: 4)
 >>> dte['spectro']
+<DataRaw 'spectro' [V] (pos: 5 | wl: 10)>
 >>> dte['Camera/cam']
+<DataRaw 'cam' (axis 0: 4, axis 1: 4)>
 
 Loading from a file by name and origin
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -516,8 +533,12 @@ other matching data, so give enough information (name and origin) to select the 
 ``load_dte_from_name_origin`` searches the whole tree and always returns a ``DataToExport`` with none, one or several
 data:
 
->>> with DataLoader('scan_000.h5') as loader:
-...     dwa = loader.load_dwa_from_name_origin('spectro')
-...     from_camera = loader.load_dte_from_name_origin(origin='Camera')
+.. code-block:: python
+
+    from pymodaq_data.h5modules.data_saving import DataLoader
+
+    with DataLoader('scan_000.h5') as loader:
+        dwa = loader.load_dwa_from_name_origin('spectro')
+        from_camera = loader.load_dte_from_name_origin(origin='Camera')
 
 A runnable before/now comparison is in ``packages/pymodaq_data/examples/before_now_data_objects.ipynb``.
