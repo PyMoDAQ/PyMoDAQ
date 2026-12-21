@@ -7,7 +7,7 @@ import pickle
 import numpy as np
 import pytest
 
-from pymodaq_data.h5modules import backends
+from pymodaq_data.h5modules import backends, saving
 import warnings
 
 from pymodaq_utils.safe_pickle import UnsafePickleError, LegacyFormatWarning
@@ -90,3 +90,61 @@ def test_reading_new_strings_does_not_warn(string_array):
     with warnings.catch_warnings():
         warnings.simplefilter('error', LegacyFormatWarning)
         assert string_array.read() == ['a new string']
+
+
+@pytest.fixture
+def h5py_saver(tmp_path):
+    """H5SaverLowLevel on the h5py backend: the half-written VLARRAY bug is h5py-specific."""
+    if 'h5py' not in backends.backends_available:
+        pytest.skip('h5py backend not available')
+    h5saver = saving.H5SaverLowLevel(backend='h5py')
+    h5saver.init_file(file_name=tmp_path / 'h5file.h5', new_file=True)
+    yield h5saver
+    h5saver.close_file()
+
+
+def test_string_array_with_nul_in_title_raises_before_creating_node(h5py_saver):
+    """A TITLE holding a NUL cannot be stored as an HDF5 attribute: the ValueError
+    must be raised before the dataset exists, so the group stays readable (#1634)."""
+    with pytest.raises(ValueError, match='NUL'):
+        h5py_saver.add_string_array(h5py_saver.raw_group, 'bad_strings', title='bad\x00title')
+
+    assert 'bad_strings' not in h5py_saver.get_children(h5py_saver.raw_group)
+    with pytest.raises(backends.NodeError):
+        h5py_saver.get_node(h5py_saver.raw_group, 'bad_strings')
+    h5py_saver.get_groups(h5py_saver.raw_group, 'data')
+    h5py_saver.get_last_group(h5py_saver.raw_group, 'data')
+
+
+def test_vlarray_without_subdtype_is_a_plain_vlarray(h5py_saver):
+    """Files written while the bug was present hold VLARRAY datasets without a
+    subdtype attribute; they must still load as plain VLARRAY (#1634)."""
+    h5py = pytest.importorskip('h5py')
+    h5py_saver.raw_group.node.create_dataset(
+        'legacy_vlarray', (0,), dtype=h5py.vlen_dtype(np.uint8), maxshape=(None,))
+
+    node = h5py_saver.get_node(h5py_saver.raw_group, 'legacy_vlarray')
+    assert isinstance(node, backends.VLARRAY)
+    assert not isinstance(node, backends.StringARRAY)
+    h5py_saver.get_groups(h5py_saver.raw_group, 'data')
+    h5py_saver.get_last_group(h5py_saver.raw_group, 'data')
+
+
+def test_has_attr_accepts_path_string_and_node(h5saver_lowlevel):
+    """has_attr takes a node path or a node object, as on 5.3.x (#1634)."""
+    assert h5saver_lowlevel.has_attr('/RawData', 'TITLE')
+    assert h5saver_lowlevel.has_attr(h5saver_lowlevel.raw_group, 'TITLE')
+    assert h5saver_lowlevel.has_attr(h5saver_lowlevel.raw_group.node, 'TITLE')
+
+
+def test_logger_without_subdtype_is_refused_as_log_sink(h5py_saver):
+    """An interrupted h5py write can leave a Logger VLARRAY without subdtype: reopening
+    must refuse it as log sink instead of appending unencoded messages to it (#1634)."""
+    h5py = pytest.importorskip('h5py')
+    # init_file created a proper Logger: replace it with the subdtype-less VLARRAY left by an interrupted write
+    del h5py_saver.raw_group.node['Logger']
+    h5py_saver.raw_group.node.create_dataset(
+        'Logger', (0,), dtype=h5py.vlen_dtype(np.uint8), maxshape=(None,))
+
+    with pytest.raises(ValueError, match='not a string array'):
+        h5py_saver.get_set_logger(h5py_saver.raw_group)
