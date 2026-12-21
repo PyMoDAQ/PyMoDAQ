@@ -3120,14 +3120,22 @@ class DataWithAxes(DataBase, SerializableBase):
         else:
             distribution = DataDistribution.uniform
 
-        data = DataWithAxes(self.name,
-                            data=new_arrays_data,
-                            errors=new_errors_data,
-                            nav_indexes=tuple(nav_indexes),
-                            axes=axes,
-                            source=DataSource.calculated, origin=self.origin,
-                            labels=self.labels[:],
-                            distribution=distribution)
+        # the result is derived from the data, not an acquisition: whatever the kind of this data (DataRaw...), it is a
+        # DataCalculated, keeping what describes the data (units, timestamp, averaging, extra attributes)
+        data = DataCalculated(self.name,
+                              data=new_arrays_data,
+                              errors=new_errors_data,
+                              nav_indexes=tuple(nav_indexes),
+                              axes=axes,
+                              origin=self.origin,
+                              labels=self.labels[:],
+                              units=self.units,
+                              distribution=distribution)
+        data.timestamp = self.timestamp
+        data.n_averaged = self.n_averaged
+        # the attributes controlling the plotting and the saving by the modules are not propagated
+        data.add_extra_attribute(**{name: copy.deepcopy(getattr(self, name)) for name in self.extra_attributes
+                                    if hasattr(self, name) and name not in ('do_plot', 'do_save')})
         return data
 
     def deepcopy_with_new_data(self,  # type: ignore[return]  # None if an exception occurs
