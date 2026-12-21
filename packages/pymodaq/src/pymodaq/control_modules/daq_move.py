@@ -12,7 +12,7 @@ from importlib import import_module
 from numbers import Number
 
 import sys
-from typing import List, Union, Optional, Dict, TypeVar, TYPE_CHECKING
+from typing import List, Union, Optional, Dict, Tuple, TypeVar, TYPE_CHECKING
 import numpy as np
 
 from qtpy.QtCore import QObject, Signal, QThread, Slot, Qt, QTimer
@@ -259,6 +259,24 @@ class DAQ_Move(ParameterControlModule):
         self.value_changed(self.settings.child('main_settings', 'default_value_green'))
         self.value_changed(self.settings.child('main_settings', 'default_value_red'))
         self.value_changed(self.settings.child('main_settings', 'default_value_relative'))
+
+    def bounds(self) -> Optional[Tuple[float, float]]:
+        """The (Min, Max) of this actuator's Bounds when Set Bounds is ticked, else None: what its plugin's
+        ``check_bound`` clips a target to"""
+        try:
+            group = self.settings.child(self._hw_settings_name, 'bounds')
+        except Exception:  # a plugin without the common settings
+            return None
+        if not group['is_bounds']:
+            return None
+        return float(group['min_bound']), float(group['max_bound'])
+
+    def set_bounds_enabled(self, enabled: bool):
+        """Tick or untick this actuator's Set Bounds, as the user would in its settings: its plugin follows"""
+        try:
+            self.settings.child(self._hw_settings_name, 'bounds', 'is_bounds').setValue(enabled)
+        except Exception:
+            logger.warning(f'{self.title} has no Bounds settings')
 
     @property
     def axis_names(self) -> Union[List, Dict]:

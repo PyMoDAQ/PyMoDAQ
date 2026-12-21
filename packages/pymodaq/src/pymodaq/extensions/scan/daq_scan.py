@@ -50,6 +50,8 @@ from pymodaq.utils.h5modules import module_saving
 from pymodaq.utils.scanner.scan_selector import ScanSelector, SelectorItem
 from pymodaq.utils.data import DataActuator
 from pymodaq.extensions.scan.manager.scan_manager import ScanManager
+from pymodaq.extensions.scan.bounds_check import (OutOfBoundsDialog, describe, find_out_of_bounds,
+                                                  sends_its_positions)
 from pymodaq_gui.utils.widgets.spinbox import QSpinBox_ro
 
 from pymodaq_gui.utils.app_worker import ExtensionWorker, SaverWorker
@@ -271,6 +273,7 @@ class DAQScan(CustomExt):
 
         self.batcher: BatchScanner = None
         self.batch_started = False
+        self._bounds_ignored: list = []  # the actuators whose Set Bounds this scan unticked, ticked back at its end
         self.ind_batch = 0
 
         self.modules_manager.actuators_changed[list].connect(self.update_actuators)
@@ -555,6 +558,7 @@ class DAQScan(CustomExt):
             self.scan_acquisition.stop("User prompted a quit of the Application, Stopping the Acquisition")
             return False
 
+        self._restore_bounds()  # an extension closed between a failed start and the next one
         if self.temp_path is not None:
             try:
                 self.h5temp.close()
@@ -1105,7 +1109,8 @@ class DAQScan(CustomExt):
 
             if not self.batch_started:
                 if self.settings['scan_options', 'go_to_ini_positions']:
-                    self.set_ini_positions()
+                    self.set_ini_positions()  # the scan's first point: still under its waiver (it waits for the move)
+                self._restore_bounds()
                 self.set_action_enabled('ini_positions', True)
                 self.set_action_enabled(WorkFlowActions.START, True)
 
@@ -1116,6 +1121,7 @@ class DAQScan(CustomExt):
                 if self.navigator is not None:
                     self.navigator.list_2D_scans()
             else:
+                self._restore_bounds()
                 self.ind_batch += 1
                 self.loop_scan_batch()
 
@@ -1230,12 +1236,59 @@ class DAQScan(CustomExt):
                 if not module.initialized_state:
                     raise DAQ_ScanException('module ' + module.title + " is not initialized")
 
+            if not self._check_bounds():
+                return False
+
             self.enable_workflow_actions(True)
             return True
 
         except Exception as e:
             logger.exception(str(e))
             self.enable_workflow_actions(False)
+
+    def _check_bounds(self) -> bool:
+        """Whether the scan may start as far as its actuators' bounds go (see
+        :mod:`~pymodaq.extensions.scan.bounds_check`): none of its positions out of bounds, or the user chose to
+        ignore these bounds for this scan. Nobody to ask (a batch, popups turned off): the scan does not start."""
+        if not sends_its_positions(self.scanner.scanner):
+            return True  # what it sends is not its positions: the actuators' own check during the scan covers it
+        found = find_out_of_bounds(self.modules_manager.actuators, self.scanner.positions)
+        if not found:
+            return True
+        message = describe(found)
+        if not self._show_popups or self.batch_started:
+            logger.error(f'The scan does not start: {message}')
+            self.update_status(f'The scan does not start: {message}')
+            if self.batch_started:
+                self._end_refused_batch()
+            return False
+        dialog = OutOfBoundsDialog(found, parent=self.mainwindow)
+        if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
+            self.update_status(f'Scan cancelled: {message}')
+            return False
+        titles = {item.title for item in found}
+        for actuator in self.modules_manager.actuators:
+            if actuator.title in titles:
+                actuator.set_bounds_enabled(False)
+                self._bounds_ignored.append(actuator)
+        logger.info(f'Bounds ignored for this scan: {message}')
+        return True
+
+    def _end_refused_batch(self):
+        """A batch member refused at its start ends the batch, as its last Scan_done would have: no Scan_done comes,
+        so Start and the remote controls are given back here, and a Start by hand then asks"""
+        self.batch_started = False
+        self.set_action_enabled('ini_positions', True)
+        self.set_action_enabled(WorkFlowActions.START, True)
+        remote_manager = getattr(self.dashboard, 'remote_manager', None)
+        if remote_manager is not None:
+            remote_manager.activate_all(True)
+
+    def _restore_bounds(self):
+        """Tick back the Set Bounds this scan unticked"""
+        for actuator in self._bounds_ignored:
+            actuator.set_bounds_enabled(True)
+        self._bounds_ignored = []
 
     def set_metadata_about_current_scan(self):
         """
@@ -1281,6 +1334,7 @@ class DAQScan(CustomExt):
             set_scan
         """
         self.update_status('Starting acquisition')
+        self._restore_bounds()  # left over by a scan that did not reach its end
         self.update_average_option()  # settings may have been changed (loaded) since the scanner was set
         #deactivate double_clicked
         if self.is_action_checked('move_at'):
@@ -1289,37 +1343,44 @@ class DAQScan(CustomExt):
         self.module_and_data_saver.h5saver = self.h5saver
         res = self.set_scan()
         if res:
-            # deactivate module controls using remote_control
+            try:
+                self._launch_acquisition()
+            except Exception:
+                self._restore_bounds()  # no acquisition, no Scan_done to tick them back
+                raise
 
-            remote_manager = getattr(self.dashboard, 'remote_manager', None)
-            if remote_manager is not None:
-                remote_manager.activate_all(False)
+    def _launch_acquisition(self):
+        """What start_scan does once the scan is set: the file's scan node, the live plots, then the acquisition"""
+        # deactivate module controls using remote_control
+        remote_manager = getattr(self.dashboard, 'remote_manager', None)
+        if remote_manager is not None:
+            remote_manager.activate_all(False)
 
-            scan_node = self.module_and_data_saver.get_set_node(new=True)
-            self.save_metadata(scan_node, 'scan_info')
+        scan_node = self.module_and_data_saver.get_set_node(new=True)
+        self.save_metadata(scan_node, 'scan_info')
 
-            self._set_selection_enabled(False)
-            self._init_live()
-            Naverage = self.settings['scan_options', 'scan_average']
-            if Naverage > 1:
-                scan_shape = [Naverage]
-                scan_shape.extend(self.scanner.get_scan_shape())
-            else:
-                scan_shape = self.scanner.get_scan_shape()
+        self._set_selection_enabled(False)
+        self._init_live()
+        Naverage = self.settings['scan_options', 'scan_average']
+        if Naverage > 1:
+            scan_shape = [Naverage]
+            scan_shape.extend(self.scanner.get_scan_shape())
+        else:
+            scan_shape = self.scanner.get_scan_shape()
 
-            self.module_and_data_saver.set_scan_shape(scan_shape)
-            self.module_and_data_saver.h5saver = self.h5saver
-            # force the update to all submodules and to take into consideration the scan shape
-            self.module_and_data_saver.initialize_time_array(scan_shape)
+        self.module_and_data_saver.set_scan_shape(scan_shape)
+        self.module_and_data_saver.h5saver = self.h5saver
+        # force the update to all submodules and to take into consideration the scan shape
+        self.module_and_data_saver.initialize_time_array(scan_shape)
 
-            if self.h5saver.swmr_mode:
-                interval = self.h5saver.settings['backend', 'swmr_options', 'flush_interval']
-                self.h5saver.set_swmr_flush_interval(interval)
+        if self.h5saver.swmr_mode:
+            interval = self.h5saver.settings['backend', 'swmr_options', 'flush_interval']
+            self.h5saver.set_swmr_flush_interval(interval)
 
-            self.status_manager.set_scan_done(False)
-            self.command_daq_signal.emit(utils.ThreadCommand('start_acquisition'))
-            self.status_manager.set_permanent_status('Running acquisition')
-            logger.info('Running acquisition')
+        self.status_manager.set_scan_done(False)
+        self.command_daq_signal.emit(utils.ThreadCommand('start_acquisition'))
+        self.status_manager.set_permanent_status('Running acquisition')
+        logger.info('Running acquisition')
 
     def _set_selection_enabled(self, enabled: bool):
         """Lock/unlock the actuators, detectors and scan definition while a scan is running
@@ -1393,6 +1454,8 @@ class DAQScan(CustomExt):
             set_ini_positions
         """
         self.status_manager.set_permanent_status('Stoping acquisition')
+        if not self.settings['scan_options', 'go_to_ini_positions']:
+            self._restore_bounds()  # before the controls are given back; with a return move, at Scan_done after it
         self.modules_manager.enable_modules(True)  # the controls are given back as soon as the stop is fired
         self.command_daq_signal.emit(utils.ThreadCommand("stop_acquisition"))
 
