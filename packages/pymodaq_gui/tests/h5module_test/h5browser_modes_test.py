@@ -292,3 +292,43 @@ def test_summary_snippet_and_column(qtbot, h5_path):
     tree.setCurrentItem(tree.topLevelItem(0))  # a grouping item: no summary, no snippet
     assert browser.view.summary_label.isHidden()
     assert not browser.get_action('copy_snippet').isEnabled()
+
+
+def visible_leaves(tree):
+    stack, found = [tree.topLevelItem(0)], []
+    while stack:
+        item = stack.pop()
+        stack += [item.child(i) for i in range(item.childCount())]
+        if item.text(2).endswith('Data00') and not item.isHidden():
+            found.append(item.text(2))
+    return sorted(found)
+
+
+def test_filter_box_follows_the_rule_of_the_settings_trees(qtbot, h5_path, monkeypatch):
+    monkeypatch.setattr(browsing, 'config', FakeConfig())
+    browser = open_browser(qtbot, h5_path)
+    view = browser.view
+    tree = view.h5file_tree.tree
+    assert len(visible_leaves(tree)) == 2
+
+    view.filter_tree('SIGNAL')  # case insensitive, on the name of a node
+    assert len(visible_leaves(tree)) == 1
+
+    view.filter_tree('Det')  # a group matches: all its descendants are shown
+    assert len(visible_leaves(tree)) == 2
+
+    view.filter_tree('no such node')
+    assert visible_leaves(tree) == []
+
+    view.filter_tree('')  # empty: everything is back
+    assert len(visible_leaves(tree)) == 2
+
+
+def test_filter_is_kept_when_the_mode_changes(qtbot, h5_path, monkeypatch):
+    monkeypatch.setattr(browsing, 'config', FakeConfig())
+    browser = open_browser(qtbot, h5_path)
+    browser.view.search_edit.setText('signal')
+    browser.view.filter_tree('signal')
+    for mode in ('concept', 'module', 'hdf5'):
+        browser.set_mode(mode)
+        assert len(visible_leaves(browser.view.h5file_tree.tree)) == 1, mode

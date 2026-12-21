@@ -38,6 +38,7 @@ from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.messenger import messagebox
 from pymodaq_gui.utils.custom_app import CustomApp
+from pymodaq_gui.utils.widgets.search_lineedit import SearchLineEdit
 from pymodaq_gui.utils.enums import MenuToolbarNames
 
 config = Config()
@@ -61,6 +62,36 @@ def rep_item_to_qtree(item: representations.RepItem) -> QtWidgets.QTreeWidgetIte
     for child in item.children:
         qitem.addChild(rep_item_to_qtree(child))
     return qitem
+
+
+def filter_tree_items(item: QtWidgets.QTreeWidgetItem, search_text: str = '') -> bool:
+    """Show only the items of a tree matching a text, with the rule of the settings trees
+    (:func:`pymodaq_gui.parameter.utils.filter_parameter_tree`): case insensitive; an item is shown if it matches or if one
+    of its descendants does (its parents are then expanded); all the descendants of a matching item are shown.
+    An item matches if the text is in its name or in its summary. Returns True if the item is shown."""
+    def matches(it):
+        return search_text.lower() in f'{it.text(0)}\n{it.text(1)}'.lower()
+
+    def show_all(it, expand):
+        it.setHidden(False)
+        if expand and it.childCount():
+            it.setExpanded(True)
+        for index in range(it.childCount()):
+            show_all(it.child(index), expand)
+
+    if not search_text:
+        show_all(item, expand=False)
+        return True
+    if matches(item):
+        show_all(item, expand=True)
+        return True
+    any_child = False
+    for index in range(item.childCount()):
+        any_child = filter_tree_items(item.child(index), search_text) or any_child
+    item.setHidden(not any_child)
+    if any_child:
+        item.setExpanded(True)
+    return any_child
 
 
 class View(QObject):
@@ -110,6 +141,11 @@ class View(QObject):
         self.semantics_combo.activated.connect(
             lambda _: self.semantics_changed_sig.emit(self.semantics_combo.currentData()))
         tree_layout.addWidget(self.semantics_combo)
+        self.search_edit = SearchLineEdit(debounce_ms=200)  # the same search box as the settings trees
+        self.search_edit.setPlaceholderText('Filter the tree...')
+        self.search_edit.setToolTip('Show only the nodes whose name or summary contains the text')
+        self.search_edit.searchTextChanged.connect(self.filter_tree)
+        tree_layout.addWidget(self.search_edit)
         tree_layout.addWidget(widget)
         # what the selected data holds, read from its attributes (nothing is loaded)
         self.summary_label = QtWidgets.QLabel()
@@ -185,6 +221,14 @@ class View(QObject):
 
     def add_base_item(self, base_tree_item):
         self.h5file_tree.tree.addTopLevelItem(base_tree_item)
+        if self.search_edit.text().strip():  # a new tree (other mode, file refreshed) keeps the filter
+            self.filter_tree(self.search_edit.text())
+
+    def filter_tree(self, text: str):
+        """Show only the nodes matching the text (all of them if empty)"""
+        tree = self.h5file_tree.tree
+        for index in range(tree.topLevelItemCount()):
+            filter_tree_items(tree.topLevelItem(index), text.strip())
 
     def add_widget_to_tree(self, pixmap_items):
         for item in pixmap_items:
