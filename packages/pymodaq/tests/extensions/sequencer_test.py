@@ -144,3 +144,46 @@ class TestSequenceElt:
         finally:
             SequenceElt.unregister_sequence(sub)
             SequenceElt.unregister_sequence(main)
+
+
+class TestSequenceWorker:
+    def test_the_end_of_a_sequence_stops_the_run_once_whatever_the_runs_before(self, qtbot, monkeypatch):
+        """Each run connected the end of the main sequence to the worker's stop again, never disconnecting it:
+        the Nth run was stopped N times"""
+        from unittest.mock import MagicMock, Mock
+        from qtpy import QtCore
+        from pymodaq.extensions.sequencer.sequencer import SequenceWorker
+
+        class MainSequence(QtCore.QObject):
+            sequence_finished = QtCore.Signal()
+
+        class App(QtCore.QObject):
+            def __init__(self):
+                super().__init__()
+                self.main_sequence = MainSequence()
+                self.main_sequence.get_action = Mock()
+                self.main_sequence.recursive_disconnect_elts = Mock()
+                self.sequences = [self.main_sequence]
+                self.module_and_data_saver = Mock()
+                self.is_action_checked = Mock(return_value=False)
+                self.enable_workflow_actions = Mock()
+                self.update_status = Mock()
+                self.status_manager = Mock()
+                self.settings = MagicMock()  # read by the base stop (the saver's pending tasks)
+
+        app = App()
+        app.main_sequence.set_log_callback = Mock()
+        worker = SequenceWorker(app)
+        stops = []
+        cleanup = SequenceWorker._stop
+
+        def counted_stop(self, msg=None):
+            stops.append(msg)
+            cleanup(self, msg)
+        monkeypatch.setattr(SequenceWorker, '_stop', counted_stop)  # the real base stop calls it
+
+        for _ in range(3):
+            worker._start()
+            app.main_sequence.sequence_finished.emit()
+
+        assert len(stops) == 3  # once per run, not 1 + 2 + 3
