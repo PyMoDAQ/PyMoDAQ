@@ -77,7 +77,7 @@ class TestAxisOrderInSummary:
 
     def test_descending_axis_is_told_as_it_is(self):
         text = self.summary_of([4., 3., 2., 1., 0.]).axes[0].range_text
-        assert text == '4 … 0 nm'
+        assert text == '4 … 0 nm (descending)'
 
     def test_unsorted_axis_tells_its_real_range(self):
         axis = self.summary_of([1., 9., 2.]).axes[0]
@@ -125,3 +125,27 @@ def test_axes_not_saved_are_named_by_their_index():
     assert summary.shape_text() == '(Temperature: 21 | axis 1: 512)'
     point = DataSummary.from_attributes(dict(shape=(21,), nav_indexes=(0,), data_dimension='Data0D'), [nav])
     assert point.is_point and point.shape_text() == '(Temperature: 21 | point)'
+
+
+class TestAxisRepr:
+    def test_one_line(self):
+        axis = data_mod.Axis('wl', units='nm', data=np.linspace(500, 600, 11), index=1)
+        assert repr(axis) == "<Axis 'wl' [nm] (11 pts, 500 … 600, index 1)>"
+
+    def test_no_units_no_brackets(self):
+        assert repr(data_mod.Axis('n', data=np.arange(5.))) == "<Axis 'n' (5 pts, 0 … 4, index 0)>"
+
+    def test_linear_axis_is_not_loaded_and_tells_its_step(self):
+        axis = data_mod.Axis('t', units='ps', offset=0, scaling=0.5, size=20)
+        assert str(axis) == "Axis 't'  [ps]  index 0\n  20 pts   0 … 9.5 ps   linear, step 0.5"
+
+    def test_descending_and_not_sorted_are_told(self):
+        descending = data_mod.Axis('n', data=np.array([4., 3., 1., 0.]))
+        assert repr(descending) == "<Axis 'n' (4 pts, 4 … 0 (descending), index 0)>"
+        unsorted = data_mod.Axis('x', units='mm', data=np.array([1., 9., 2.]), spread_order=1)
+        assert repr(unsorted) == "<Axis 'x' [mm] (3 pts, 1 … 9 (not sorted), index 0, spread_order 1)>"
+        assert str(unsorted).splitlines()[-1].endswith('1 … 9 mm (not sorted)   array')
+
+    def test_html(self):
+        axis = data_mod.Axis('wl', units='nm', data=np.linspace(500, 600, 11), index=1)
+        assert '500 … 600 nm' in axis._repr_html_()

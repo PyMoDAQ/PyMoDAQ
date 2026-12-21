@@ -110,7 +110,14 @@ The `Axis` object stores the information about the data's axis
 >>> from pymodaq_data.data import Axis
 >>> axis = Axis('myaxis', units='seconds', data=np.array([3,7,11,15]), index=0)
 >>> axis
-Axis: <label: myaxis> - <units: seconds> - <index: 0>
+<Axis 'myaxis' [seconds] (4 pts, 3 … 15, index 0)>
+The repr is one line: the label, the units, then the number of points, the range and the index of the dimension the axis
+describes. ``(descending)`` or ``(not sorted)`` is added when it is the case. ``print`` gives more:
+
+>>> print(axis)
+Axis 'myaxis'  [seconds]  index 0
+  4 pts   3 … 15 seconds   linear, step 4
+
 
 It has a name, units, actual data as a numpy array and an index referring to which dimension of Data
 the axis is referring to. For example, ``index=0`` for the vertical axis of 2D data and ``index=1`` for the
@@ -164,8 +171,8 @@ metadata and functionalities.
 >>> data
 <DataWithAxes: mydata <u: > <len:1> (|2, 3)>
 >>> data.axes
-[Axis: <label: vaxis> - <units: > - <index: 0>,
- Axis: <label: haxis> - <units: > - <index: 1>]
+[<Axis 'vaxis' (2 pts, -1 … 1, index 0)>,
+ <Axis 'haxis' (3 pts, 10 … 12, index 1)>]
 
 This object has a few more methods and properties related to the presence of axes. It has in particular an
 ``AxesManager`` attribute that deals with the ``Axis`` objects and the Data's representation ``(|2, 3)``
@@ -459,7 +466,7 @@ quantities or strings with their unit (``'512.5 nm'``, ``'0.5125 um'``), convert
 >>> dwa.sel.wl[512:535]                 # same as dwa.sel(wl=(512, 535))
 >>> dwa.isel.pos[1:3]
 >>> dwa.axis['wl']                      # or dwa.axis[1], the axis with index 1
-Axis: <label: wl> - <units: nm> - <index: 1>
+<Axis 'wl' [nm] (10 pts, 500 … 600, index 1)>
 
 Getting the arrays
 ^^^^^^^^^^^^^^^^^^

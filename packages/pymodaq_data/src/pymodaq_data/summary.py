@@ -47,16 +47,26 @@ class AxisSummary:
     start: Optional[float] = None
     stop: Optional[float] = None
     navigation: bool = False
-    unsorted: bool = False  # the values are neither increasing nor decreasing: start and stop are then the min and max
+    order: str = ''  # '' (increasing), 'descending' or 'not sorted' (start and stop are then the min and max)
+
+    @property
+    def unsorted(self) -> bool:
+        return self.order == 'not sorted'
+
+    def values_text(self) -> str:
+        """``0 … 10``, empty if the range is unknown"""
+        if self.start is None or self.stop is None:
+            return ''
+        return f'{format_number(self.start)} … {format_number(self.stop)}'
 
     @property
     def range_text(self) -> str:
-        """``0 … 10 ps``, empty if the range is unknown"""
-        if self.start is None or self.stop is None:
+        """``0 … 10 ps``, with ``(descending)`` or ``(not sorted)`` when it is the case, empty if the range is unknown"""
+        text = self.values_text()
+        if not text:
             return ''
-        text = f'{format_number(self.start)} … {format_number(self.stop)}'
         text = f'{text} {self.units}' if self.units else text
-        return f'{text} (not sorted)' if self.unsorted else text
+        return f'{text} ({self.order})' if self.order else text
 
     def short_text(self) -> str:
         """``wl: 10``"""
@@ -239,23 +249,71 @@ class DataSummary:
 def _axis_summary(axis, index: int, shape: Sequence[int], navigation: bool, spread: bool = False) -> AxisSummary:
     """Summary of the axis ``axis`` (None if the dimension has no axis) of the dimension ``index``"""
     size = int(shape[index]) if index < len(shape) else 0
-    unsorted = False
     if axis is None:
         return AxisSummary(f'axis {index}', '', index, size, navigation=navigation)
+    order = ''
     try:
         if getattr(axis, '_data', None) is None and axis.scaling is not None:  # linear axis, no array stored
             start, stop = float(axis.offset), float(axis.offset + (size - 1) * axis.scaling)
+            order = 'descending' if axis.scaling < 0 else ''
         else:
             values = axis.get_data()
             start, stop = float(values[0]), float(values[-1])
             steps = np.diff(values.astype(float))
-            if not (np.all(steps >= 0) or np.all(steps <= 0)):  # first and last values would hide the real range
+            if np.all(steps >= 0):
+                order = ''
+            elif np.all(steps <= 0):
+                order = 'descending'
+            else:  # first and last values would hide the real range
                 start, stop = float(np.nanmin(values)), float(np.nanmax(values))
-                unsorted = not spread  # the points of spread data are not meant to be sorted
+                order = '' if spread else 'not sorted'  # the points of spread data are not meant to be sorted
     except Exception:
         start = stop = None
-    return AxisSummary(axis.label or f'axis {index}', axis.units or '', index, size, start, stop, navigation,
-                       unsorted)
+    return AxisSummary(axis.label or f'axis {index}', axis.units or '', index, size, start, stop, navigation, order)
+
+
+def axis_summary(axis) -> AxisSummary:
+    """Summary of an axis alone, see :meth:`pymodaq_data.data.Axis.__repr__`"""
+    size = int(axis.size) if axis.size is not None else 0
+    return _axis_summary(axis, axis.index, [size] * (axis.index + 1), False)
+
+
+def axis_one_line(axis) -> str:
+    """``<Axis 'wl' [nm] (11 pts, 500 … 600 (descending), index 1)>``"""
+    summary = axis_summary(axis)
+    units = f' [{summary.units}]' if summary.units else ''
+    values = summary.values_text()
+    if values and summary.order:
+        values += f' ({summary.order})'
+    details = [f'{summary.size} pts'] + ([values] if values else []) + [f'index {axis.index}']
+    if axis.spread_order:
+        details.append(f'spread_order {axis.spread_order}')
+    return f"<{axis.__class__.__name__} '{summary.label}'{units} ({', '.join(details)})>"
+
+
+def axis_text(axis) -> str:
+    """Multi-line text of an axis: its name, units and index then its size, range and how it is stored"""
+    summary = axis_summary(axis)
+    head = f"{axis.__class__.__name__} '{summary.label}'"
+    if summary.units:
+        head += f'  [{summary.units}]'
+    head += f'  index {axis.index}'
+    if axis.spread_order:
+        head += f'  spread_order {axis.spread_order}'
+    if getattr(axis, '_data', None) is None and axis.scaling is not None:
+        stored = f'linear, step {format_number(axis.scaling)}'
+    else:
+        stored = 'array'
+    return f'{head}\n  {summary.size} pts   {summary.range_text}   {stored}'.rstrip()
+
+
+def axis_html(axis) -> str:
+    """HTML of an axis for Jupyter"""
+    esc = html.escape
+    summary = axis_summary(axis)
+    units = f' [{esc(summary.units)}]' if summary.units else ''
+    return (f'<div><b>{esc(axis.__class__.__name__)}</b> &lsquo;{esc(summary.label)}&rsquo;{units} '
+            f'&middot; index {axis.index}<br><small>{summary.size} pts &middot; {esc(summary.range_text)}</small></div>')
 
 
 def group_by_origin(summaries: Iterable[DataSummary]) -> List[Tuple[str, List[DataSummary]]]:

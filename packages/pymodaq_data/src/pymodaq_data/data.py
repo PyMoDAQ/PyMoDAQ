@@ -794,7 +794,16 @@ class Axis(ExtraAttributesMixin, SerializableBase):
             return getattr(self, item)
 
     def __repr__(self):
-        return f'{self.__class__.__name__}: <label: {self.label}> - <units: {self.units}> - <index: {self.index}>'
+        from pymodaq_data.summary import axis_one_line
+        return axis_one_line(self)
+
+    def __str__(self):
+        from pymodaq_data.summary import axis_text
+        return axis_text(self)
+
+    def _repr_html_(self):
+        from pymodaq_data.summary import axis_html
+        return axis_html(self)
 
     def __mul__(self, scale: numbers.Real):
         if isinstance(scale, numbers.Real):
