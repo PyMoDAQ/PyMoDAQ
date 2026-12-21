@@ -68,6 +68,38 @@ class TestDataSummary:
         assert summary.shape_text() == '(axis 0: 5 | axis 1: 10)'
 
 
+class TestAxisOrderInSummary:
+    @staticmethod
+    def summary_of(values):
+        axis = data_mod.Axis('wl', units='nm', data=np.array(values))
+        dwa = data_mod.DataRaw('d', data=[np.arange(len(values), dtype=float)], axes=[axis])
+        return DataSummary.from_data(dwa)
+
+    def test_descending_axis_is_told_as_it_is(self):
+        text = self.summary_of([4., 3., 2., 1., 0.]).axes[0].range_text
+        assert text == '4 … 0 nm'
+
+    def test_unsorted_axis_tells_its_real_range(self):
+        axis = self.summary_of([1., 9., 2.]).axes[0]
+        assert axis.unsorted
+        assert axis.range_text == '1 … 9 nm (not sorted)'
+
+    def test_sorted_axes_are_not_flagged(self):
+        assert not self.summary_of([0., 1., 2.]).axes[0].unsorted
+
+
+class TestSpreadAxesInSummary:
+    def test_spread_axes_tell_their_range_without_the_unsorted_flag(self):
+        x, y = np.array([0., 2., 1., 3.]), np.array([5., 1., 4., 2.])
+        dwa = data_mod.DataRaw(
+            'sp', data=[np.arange(4.)], nav_indexes=(0,), distribution='spread',
+            axes=[data_mod.Axis('x', units='mm', data=x, index=0, spread_order=0),
+                  data_mod.Axis('y', units='mm', data=y, index=0, spread_order=1)])
+        axes = DataSummary.from_data(dwa).axes
+        assert [axis.range_text for axis in axes] == ['0 … 3 mm', '1 … 5 mm']
+        assert not any(axis.unsorted for axis in axes)
+
+
 class TestDataToExportRepr:
     def test_grouped_by_origin(self, spectro):
         point = data_mod.DataRaw('pd', data=[np.array([1.])], units='mW', origin='Spectrometer')

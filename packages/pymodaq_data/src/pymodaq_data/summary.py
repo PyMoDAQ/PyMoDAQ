@@ -15,6 +15,8 @@ import warnings
 from dataclasses import dataclass, field
 from typing import Any, Iterable, List, Optional, Sequence, Tuple
 
+import numpy as np
+
 MAX_CHANNELS_SHOWN = 6
 
 
@@ -45,6 +47,7 @@ class AxisSummary:
     start: Optional[float] = None
     stop: Optional[float] = None
     navigation: bool = False
+    unsorted: bool = False  # the values are neither increasing nor decreasing: start and stop are then the min and max
 
     @property
     def range_text(self) -> str:
@@ -52,7 +55,8 @@ class AxisSummary:
         if self.start is None or self.stop is None:
             return ''
         text = f'{format_number(self.start)} … {format_number(self.stop)}'
-        return f'{text} {self.units}' if self.units else text
+        text = f'{text} {self.units}' if self.units else text
+        return f'{text} (not sorted)' if self.unsorted else text
 
     def short_text(self) -> str:
         """``wl: 10``"""
@@ -82,6 +86,7 @@ class DataSummary:
         """Summary of a DataWithAxes object"""
         shape = tuple(int(s) for s in dwa.shape)
         nav_indexes = tuple(dwa.nav_indexes)
+        spread = getattr(dwa.distribution, 'name', '') == 'spread'
         axes: List[AxisSummary] = []
         for index in range(len(shape)):
             try:
@@ -92,7 +97,7 @@ class DataSummary:
                 found = []
             found = [axis for axis in (found or []) if axis is not None] or [None]
             for axis in found:
-                axes.append(_axis_summary(axis, index, shape, index in nav_indexes))
+                axes.append(_axis_summary(axis, index, shape, index in nav_indexes, spread))
         term = getattr(dwa, 'semantic_iri', '')
         return cls(class_name=dwa.__class__.__name__, name=dwa.name, origin=dwa.origin or '', units=dwa.units or '',
                    source=getattr(dwa.source, 'name', str(dwa.source)), dim=getattr(dwa.dim, 'name', str(dwa.dim)),
@@ -224,9 +229,10 @@ class DataSummary:
         return self.to_html()
 
 
-def _axis_summary(axis, index: int, shape: Sequence[int], navigation: bool) -> AxisSummary:
+def _axis_summary(axis, index: int, shape: Sequence[int], navigation: bool, spread: bool = False) -> AxisSummary:
     """Summary of the axis ``axis`` (None if the dimension has no axis) of the dimension ``index``"""
     size = int(shape[index]) if index < len(shape) else 0
+    unsorted = False
     if axis is None:
         return AxisSummary(f'axis {index}', '', index, size, navigation=navigation)
     try:
@@ -235,9 +241,14 @@ def _axis_summary(axis, index: int, shape: Sequence[int], navigation: bool) -> A
         else:
             values = axis.get_data()
             start, stop = float(values[0]), float(values[-1])
+            steps = np.diff(values.astype(float))
+            if not (np.all(steps >= 0) or np.all(steps <= 0)):  # first and last values would hide the real range
+                start, stop = float(np.nanmin(values)), float(np.nanmax(values))
+                unsorted = not spread  # the points of spread data are not meant to be sorted
     except Exception:
         start = stop = None
-    return AxisSummary(axis.label or f'axis {index}', axis.units or '', index, size, start, stop, navigation)
+    return AxisSummary(axis.label or f'axis {index}', axis.units or '', index, size, start, stop, navigation,
+                       unsorted)
 
 
 def group_by_origin(summaries: Iterable[DataSummary]) -> List[Tuple[str, List[DataSummary]]]:
