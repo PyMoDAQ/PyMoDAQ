@@ -312,7 +312,7 @@ def _compute_slices_from_axis(axis: Axis, _slice, *ignored, is_index=True, **ign
         if the slice defined by values does not select any point of the axis
     """
     if not is_index:
-        if isinstance(_slice, (numbers.Number, Q_)):
+        if isinstance(_slice, (numbers.Number, Q_, str)):
             _slice = nearest_index(axis, _slice)
         elif _slice is Ellipsis:
             return _slice
@@ -3207,7 +3207,7 @@ class DataWithAxes(DataBase, SerializableBase):
         list(slice): a version as index of the input argument
         """
         _slices_as_index = []
-        if isinstance(slices, (numbers.Number, Q_, slice)):
+        if isinstance(slices, (numbers.Number, Q_, str, slice)):
             slices = [slices]
         if is_navigation:
             indexes = self._am.nav_indexes
@@ -3269,7 +3269,7 @@ class DataWithAxes(DataBase, SerializableBase):
             Object of the same type as the initial data, derived from DataWithAxes. But with lower
             data size due to the slicing and with eventually less axes.
         """
-        if isinstance(slices, (numbers.Number, slice)):
+        if isinstance(slices, (numbers.Number, Q_, str, slice)):
             slices = [slices]
 
         total_slices, slices = self._compute_slices(slices, is_navigation, is_index=is_index)

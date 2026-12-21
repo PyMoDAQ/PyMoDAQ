@@ -258,3 +258,28 @@ class TestOneResolverForValueRanges:
         dwa = self.make(np.arange(4.))
         with pytest.raises(ValueError):
             dwa.vsig[0.25:1]
+
+
+class TestQuantitiesAndStringsAsValues:
+    @staticmethod
+    def make():
+        axis = data_mod.Axis('wl', units='nm', data=np.linspace(500, 600, 101))
+        return data_mod.DataRaw('s', units='V', data=[np.random.rand(101)], axes=[axis])
+
+    @pytest.mark.parametrize('start, stop', [
+        (512.5, 535.5),
+        (Q_(512.5, 'nm'), Q_(535.5, 'nm')),
+        (Q_(0.5125, 'um'), Q_(0.5355, 'um')),
+        ('512.5 nm', '535.5 nm'),
+        ('0.5125 um', '0.5355 um'),
+        ('512.5', '535.5'),   # no unit: the unit of the axis
+    ])
+    def test_the_same_points_with_numbers_quantities_and_strings(self, start, stop):
+        dwa = self.make()
+        for sub in (dwa.vsig[start:stop], dwa.sel(wl=(start, stop)), dwa.sel.wl[start:stop]):
+            assert sub.axes[0].get_data()[0] == 513. and sub.axes[0].get_data()[-1] == 535.
+
+    def test_single_value_as_a_string(self):
+        dwa = self.make()
+        assert dwa.vsig['520 nm'].data[0].item() == dwa.data[0][20]
+        assert dwa.sel(wl='0.52 um').data[0].item() == dwa.data[0][20]
