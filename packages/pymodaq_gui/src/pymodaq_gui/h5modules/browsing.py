@@ -665,12 +665,11 @@ class H5Browser(CustomApp):
                                'readonly': True})
             self.settings_attributes.settings.addChildren(params)
 
-            if len(settings) > 0:
-                for child in self.settings.children():
-                    child.remove()
-                for setting in settings:
-                    param = ioxml.xml_string_to_parameter_dict(setting)
-                    self.settings.addChild(param)
+            for child in self.settings.children():  # those of the previous selection are not the ones of this one
+                child.remove()
+            for setting in settings:
+                param = ioxml.xml_string_to_parameter_dict(setting)
+                self.settings.addChild(param)
 
             if scan_settings is not None:
                 params = ioxml.XML_string_to_parameter(scan_settings)

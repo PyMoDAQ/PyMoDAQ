@@ -360,3 +360,19 @@ def test_filter_finds_the_full_name_of_a_shortened_label(qtbot, tmp_path, monkey
     tree = browser.view.h5file_tree.tree
     browser.view.filter_tree('as measured by the controller')  # the end is cut in the label, not in the tooltip
     assert len(visible_leaves(tree)) == 1
+
+
+def test_settings_of_the_previous_selection_are_cleared(qtbot, h5_path, monkeypatch):
+    monkeypatch.setattr(browsing, 'config', FakeConfig())
+    browser = open_browser(qtbot, h5_path)
+    tree = browser.view.h5file_tree.tree
+    browser.settings.addChild({'name': 'stale', 'title': 'stale', 'type': 'str', 'value': 'from another module'})
+    assert browser.settings.children()
+    stack, leaf = [tree.topLevelItem(i) for i in range(tree.topLevelItemCount())], None
+    while stack and leaf is None:
+        item = stack.pop()
+        stack += [item.child(i) for i in range(item.childCount())]
+        leaf = item if item.text(2).endswith('Data00') else None
+    tree.setCurrentItem(leaf)
+    browser.show_h5_attributes()  # this data has no settings of its own nor from its module
+    assert browser.settings.children() == []

@@ -123,12 +123,20 @@ def build_tree(files, mode: str = 'concept', semantics: SemanticsBase = None) ->
 
 def load_by_concept(file, concept: str, semantics: SemanticsBase = None):
     """Load from a file all the data annotated with a concept (or one of its narrower concepts), e.g.
-    ``load_by_concept('scan_000.h5', 'Spectrum')``. Returns a ``DataToExport``."""
+    ``load_by_concept('scan_000.h5', 'Spectrum')``. Returns a ``DataToExport``. The concept is given by its label or,
+    if several concepts have the same label (a ValueError tells), by its IRI."""
     tree = build_tree(file, 'concept', semantics)
     wanted = concept.lower()
-    item = next((i for i in tree.walk() if i.label.lower() == wanted and not i.path), None)
-    if item is None:
-        known = sorted({i.label for i in tree.walk() if not i.path and i is not tree})
+    concepts = [i for i in tree.walk() if not i.path and i is not tree]
+    matches = [i for i in concepts if i.tooltip == concept]  # the IRI of a concept identifies it
+    if not matches:
+        matches = [i for i in concepts if i.label.lower() == wanted]
+    if len(matches) > 1:  # distinct concepts can have the same label: do not pick one for the caller
+        raise ValueError(f'"{concept}" is the label of several concepts in {file}: '
+                         f'{sorted(i.tooltip or i.label for i in matches)}, give the IRI of the one wanted')
+    if not matches:
+        known = sorted({i.label for i in concepts})
         raise ValueError(f'No data annotated with "{concept}" in {file}, found: {known}')
+    item = matches[0]
     loaded = item.load()
     return loaded

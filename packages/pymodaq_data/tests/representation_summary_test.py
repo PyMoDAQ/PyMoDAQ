@@ -256,3 +256,20 @@ def test_summary_tells_if_the_errors_are_saved(tmp_path):
 def node_summary_text_unknown():
     from pymodaq_data.summary import DataSummary
     return DataSummary(class_name='DataRaw', name='a', errors=None).to_text()
+
+
+def test_load_by_concept_with_the_same_label_for_two_concepts(tmp_path):
+    dte = DataToExport('test')
+    for name, iri in (('first', 'https://x.org/a#Spectrum'), ('second', 'https://x.org/b#Spectrum')):
+        dwa = DataRaw(name, data=[np.random.rand(10)], axes=[Axis('x', data=np.arange(10.), index=0)])
+        dwa.add_extra_attribute(semantic_iri=iri)
+        dte.append(dwa)
+    saver = H5SaverLowLevel(backend='h5py')
+    path = tmp_path / 'concepts.h5'
+    saver.init_file(file_name=path, new_file=True)
+    DataToExportSaver(saver).add_data(saver.get_set_group(saver.raw_group, 'Det'), dte)
+    saver.close_file()
+    with pytest.raises(ValueError, match='several concepts'):
+        load_by_concept(path, 'Spectrum')  # the label alone does not tell which one
+    loaded = load_by_concept(path, 'https://x.org/b#Spectrum')  # the IRI does
+    assert [dwa.name for dwa in loaded] == ['second']
