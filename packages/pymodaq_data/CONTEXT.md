@@ -21,12 +21,20 @@ Vocabulary agreed in the design of the friendlier data objects (2026-10-24).
   `origin/name`.
 - **DataToExport (DTE)**: a collection of DWAs, for instance everything one grab or scan produced. It can be indexed by
   position, `name` or `origin/name`.
+- **Axis repr**: `<Axis 'wl' [nm] (11 pts, 500 … 600, index 1)>`, same rules as the DWA (units in brackets only when
+  there are some); `print(axis)` adds how it is stored (`linear, step 10` or `array`). `(descending)` or `(not sorted)`
+  is added to the range when it is the case (`(not sorted)` shows the real min … max).
 - **Summary**: the readable description of a DWA, shown by `print(dwa)`, in Jupyter and in the H5Browser. The *repr* is its
   one-line version.
 
 ## Selection vocabulary
 
 - `inav` / `isig`: slice by index along the navigation or signal axes. `vnav` / `vsig`: the same by value as `sel`, `start:stop` being the points with `start <= value < stop`.
+- Values given to `vsig`/`vnav`/`sel` are numbers (in the units of the axis), pint quantities or strings with a unit
+  (`'512.5 nm'`, `'0.5125 um'`), converted to the units of the axis. A range of values is always read in ascending order
+  whatever the direction of the axis (`None` = lowest or highest value, bounds in any order); the points keep the axis order.
+- Spread data: the navigation axes share one dimension, so `inav`/`isel` slice all of them together; selecting by value
+  along them is refused. The summary always says `uniform` or `spread` (the one-line repr only `spread`).
 - `isel(label=i)`: select by index on a named axis. `sel(label=v)`: select by value (nearest point).
 - Ranges in the call form: a tuple `(a, b)` (the points with `a <= value < b`, as for a slice or an ROI; `None` leaves an end open) or a `slice(a, b)`.
   A tuple is a range (`None` for an open end): `dwa.sel(pos=2, wl=(512, 535))`. A list of separate points is not supported yet.

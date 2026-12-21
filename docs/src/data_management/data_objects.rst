@@ -354,6 +354,20 @@ This ordering will be very important for plotting of the data, see for instance 
 
    Non uniform 2D plotting of Spread ``DataWithAxes``.
 
+The summary tells the distribution and the range (min … max) of each scattered axis:
+
+>>> print(data)
+DataRaw 'images'  raw  DataND  spread
+  1 channel: CH00
+  navigation  xaxis   150 pts   0 … 3
+              yaxis   150 pts   1 … 5
+  ...
+
+The spread navigation axes share one dimension, so selecting by index slices all of them together
+(``data.inav[1:3]``, ``data.isel.xaxis[1:3]`` and ``data.isel.yaxis[1:3]`` give the same points), and one point leaves
+a uniform data without navigation axis. Selecting by value along them (``sel``, ``vnav``) is not possible and raises a
+``NotImplementedError``; the signal axes can be selected by value as usual.
+
 
 
 Special DataWithAxes
@@ -422,8 +436,10 @@ The objects tell what they are and let you reach their parts by name rather than
 Printing
 ^^^^^^^^
 
-The repr names the axes; the ones before the bar are navigation axes, the others signal axes. ``print`` gives the
-full description and a Jupyter notebook shows it as an HTML table.
+The repr names the axes; the ones before the bar are navigation axes, the others signal axes (``spread`` is added
+at the end for spread data, uniform being the default). ``print`` gives the full description, with the distribution
+(``uniform`` or ``spread``) in the first line, and a Jupyter notebook shows it as an HTML table. The range of each axis
+is its first and last values, with ``(descending)`` or ``(not sorted)`` (then the real min … max) when it is the case.
 
 >>> dwa = DataRaw('spectro', units='V', data=[np.random.rand(5, 10)], origin='Spectrometer',
 ...               axes=[Axis('pos', units='mm', data=np.arange(5.)),
