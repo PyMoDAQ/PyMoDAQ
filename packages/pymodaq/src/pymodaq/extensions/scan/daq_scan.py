@@ -1522,13 +1522,21 @@ class DAQScanAcquisition(ExtensionWorker):
         except (TypeError, AttributeError):
             pass
 
-        #4 update the GUI
-        self._app.status_sig.emit(utils.ThreadCommand("Scan_done"))
+        #4 update the GUI (the end of the scan is told once the data are saved, see _on_workers_terminated)
         if msg is not None:
             self._app.status_manager.set_permanent_status(msg)
+        # Start is enabled again by "Scan_done", once the data are saved
         self.app.enable_workflow_actions(True,
+                                         excepted=(WorkFlowActions.START,),
                                          other_actions='ini_positions',
                                          opposite=WorkFlowActions.PAUSE)
+
+    def _on_workers_terminated(self):
+        """The scan is done once its data are saved and its file closed or flushed
+
+        So the next scan (started by hand or of a batch) cannot start before the end of the saving of this one.
+        """
+        self._app.status_sig.emit(utils.ThreadCommand("Scan_done"))
 
     def _update_status(self, msg: str):
         """ convenience method to update the status signal """
