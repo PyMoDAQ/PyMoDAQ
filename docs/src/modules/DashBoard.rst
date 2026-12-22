@@ -73,6 +73,7 @@ the various toolbars
     A dock that is only open when the user asks for it (a tool) can be marked with
     :func:`pymodaq_gui.utils.layout.exclude_dock_from_layout`: no layout file remembers it, and loading a layout
     never fails or shows it again because of it.
+    The Settings, ROIs and Controls docks of the *Dashboard* are marked this way.
 
 
 The **Tools** menu will allow you to:

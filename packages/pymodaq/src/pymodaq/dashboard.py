@@ -580,6 +580,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         try:
             file = layout_mod.load_layout_state(self.dockarea, file)
             self.settings.child("loaded_files", "layout_file").setValue(file)
+            # the utility docks are not in a layout: the restoration put them back at the bottom, shown
+            self.move_utils_docks()
         except Exception as e:
             logger.exception(str(e))
 
@@ -992,18 +994,18 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.remote_widget.layout().setContentsMargins(0, 0, 0, 0)
         self.remote_widget.setVisible(False)
 
-        self.settings_dock = Dock('Settings', )
+        self.settings_dock = layout_mod.exclude_dock_from_layout(Dock('Settings', ))
         self.settings_dock.label.setDim(True)
         self.dockarea.addDock(self.settings_dock, position='right')
         self.settings_dock.setVisible(False)
 
-        self.rois_dock = Dock('ROIs', )
+        self.rois_dock = layout_mod.exclude_dock_from_layout(Dock('ROIs', ))
         self.rois_dock.label.setDim(True)
         self.dockarea.addDock(self.rois_dock, position='right')
         self.rois_dock.setParent(self.parent)
         self.rois_dock.setVisible(False)
 
-        self.controls_dock = Dock('Controls', )
+        self.controls_dock = layout_mod.exclude_dock_from_layout(Dock('Controls', ))
         self.controls_dock.label.setDim(True)
         self.dockarea.addDock(self.controls_dock, position='right')
         self.controls_dock.setParent(self.parent)
