@@ -7,6 +7,7 @@ import qt_themes
 from qt_themes import Theme
 from qtpy.QtCore import QObject, QLocale
 from qtpy import QtCore, QtWidgets
+from pymodaq_gui.utils.enums import MenuToolbarNames
 
 from pymodaq_data.h5modules.data_saving import DataToExportSaver
 from pymodaq_data.h5modules.note_events import NoteEvents, NoteInfo
@@ -124,7 +125,9 @@ class CustomApp(QObject, ActionManager, ParameterManager):
     """
 
     log_signal = QtCore.Signal(str)
+    _note_signal = QtCore.Signal(object)  # NoteInfo: the notes are written in the thread of the app
     show_h5file_statusbar_widgets = False
+    add_notes_to_tools_menu = True  # add the action showing the Notes of the experimenter to the Tools menu
     show_workflow_actions = False
 
     h5_base_group_name = 'AppData'  # rename that in your app/extension to give a meaningful name to your base group
@@ -198,7 +201,8 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         self._h5_manager = H5Manager(self, show_not=h5_actions_not)
         self._worker_thread_manager = WorkerThreadManager(parent=self)
 
-        self._note_writer: Optional[Callable[[NoteInfo], None]] = None
+        self._note_writer: Optional[Callable[[NoteInfo], bool]] = None
+        self._note_signal.connect(self._write_note_safely)
         self._register_note_listener()
 
     def get_help_markdown(self) -> str:
@@ -335,33 +339,69 @@ class CustomApp(QObject, ActionManager, ParameterManager):
             if app is None:
                 NoteEvents.unregister(name)
             else:
-                app.write_note(note)
+                app._note_signal.emit(note)  # queued if the note comes from another thread
 
         self._note_listener_name = name
         NoteEvents.register(name, on_note=on_note)
 
-    def set_note_writer(self, writer: Optional[Callable[[NoteInfo], None]]) -> None:
+    def set_note_writer(self, writer: Optional[Callable[[NoteInfo], bool]]) -> None:
         """Choose who writes the notes in the h5 file while the app is working with a saver worker
 
         The saver worker owns the file while it runs, so a note has to go through its queue (see
-        ``ExtensionWorker.emit_note_to_save``): the worker sets its function here when it starts and sets None when it
-        has finished. Without a writer, the app writes the note itself (see :meth:`write_note`).
+        ``ExtensionWorker.emit_note_to_save``). The writer returns False when it cannot take the note (the worker is not
+        running anymore): the note is then written by the app itself, see :meth:`write_note`.
         """
         self._note_writer = writer
 
     def write_note(self, note: NoteInfo) -> None:
         """Write a note of the experimenter in the h5 file of the app, called for each note sent to the :class:`NoteEvents`
 
-        Nothing is done if the file is not open: the app never opens or creates a file for a note. While a saver worker
-        runs, the note goes through its queue (see :meth:`set_note_writer`), after the data already sent, otherwise it is
-        written directly, in the thread of the user interface.
+        Nothing is done if the file is not open: the app never opens or creates a file for a note. The choice is made
+        when the note is written: if the saver worker of the app runs, the note goes through its queue, after the data
+        already sent. Otherwise the app writes it itself, in the thread of the user interface (the file is not
+        used by another thread then).
         """
-        if self._note_writer is not None:
-            self._note_writer(note)
+        if self._note_writer is not None and self._note_writer(note):
             return
         h5saver = self.h5_manager.opened_h5saver()
         if h5saver is not None:
             h5saver.add_note(note)
+
+    def _write_note_safely(self, note: NoteInfo) -> None:
+        """Slot of the notes: a note that cannot be written in the file must never stop the app"""
+        try:
+            self.write_note(note)
+        except Exception as e:
+            logger.warning(f'The note of {note.time} could not be written in the h5 file of {self.title}: {e}')
+
+    def _setup_notes_action(self) -> None:
+        """Add the checkable Notes action to the Tools menu of the app, shared with the one of the other apps
+
+        The menu is titled as the Tools menu of :class:`SharedUI` so that they are merged, and an existing Tools menu of
+        the window (the one of the Dashboard, when the app lives in its window) is used instead of making a second one.
+        """
+        if not self.add_notes_to_tools_menu or self.menubar is None:
+            return
+        tools = MenuToolbarNames.TOOLS
+        if not self.has_menu(tools):
+            title = tools.capitalize()
+            existing = [m for m in self.menubar.findChildren(QtWidgets.QMenu)
+                        if m.title() == title and m.parent() is self.menubar]
+            if existing:
+                self.add_menu(tools, title, menu=existing[0], auto_menu=False)
+            else:
+                self.add_menu(tools, title, parent_menu=self.menubar)
+        menu = self.get_menu(tools)
+        if any(action.text() == 'Notes' for action in menu.actions()):
+            return  # an app of the same window already gives access to the notes
+        self.add_action('show_notes', 'Notes', '', 'Show/hide the notes of the experiment', checkable=True,
+                        auto_toolbar=False, menu=tools)
+        self.connect_action('show_notes', self.show_notes)
+
+    def show_notes(self, show: bool = True) -> None:
+        """Show or hide the Notes of the experimenter in this app (see :class:`NotesManager`)"""
+        from pymodaq_gui.utils.notes_manager import NotesManager
+        NotesManager().show_view(self, show)
 
     def log_note(self, text: str, tag: str = '') -> NoteInfo:
         """Log a note: it is written in the ``Logger`` array of the open h5 files and sent to the journal
@@ -445,6 +485,7 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         if self.show_workflow_actions:
             self.setup_workflow_actions()
         self.setup_actions()  # see ActionManager MixIn class
+        self._setup_notes_action()
 
         self.connect_things()
 
@@ -455,6 +496,10 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         """Method to be reimplemented in order to define a custom quit function
         """
         NoteEvents.unregister(self._note_listener_name)
+        from pymodaq_gui.utils.notes_manager import NotesManager
+        manager = NotesManager.existing()
+        if manager is not None:
+            manager.show_view(self, False)
         if len(self.thread_manager.worker_threads) > 0:
             self.thread_manager.exit_worker_threads()
         if self.mainwindow is not None:

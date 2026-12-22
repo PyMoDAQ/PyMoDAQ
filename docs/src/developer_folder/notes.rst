@@ -4,21 +4,33 @@ Notes of the experimenter
 =========================
 
 The metadata of a measurement are mostly captured when it starts, at a time when nobody knows yet how good the data
-will be. The **Notes** dock of the dashboard lets the experimenter write a comment while the experiment is going on.
+will be. The **Notes** window lets the experimenter write a comment while the experiment is going on.
 Each comment is sent to every file that is open and to whoever listens, for instance a notebook gateway.
+
+The notes belong to one object for the whole process, the :class:`~pymodaq_gui.utils.notes_manager.NotesManager`
+(``NotesManager()`` always gives the same one). It holds the history of the notes of the session, the tags, the text
+that was left in a window when it was closed, and the status line (open files and running savings). A window
+(:class:`~pymodaq_gui.utils.notes_manager.NotesView`) only shows this state, so there can be one in each app and they
+all show the same history. The manager also registers the :class:`~pymodaq_gui.h5modules.notes_file.NotesFile`.
 
 Using the dock
 --------------
 
-The dock is closed by default. Open it from the ``Tools > Notes`` menu of the dashboard: it appears on the far left of
-the dock area. Like the ROIs panels, its title bar has a button to close it and a button to detach it into a floating
-window (and attach it again). The dock is not remembered in the layout files of the dashboard. It holds:
+The window is closed by default. Every ``CustomApp`` has a ``Tools > Notes`` action (the *Tools* menu has the title
+of the one of ``SharedUI``, so they are merged). An app that does not want it sets the class attribute
+``add_notes_to_tools_menu = False``. The window is a dock created on the far left of the dock area of the app when the
+action is checked, and deleted when it is closed. An app that has no dock area gets a floating window. Like the ROIs
+panels, its title bar has a button to close it and a button to detach it into a floating window (and attach it again).
+The dock is marked with :func:`~pymodaq_gui.utils.layout.exclude_dock_from_layout`, so no layout file remembers it. It
+holds:
 
 * a history of the notes of the session, shown as Markdown,
 * a text box (the text is kept exactly as typed, Markdown is not enforced),
 * a tag (chosen in a list, a plus button adds one, a right click on the selected tag removes it). The tags are kept in
   the ``[notes]`` section of the ``pymodaq_gui`` configuration,
-* the ``Log note`` button (or ``Ctrl+Enter``) and a line telling which running savings the next note is linked to.
+* the ``Log note`` button (or ``Ctrl+Enter``) and a line giving the number of open files and of running savings
+  (the details are in its tooltip: the notes go to every open file and are linked to the running savings). The line
+  turns red to tell an error, for instance when the tags cannot be saved in the preferences.
 
 Each press of the button makes one note, that cannot be modified afterwards.
 
@@ -32,7 +44,7 @@ savings that were running at that moment (an empty tuple if none, see :ref:`savi
 Where a note goes
 -----------------
 
-The dock calls :meth:`NoteEvents.notify_note <pymodaq_data.h5modules.note_events.NoteEvents.notify_note>`. This
+The manager calls :meth:`NoteEvents.notify_note <pymodaq_data.h5modules.note_events.NoteEvents.notify_note>`. This
 registry works as the ones of :ref:`saving_events_flow`: it is never instantiated and the listeners are called in the
 thread of the sender.
 
@@ -40,8 +52,10 @@ thread of the sender.
   of the file (:meth:`~pymodaq_data.h5modules.saving.H5SaverLowLevel.add_note`): one JSON text per note, with the time
   inside. The seconds since the epoch (UTC) are added at the same index in the ``Logger_time`` array, used as its time
   axis. Every entry added with ``add_log`` gets its time in the same way. In an old file whose
-  ``Logger`` has no such axis, the axis is created at the first entry, with ``NaN`` for the older entries. When the app has a saver thread (``ExtensionWorker``), the note goes through the queue of that thread so
-  it never overlaps the writing of data. An app never opens or creates a file for a note, and a file only holds the
+  ``Logger`` has no such axis, the axis is created at the first entry, with ``NaN`` for the older entries. The listener only emits a Qt signal, so the note is written in the thread of the app even if it was sent from
+  another thread. The choice of how to write is made at that moment: when the app has a running saver thread
+  (``ExtensionWorker``) the note goes through the queue of that thread, so it never overlaps the writing of data,
+  otherwise the app writes it itself. An app never opens or creates a file for a note, and a file only holds the
   notes typed while it was open.
 * :class:`~pymodaq_gui.h5modules.notes_file.NotesFile` writes one JSON line per note, always, in the file
   ``notes_<YYYYMMDD>.jsonl`` of the folder of the day. This folder comes from

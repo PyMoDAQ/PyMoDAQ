@@ -59,14 +59,23 @@ class TestExtensionWorker:
         worker = ExtensionWorker(SimpleNamespace())
         worker.thread_manager.n_jobs[SaverWorker.name] = 2
         worker.saver_worker = SaverWorker(saver=SimpleNamespace())
+        worker.thread_manager.workers[SaverWorker.name] = worker.saver_worker  # it is running
         received = []
         worker.saver_worker.note_to_save_signal.connect(received.append)
         note = NoteInfo('x')
 
-        worker.emit_note_to_save(note)
+        assert worker.emit_note_to_save(note) is True
 
         assert received == [note]
         assert worker.thread_manager.n_jobs[SaverWorker.name] == 3
+
+    def test_note_is_not_taken_when_the_saver_worker_is_not_running(self):
+        worker = ExtensionWorker(SimpleNamespace())
+        worker.thread_manager.n_jobs[SaverWorker.name] = 2
+        assert worker.emit_note_to_save(NoteInfo('never started')) is False
+        worker.saver_worker = SaverWorker(saver=SimpleNamespace())  # created, but its thread is gone
+        assert worker.emit_note_to_save(NoteInfo('terminated')) is False
+        assert worker.thread_manager.n_jobs[SaverWorker.name] == 2
 
 
 class NotesApp(CustomApp):
@@ -120,7 +129,7 @@ class TestCustomApp:
     def test_note_goes_to_the_writer_of_a_running_worker(self, app, h5saver):
         app.h5_manager._h5saver = h5saver
         received = []
-        app.set_note_writer(received.append)
+        app.set_note_writer(lambda note: received.append(note) or True)
         note = NoteInfo('x')
 
         NoteEvents.notify_note(note)
@@ -131,6 +140,23 @@ class TestCustomApp:
         app.set_note_writer(None)
         NoteEvents.notify_note(NoteInfo('y'))
         assert len(h5saver.get_set_logger()) == 1
+
+    def test_note_is_written_by_the_app_when_the_writer_does_not_take_it(self, app, h5saver):
+        app.h5_manager._h5saver = h5saver
+        app.set_note_writer(lambda note: False)  # the worker is gone but the writer was not reset
+
+        NoteEvents.notify_note(NoteInfo('x'))
+
+        assert len(h5saver.get_set_logger()) == 1
+
+    def test_failing_writer_does_not_stop_the_app(self, app, h5saver):
+        app.h5_manager._h5saver = h5saver
+
+        def broken(note):
+            raise RuntimeError('boom')
+
+        app.set_note_writer(broken)
+        NoteEvents.notify_note(NoteInfo('x'))  # logged, no exception
 
     def test_log_note_goes_to_the_listeners_and_the_file(self, app, h5saver):
         app.h5_manager._h5saver = h5saver

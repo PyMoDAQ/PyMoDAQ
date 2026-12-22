@@ -32,15 +32,14 @@ from pymodaq_utils.enums import BaseEnum
 from pymodaq_gui.parameter import ParameterTree, Parameter
 from pymodaq_gui.utils import DockArea, Dock
 import pymodaq_gui.utils.layout as layout_mod
+from pymodaq_gui.utils.notes_manager import NotesManager
 from pymodaq_gui.parameter import utils as putils
 from pymodaq_gui.utils.custom_app import CustomApp
 from pymodaq_gui.utils.enums import MenuToolbarNames
 from pymodaq_gui.config import get_set_layout_path
 from pymodaq_gui.utils.widgets.window import make_window
-from pymodaq_gui.utils.widgets.notes_widget import NotesWidget
 from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
-from pymodaq_gui.h5modules.notes_file import NotesFile
 
 from pymodaq.utils.managers.modules.modules_manager import ModulesManager
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
@@ -425,8 +424,6 @@ class DashBoard(CustomApp, LECOComponentMixin):
                             icon_name=extensions[ExtensionEnum[ext_name]].klass.icon_name)
 
         self.add_action("state", "State", auto_toolbar=False)
-        self.add_action("show_notes", "Notes", "", "Show/hide the notes of the experiment", checkable=True,
-                        auto_toolbar=False, menu=MenuToolbarNames.TOOLS)
 
         self.add_widget('add_module', self.module_creator.menu_button, tip='Select a Module to add to this Dashboard',
                         toolbar='experiment')
@@ -436,7 +433,6 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.connect_action("load_layout", self.load_layout_state)
         self.connect_action("save_layout", self.save_layout_state)
         self.connect_action("show_log_widget", self.show_log_widget)
-        self.connect_action("show_notes", self.show_notes)
 
         # self.connect_action('show_remote', self.show_remote)
         # self.connect_action("new_remote", self.create_remote)
@@ -491,30 +487,10 @@ class DashBoard(CustomApp, LECOComponentMixin):
     #     self.remote_widget.closeEvent = lambda event: self.set_action_checked('show_remote', False)
 
     def _place_notes_dock(self):
-        """Put the notes dock on the far left of the dock area, shown only if the Tools menu action is checked"""
-        self.dockarea.moveDock(self.notes_dock, 'left', None)
-        self._show_notes_panel(self.is_action_checked('show_notes'))
-
-    def _show_notes_panel(self, show: bool):
-        """Show or hide the notes panel, in its dock or floating. The dock itself follows the choice explicitly
-        (it must not depend on the visibility of the widgets it holds, that is not settled while the dock is
-        being shown)"""
-        self.notes_panel.show(show)
-        if not self.notes_panel.detached:
-            self.notes_dock.setVisible(show)
-
-    def show_notes(self, show=True):
-        """Show the notes on the far left of the dock area (or floating, if detached), or hide them (closed by
-        default)"""
-        if show:
-            self._place_notes_dock()
-        else:
-            self._show_notes_panel(False)
-
-    def _close_notes(self):
-        """The close button of the notes panel: it unchecks the action of the Tools menu, which hides the panel"""
-        if self.is_action_checked('show_notes'):
-            self.get_action('show_notes').trigger()
+        """Put the Notes back on the far left of the dock area, if they are open (the docks were just moved)"""
+        manager = NotesManager.existing()
+        if manager is not None:
+            manager.place_view(self)
 
     def show_log_widget(self, show=True):
         self.logger_widget.setVisible(show)
@@ -549,8 +525,6 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
             self.connect_leco(connect=False)
             self.remote_timer.stop()
-            NotesFile.unregister()
-            self.notes_widget.unregister()
 
             for mov in self.actuators_modules:
                 try:
@@ -604,11 +578,6 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self.quit_fun()
             subprocess.call([sys.executable, __file__])
 
-    @property
-    def layout_excluded_docks(self) -> list[str]:
-        """Names of the docks that are not remembered in the layout files: the tools opened on demand"""
-        return [self.notes_dock.name()]
-
     def load_layout_state(self, file=None):
         """
         Load and restore a layout state from the select_file obtained pathname file.
@@ -618,7 +587,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         utils.select_file
         """
         try:
-            file = layout_mod.load_layout_state(self.dockarea, file, excluded=self.layout_excluded_docks)
+            file = layout_mod.load_layout_state(self.dockarea, file)
             self.settings.child("loaded_files", "layout_file").setValue(file)
             # a dock that is not part of the layout may have been added to the area by the restoration
             self._place_notes_dock()
@@ -635,7 +604,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         utils.select_file
         """
         try:
-            layout_mod.save_layout_state(self.dockarea, file, excluded=self.layout_excluded_docks)
+            layout_mod.save_layout_state(self.dockarea, file)
         except Exception as e:
             logger.exception(str(e))
 
@@ -1052,24 +1021,6 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.dockarea.addDock(self.controls_dock, position='right')
         self.controls_dock.setParent(self.parent)
         self.controls_dock.setVisible(False)
-
-        self.notes_widget = NotesWidget()
-        self.notes_dock = Dock('Notes', size=(350, 400))
-        self.notes_dock.label.setDim(True)
-        self.dockarea.addDock(self.notes_dock, position='right')
-        self.notes_dock.setVisible(False)
-        # same panel as the ROIs: a title with a close and an attach/detach button, docked or floating
-        self.notes_panel_widget = WidgetWithLabelTitle('Notes', self.notes_widget, closable=True, attachable=True,
-                                                       expand_subwidget=True)
-        self.notes_panel_widget.sig_close.connect(self._close_notes)
-        self.notes_panel_widget.closeEvent = lambda event: self._close_notes()  # closing the floating window
-        self.notes_panel = DetachablePanel(self.notes_panel_widget, self.notes_dock, 'Notes', detached=False,
-                                           is_shown=lambda: self.is_action_checked('show_notes'),
-                                           owner=self.notes_dock)
-        # connected after the one of the panel: once it has re-shown the panel, the dock follows explicitly
-        self.notes_panel_widget.sig_attach_detach.connect(
-            lambda detached: self._show_notes_panel(self.is_action_checked('show_notes')))
-        NotesFile.register()
 
     def value_changed(self, param: Parameter):
         if param.name() == "log_level":

@@ -2,40 +2,55 @@
 """Widget to take notes during an experiment and send them to the h5 files and to the journal"""
 
 import logging
-from typing import List
+from typing import List, Tuple
 
 from qtpy import QtCore, QtGui, QtWidgets
 
-from pymodaq_utils.config import GlobalConfig as Config
-from pymodaq_data.h5modules.note_events import NoteEvents, NoteInfo
-from pymodaq_data.h5modules.saving_events import SavingEvents, SavingInfo
+from pymodaq_data.h5modules.note_events import NoteInfo
 
 logger = logging.getLogger(__name__)
-config = Config()
 
 NO_TAG = ''
 ADD_TAG = '+'
 
 
 class NotesWidget(QtWidgets.QWidget):
-    """Text box, tag, "Log note" button and history of the notes of the session
+    """Text box, tag, "Log note" button, status line and history of the notes of the session
 
-    A note is sent with :meth:`NoteEvents.notify_note`: the apps write it in their h5 file (if one is open),
-    and the journal listeners get it. The widget follows the savings that are running (through
-    :class:`SavingEvents`) to tell which ones the next note belongs to.
+    The widget only shows the state of a :class:`~pymodaq_gui.utils.notes_manager.NotesManager` (the history of all
+    the notes, the tags, the open files and the savings) and sends it what is typed, so several widgets can be
+    open at the same time and always agree. Only the text being typed and the chosen tag belong to the widget (the
+    manager keeps them when a widget is closed, see :meth:`draft`).
     """
-    listener_name = 'NotesWidget'
     note_logged = QtCore.Signal(object)  # NoteInfo
-    _saving_changed = QtCore.Signal()  # savings events may come from a thread
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, manager=None):
         super().__init__(parent)
-        self._savings: List[SavingInfo] = []
-        self._notes: List[NoteInfo] = []
+        if manager is None:
+            from pymodaq_gui.utils.notes_manager import NotesManager
+            manager = NotesManager()
+        self.manager = manager
         self._setup_ui()
-        self._saving_changed.connect(self._update_status)
-        SavingEvents.register(f'{self.listener_name}-{id(self)}', self._on_saving_started, self._on_saving_ended)
+        self._connections = [
+            (manager.notes_changed, self._refresh_history),
+            (manager.tags_changed, self._fill_tags),
+            (manager.status_changed, self._update_status),
+            (manager.message_changed, self._update_status),
+        ]
+        for signal, slot in self._connections:
+            signal.connect(slot)
+        self._fill_tags()
+        self._refresh_history()
         self._update_status()
+
+    def disconnect_manager(self):
+        """Stop following the manager, to be called when the widget is not used anymore"""
+        for signal, slot in self._connections:
+            try:
+                signal.disconnect(slot)
+            except (TypeError, RuntimeError):
+                pass
+        self._connections = []
 
     def _setup_ui(self):
         layout = QtWidgets.QVBoxLayout(self)
@@ -70,43 +85,42 @@ class NotesWidget(QtWidgets.QWidget):
         for key in ('Ctrl+Return', 'Ctrl+Enter'):
             shortcut = QtGui.QShortcut(QtGui.QKeySequence(key), self.text_edit)
             shortcut.activated.connect(self.log_note)
-        self._fill_tags()
+
+    # draft
+    def draft(self) -> Tuple[str, str]:
+        """The text being typed and the tag chosen"""
+        return self.text_edit.toPlainText(), self.tag_combo.currentData() or NO_TAG
+
+    def set_draft(self, text: str, tag: str = NO_TAG):
+        self.text_edit.setPlainText(text)
+        self.tag_combo.setCurrentIndex(max(self.tag_combo.findData(tag), 0))
 
     # tags
     @staticmethod
     def stored_tags() -> List[str]:
-        try:
-            return [str(tag) for tag in config('gui', 'notes', 'tags')]
-        except Exception:
-            return []
-
-    @staticmethod
-    def _store_tags(tags: List[str]):
-        try:
-            config['gui', 'notes', 'tags'] = tags
-        except Exception as e:  # a config problem must not prevent taking notes
-            logger.warning(f'Could not store the tags: {e}')
+        from pymodaq_gui.utils.notes_manager import NotesManager
+        return NotesManager.stored_tags()
 
     def tags(self) -> List[str]:
         return [self.tag_combo.itemText(ind) for ind in range(1, self.tag_combo.count())]
 
-    def _fill_tags(self, current: str = NO_TAG):
+    def _fill_tags(self, current: str = None):
+        if current is None:
+            current = self.tag_combo.currentData() or NO_TAG
+        self.tag_combo.blockSignals(True)
         self.tag_combo.clear()
         self.tag_combo.addItem('(no tag)', NO_TAG)
-        for tag in self.stored_tags():
+        for tag in self.manager.stored_tags():
             self.tag_combo.addItem(tag, tag)
-        ind = self.tag_combo.findData(current)
-        self.tag_combo.setCurrentIndex(max(ind, 0))
+        self.tag_combo.setCurrentIndex(max(self.tag_combo.findData(current), 0))
+        self.tag_combo.blockSignals(False)
 
     def add_tag(self, tag: str):
-        tag = tag.strip()
-        if tag and tag not in self.stored_tags():
-            self._store_tags(self.stored_tags() + [tag])
+        tag = self.manager.add_tag(tag)
         self._fill_tags(tag)
 
     def remove_tag(self, tag: str):
-        self._store_tags([t for t in self.stored_tags() if t != tag])
-        self._fill_tags()
+        self.manager.remove_tag(tag)
 
     def add_tag_dialog(self):
         tag, ok = QtWidgets.QInputDialog.getText(self, 'New tag', 'Tag:')
@@ -122,37 +136,28 @@ class NotesWidget(QtWidgets.QWidget):
         if menu.exec(self.tag_combo.mapToGlobal(pos)) is action:
             self.remove_tag(tag)
 
-    # savings
-    def _on_saving_started(self, info: SavingInfo):
-        self._savings = [s for s in self._savings if s.saving_id != info.saving_id] + [info]
-        self._saving_changed.emit()
-
-    def _on_saving_ended(self, info: SavingInfo):
-        self._savings = [s for s in self._savings if s.saving_id != info.saving_id]
-        self._saving_changed.emit()
-
-    def current_groups(self) -> List[str]:
-        return [s.group_path for s in self._savings]
-
-    def _update_status(self):
-        if self._savings:
-            names = ', '.join(f'{s.extension} ({s.group_path})' for s in self._savings)
-            self.status_label.setText(f'The next note is linked to: {names}')
+    # status
+    def _update_status(self, *args):
+        message = self.manager.message
+        if message:
+            self.status_label.setStyleSheet('color: red')
+            self.status_label.setText(message)
+            self.status_label.setToolTip(self.manager.status_tooltip())
         else:
-            self.status_label.setText('No saving is running, the next note is linked to no run.')
+            self.status_label.setStyleSheet('')
+            self.status_label.setText(self.manager.status_text())
+            self.status_label.setToolTip(self.manager.status_tooltip())
 
     # notes
     def log_note(self):
-        text = self.text_edit.toPlainText()
+        text, tag = self.draft()
         if not text.strip():
             return
-        note = NoteInfo(text=text, tag=self.tag_combo.currentData() or '', groups=tuple(self.current_groups()))
         try:
-            NoteEvents.notify_note(note)
+            note = self.manager.log_note(text, tag)
         except Exception as e:
             logger.exception(f'Could not log the note: {e}')
-        self._notes.append(note)
-        self._refresh_history()
+            return
         self.text_edit.clear()
         self.tag_combo.setCurrentIndex(0)
         self.note_logged.emit(note)
@@ -164,13 +169,10 @@ class NotesWidget(QtWidgets.QWidget):
         return f'**{note.time}**{tag}\n\n{note.text}{groups}'
 
     def _refresh_history(self):
-        self.history.setMarkdown('\n\n---\n\n'.join(self.note_markdown(n) for n in self._notes))
+        self.history.setMarkdown('\n\n---\n\n'.join(self.note_markdown(n) for n in self.manager.notes))
         bar = self.history.verticalScrollBar()
         bar.setValue(bar.maximum())
 
     def closeEvent(self, event):
-        self.unregister()
+        self.disconnect_manager()
         super().closeEvent(event)
-
-    def unregister(self):
-        SavingEvents.unregister(f'{self.listener_name}-{id(self)}')

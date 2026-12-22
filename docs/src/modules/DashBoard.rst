@@ -135,7 +135,8 @@ The metadata of a measurement are mostly written when it starts, when nobody kno
 out. The **Notes** panel lets you write a comment *while* the experiment is running, for instance "laser unstable
 since 14:10" or "sample moved", and keeps it with the data.
 
-Open it with **Tools / Notes** (it is closed by default). It appears on the far left of the dashboard
+Open it with **Tools / Notes** (it is closed by default; the extensions have the same entry in their *Tools* menu, and
+all the windows show the same notes). It appears on the far left of the dashboard
 (:numref:`dashboard_notes_fig`). As for the ROIs panels, the button at the top right of its title detaches it into a
 floating window (and attaches it again), and the cross closes it.
 
@@ -152,7 +153,8 @@ floating window (and attaches it again), and the cross closes it.
   removes it. The tags are kept in the preferences (``notes`` section of the ``pymodaq_gui`` configuration).
 * Press **Log note** (or ``Ctrl+Enter``). The note gets the current time and cannot be modified afterwards. The text
   box is cleared and the note appears in the history above.
-* The line under the button tells which running savings (scan, logger...) the next note belongs to.
+* The line under the button gives the number of open files and of running savings (scan, logger...), and its tooltip
+  lists them. The next note belongs to these running savings.
 
 Each note is written in three places:
 

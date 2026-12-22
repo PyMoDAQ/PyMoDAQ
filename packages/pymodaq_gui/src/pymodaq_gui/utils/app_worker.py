@@ -238,14 +238,22 @@ class ExtensionWorker(QObject):
         bundle = self.run_data_preparers(bundle)
         self.saver_worker.data_to_save_signal.emit(self.prepare_data_to_save(bundle))
 
-    def emit_note_to_save(self, note: NoteInfo):
+    def emit_note_to_save(self, note: NoteInfo) -> bool:
         """ Send a note of the experimenter to the SaverWorker, to be written in the h5 file after the data sent before
 
         It is counted as a job of the saver, so the file is not closed before the note is written. It is the function
         used by the app to write the notes (see ``CustomApp.write_note``) while the worker is running.
+
+        Returns
+        -------
+        bool
+            False if the saver worker is not running (not started, or already terminated): the note is not taken
         """
+        if self.saver_worker is None or self.thread_manager.get_worker(SaverWorker.name) is not self.saver_worker:
+            return False
         self.thread_manager.n_jobs[SaverWorker.name] += 1
         self.saver_worker.note_to_save_signal.emit(note)
+        return True
 
     def start(self):
         self._running = True

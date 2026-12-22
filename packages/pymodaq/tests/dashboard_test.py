@@ -164,25 +164,25 @@ class TestExtraManagers:
 class TestNotesDock:
     # isHidden() is used, not isVisible(): the latter also depends on the main window being shown, which is not
     # the case on every platform of the CI
-    def test_notes_dock_hidden_and_toggled(self, init_qt):
+    def test_notes_dock_is_not_there_by_default_and_toggled(self, init_qt):
         qtbot = init_qt
         shared_ui, dashboard = create_load_dashboard()
         qtbot.addWidget(shared_ui.mainwindow)
         shared_ui.show()
         try:
             assert not dashboard.is_action_checked('show_notes')
-            assert dashboard.notes_dock.isHidden()
+            assert 'Notes' not in dashboard.dockarea.docks
             dashboard.get_action('show_notes').trigger()
-            assert not dashboard.notes_dock.isHidden()
-            assert dashboard.notes_dock.area is dashboard.dockarea  # inside the dock area, not a floating widget
+            dock = dashboard.dockarea.docks['Notes']
+            assert not dock.isHidden() and dock.area is dashboard.dockarea  # in the dock area, not floating
             first = dashboard.dockarea.saveState()['main'][1][0]
             assert first[1] == 'Notes' or first[1][0][1] == 'Notes'  # on the far left
             dashboard.get_action('show_notes').trigger()
-            assert dashboard.notes_dock.isHidden()
+            assert 'Notes' not in dashboard.dockarea.docks
         finally:
             shared_ui.quit_fun()
 
-    def test_layout_without_notes_dock_loads_and_keeps_it_hidden(self, init_qt, tmp_path):
+    def test_layout_loads_with_and_without_the_notes_dock(self, init_qt, tmp_path):
         import json
         qtbot = init_qt
         shared_ui, dashboard = create_load_dashboard()
@@ -194,54 +194,62 @@ class TestNotesDock:
             file.write_text(json.dumps(old_layout))
 
             dashboard.load_layout_state(file)
-
             assert dashboard.settings.child('loaded_files', 'layout_file').value() == 'old.dock'
-            assert dashboard.notes_dock.area is dashboard.dockarea
-            assert dashboard.notes_dock.isHidden()  # the Tools menu action is not checked
+            assert 'Notes' not in dashboard.dockarea.docks
+
+            dashboard.get_action('show_notes').trigger()
+            dashboard.load_layout_state(file)  # with the notes open: they stay open, on the far left
+            dock = dashboard.dockarea.docks['Notes']
+            assert dock.area is dashboard.dockarea and not dock.isHidden()
         finally:
             shared_ui.quit_fun()
 
     def test_notes_dock_is_not_saved_in_the_layout(self, init_qt, tmp_path):
-        import json
         qtbot = init_qt
         shared_ui, dashboard = create_load_dashboard()
         qtbot.addWidget(shared_ui.mainwindow)
         shared_ui.show()
         try:
+            dashboard.get_action('show_notes').trigger()
             file = tmp_path / 'layout.dock'
             dashboard.save_layout_state(file)
             assert 'Notes' not in file.read_text()
-
-            # a layout that holds the dock (written before it was excluded) is loaded without it
-            state = dashboard.dockarea.saveState()
-            file.write_text(json.dumps(state))
-            assert 'Notes' in file.read_text()
-            dashboard.load_layout_state(file)
-            assert dashboard.notes_dock.area is dashboard.dockarea
-            assert dashboard.notes_dock.isHidden()
         finally:
             shared_ui.quit_fun()
 
     def test_notes_panel_can_be_closed_and_detached(self, init_qt):
+        from pymodaq_gui.utils.notes_manager import NotesManager
         qtbot = init_qt
         shared_ui, dashboard = create_load_dashboard()
         qtbot.addWidget(shared_ui.mainwindow)
         shared_ui.show()
-        panel_widget = dashboard.notes_panel_widget
         try:
             dashboard.get_action('show_notes').trigger()
-            assert not dashboard.notes_dock.isHidden()
+            panel_widget = NotesManager().view_of(dashboard).panel_widget
+            dock = dashboard.dockarea.docks['Notes']
+            assert not dock.isHidden()
 
-            panel_widget.close_pb.click()  # the close button of the panel unchecks the Tools menu action
-            assert not dashboard.is_action_checked('show_notes')
-            assert dashboard.notes_dock.isHidden()
-
-            dashboard.get_action('show_notes').trigger()
             panel_widget.attach_pb.click()  # detached: a floating window, the dock is empty and hidden
             assert panel_widget.isWindow() and not panel_widget.isHidden()
-            assert dashboard.notes_dock.isHidden()
+            assert dock.isHidden()
 
             panel_widget.attach_pb.click()  # attached again
-            assert not dashboard.notes_dock.isHidden() and not panel_widget.isWindow()
+            assert not dock.isHidden() and not panel_widget.isWindow()
+
+            panel_widget.close_pb.click()  # the close button unchecks the Tools menu action
+            assert not dashboard.is_action_checked('show_notes')
+            assert 'Notes' not in dashboard.dockarea.docks
+        finally:
+            shared_ui.quit_fun()
+
+    def test_loading_an_experiment_does_not_leave_an_empty_notes_dock(self, init_qt):
+        qtbot = init_qt
+        shared_ui, dashboard = create_load_dashboard()
+        qtbot.addWidget(shared_ui.mainwindow)
+        shared_ui.show()
+        try:
+            assert 'Notes' not in dashboard.dockarea.docks
+            dashboard.experiment_manager.execute_entry()  # rebuilds the containers of the dock area
+            assert 'Notes' not in dashboard.dockarea.docks
         finally:
             shared_ui.quit_fun()
