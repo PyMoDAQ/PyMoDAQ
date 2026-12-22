@@ -2,7 +2,7 @@ import json
 import os
 import warnings
 from pathlib import Path
-from typing import Optional, Union
+from typing import Iterable, Optional, Union
 
 from pymodaq_gui.config import get_set_layout_path
 from pymodaq_gui.utils.file_io import select_file
@@ -23,24 +23,84 @@ def read_layout_file(file) -> dict:
     return json.loads(content.decode('utf-8'))
 
 
-def load_layout_state(dockarea, file=None, user=False):
+EXCLUDE_FROM_LAYOUT = 'exclude_from_layout'
+
+
+def exclude_dock_from_layout(dock):
+    """Mark a dock so that no layout file remembers it
+
+    A layout file is a state of a dockarea. A dock that is only there when the user asks for it (a tool, a notebook)
+    must not be in it: loading such a file would raise if the dock is gone, or show it again if it is hidden.
+    Layouts saved with :func:`save_layout_state` leave the marked docks out, and :func:`load_layout_state` ignores
+    them if a file holds them. Returns the dock to be used in an expression.
     """
-        Load and restore a dockarea layout state from the select_file obtained pathname file.
+    setattr(dock, EXCLUDE_FROM_LAYOUT, True)
+    return dock
+
+
+def excluded_dock_names(dockarea, names: Iterable[str] = ()) -> set:
+    """Names of the docks of the dockarea marked by :func:`exclude_dock_from_layout`, plus the given ``names``"""
+    marked = {name for name, dock in getattr(dockarea, 'docks', {}).items()
+              if getattr(dock, EXCLUDE_FROM_LAYOUT, False)}
+    return marked | set(names)
+
+
+def remove_docks_from_state(state, names: Iterable[str]):
+    """Remove the docks called ``names`` from a dockarea state (as given by ``DockArea.saveState``)
+
+    The containers that become empty are removed too and the sizes of the others are kept consistent. The state is
+    not modified, a new one is returned. Used for the docks that must not be remembered in a layout file.
+    """
+    names = set(names)
+
+    def prune(node):
+        kind, content, options = node
+        if kind == 'dock':
+            return None if content in names else node
+        kept, sizes = [], list((options or {}).get('sizes', []))
+        new_sizes = []
+        for ind, child in enumerate(content):
+            new_child = prune(child)
+            if new_child is not None:
+                kept.append(new_child)
+                if ind < len(sizes):
+                    new_sizes.append(sizes[ind])
+        if not kept:
+            return None
+        new_options = dict(options or {})
+        if 'sizes' in new_options:
+            new_options['sizes'] = new_sizes
+        return (kind, kept, new_options)
+
+    new_state = dict(state)
+    if state.get('main') is not None:
+        new_state['main'] = prune(state['main'])
+    new_state['float'] = [(prune(node), geometry) for node, geometry in state.get('float', [])
+                          if prune(node) is not None]
+    return new_state
+
+
+def load_layout_state(dockarea, file=None, user=False, excluded: Iterable[str] = ()):
+    """
+        Load and restore a dockarea layout state from the select_file obtained pathname file. The docks marked by
+        :func:`exclude_dock_from_layout` and the ones called ``excluded`` are left out of the state.
     """
     if file is None:
         file = select_file(start_path=get_set_layout_path(user=user), save=False, ext='dock')
     if file is not None:
-        dockarea.restoreState(read_layout_file(file))
+        dockarea.restoreState(remove_docks_from_state(read_layout_file(file), excluded_dock_names(dockarea, excluded)))
     file = file.name
     return file
 
 
-def save_layout_state(dockarea, file=None, user=False):
+def save_layout_state(dockarea, file=None, user=False, excluded: Iterable[str] = ()):
     """
-        Save the current layout state in the select_file obtained pathname file (as json).
+        Save the current layout state in the select_file obtained pathname file (as json). The docks marked by
+        :func:`exclude_dock_from_layout` and the ones called ``excluded`` are not saved
+        (see :func:`remove_docks_from_state`).
     """
 
-    dockstate = dockarea.saveState()
+    dockstate = remove_docks_from_state(dockarea.saveState(), excluded_dock_names(dockarea, excluded))
     if 'float' in dockstate:
         dockstate['float'] = []
     if file is None:
