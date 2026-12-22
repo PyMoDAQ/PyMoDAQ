@@ -84,6 +84,25 @@ def test_layout_saved_for_the_loaded_experiment(qtbot, dashboard, tmp_path):
     assert [path.name for path in tmp_path.iterdir()] == [f'{LOADED}.dock']
 
 
+def test_layout_not_saved_after_a_failed_load(qtbot, dashboard, tmp_path):
+    load(qtbot, dashboard, LOADED)
+    dashboard.experiment_manager.is_loaded = False  # what a failed (or running) load leaves
+    dashboard.save_experiment_layout_state()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_layout_saved_before_any_load(qtbot, dashboard, tmp_path):
+    assert dashboard.experiment_manager.applied_entry_name is None
+    dashboard.save_experiment_layout_state()
+    assert [path.name for path in tmp_path.iterdir()] == [f'{dashboard.experiment_name}.dock']
+
+
+def test_experiment_loaded_even_if_the_layouts_are_unreadable(qtbot, dashboard, monkeypatch):
+    monkeypatch.setattr(dashboard_module, 'get_set_layout_path', lambda *args, **kwargs: 1 / 0)
+    assert load(qtbot, dashboard, LOADED) == LOADED
+    assert dashboard.experiment_manager.is_loaded
+
+
 def test_saved_layout_restored_with_the_experiment(qtbot, dashboard, tmp_path):
     load(qtbot, dashboard, LOADED)
     move_a_dock(dashboard)

@@ -283,9 +283,12 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
         self.extension_manager.enable_actions(True)
 
-        # only a layout saved on purpose is restored
-        if self.experiment_layout_file.is_file():
-            self.load_layout_state(self.experiment_layout_file)
+        # only a layout saved on purpose is restored. The experiment is loaded whatever happens to the layouts folder
+        try:
+            if self.experiment_layout_file.is_file():
+                self.load_layout_state(self.experiment_layout_file)
+        except Exception as e:
+            logger.exception(f'The layout of the experiment could not be loaded: {e}')
 
         if self._scripted_experiment_load:
             self._scripted_experiment_load = False
@@ -633,7 +636,15 @@ class DashBoard(CustomApp, LECOComponentMixin):
         return get_set_layout_path().joinpath(self.experiment_name + ".dock")
 
     def save_experiment_layout_state(self, *args):
-        """Save the layout as the one of the loaded experiment, with no file dialog"""
+        """Save the layout as the one of the loaded experiment, with no file dialog
+
+        Not while an experiment is loading, nor after a failed load: the docks would not be the ones of the
+        experiment which names the file. Before any load, the file is the one of the selected experiment.
+        """
+        manager = self.experiment_manager
+        if manager.applied_entry_name is not None and not manager.is_loaded:
+            logger.warning('The layout is not saved: the experiment is not completely loaded')
+            return
         self.save_layout_state(self.experiment_layout_file)
 
     def create_compact_actuator_manager(self):
