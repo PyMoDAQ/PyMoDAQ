@@ -70,6 +70,10 @@ the various toolbars
     modified, then a *layout* configuration file whose name derive from the loaded experiment filename will be created.
     At each later loading of this experiment, the *Control Modules* arrangement will then be restored.
 
+    A dock that is only open when the user asks for it (a tool) can be marked with
+    :func:`pymodaq_gui.utils.layout.exclude_dock_from_layout`: no layout file remembers it, and loading a layout
+    never fails or shows it again because of it.
+
 
 The **Tools** menu will allow you to:
 
