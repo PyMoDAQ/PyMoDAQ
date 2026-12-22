@@ -20,6 +20,9 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+    base_branches:
+      - "^dev$"
+      - "^5\\.\\d+\\.x$"
     ignore_title_keywords:
       - "WIP"
       - "[WIP]"
