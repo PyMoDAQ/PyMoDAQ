@@ -312,9 +312,21 @@ class H5SaverLowLevel(H5Backend):
             time = datetime.datetime.now(datetime.timezone.utc).timestamp()
         where = getattr(self, '_logger_where', None)
         logger_array = self.get_set_logger(where)
-        time_array = self.get_set_logger_time(where)
+        time_array = self._get_logger_time_if_possible(where)
         logger_array.append(msg)
-        time_array.append(np.array([time]))
+        if time_array is not None:
+            time_array.append(np.array([time]))
+
+    def _get_logger_time_if_possible(self, where: Node = None) -> Optional[EARRAY]:
+        """The time axis of the logger, None if it does not exist and cannot be created: no dataset can be
+        created once SWMR is active. The entry is then written without its time (the time of a note is also in its
+        JSON text), and the axis is completed with NaN if the file is opened again later"""
+        if self.is_swmr_active:
+            group = self.raw_group if where is None else where
+            group = group.node if isinstance(group, Node) else group
+            if LOGGER_TIME_NAME not in list(self.get_children(group)):
+                return None
+        return self.get_set_logger_time(where)
 
     def get_set_logger_time(self, where: Node = None) -> EARRAY:
         """ Retrieve or create (if absent) the time axis of the logger array
@@ -368,9 +380,10 @@ class H5SaverLowLevel(H5Backend):
             The note to write
         """
         logger_array = self.get_set_logger()
-        time_array = self.get_set_logger_time()
+        time_array = self._get_logger_time_if_possible()
         logger_array.append(note.to_json())
-        time_array.append(np.array([note.epoch]))
+        if time_array is not None:
+            time_array.append(np.array([note.epoch]))
 
     def add_string_array(self, where, name, title='', metadata=dict([])):
         array = self.create_vlarray(where, name, dtype='string', title=title)
