@@ -59,8 +59,7 @@ def test_written_file_is_notified_once_when_closed(backend_name, tmp_path, event
 
 
 def test_temporary_file_is_not_notified(backend_name, tmp_path, events):
-    bck = backends.H5Backend(backend_name)
-    bck.emit_file_events = False
+    bck = backends.H5Backend(backend_name, emit_file_events=False)
     bck.open_file(tmp_path / 'temp.h5', 'w')
     bck.close_file()
     assert events == []

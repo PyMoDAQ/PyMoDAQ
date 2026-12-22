@@ -623,7 +623,15 @@ class Attributes(object):
 
 
 class H5Backend:
-    def __init__(self, backend='tables'):
+    def __init__(self, backend='tables', emit_file_events: bool = True):
+        """
+        Parameters
+        ----------
+        backend: str
+            'tables', 'h5py' or 'h5pyd'
+        emit_file_events: bool
+            False for a temporary file nobody else should know about (see :class:`H5FileEvents`)
+        """
 
         self._h5file = None
         self.file_path = None
@@ -631,8 +639,7 @@ class H5Backend:
         self._swmr_mode = False
         self._swmr_enabled = False
         self._file_mode = None  # mode the current file was opened with
-        #: set to False for a temporary file nobody else should know about (see H5FileEvents)
-        self.emit_file_events = True
+        self.emit_file_events = emit_file_events
         self.set_backend(backend)
 
     @property
