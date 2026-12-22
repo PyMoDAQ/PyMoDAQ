@@ -123,3 +123,38 @@ class TestRemoveDocksFromState:
         from pymodaq_gui.utils.layout import remove_docks_from_state
         state = {'main': ['horizontal', [['dock', 'A', {}], ['dock', 'Notes', {}]], {'sizes': [1, 2]}], 'float': []}
         assert remove_docks_from_state(state, ['Notes'])['main'] == ('horizontal', [['dock', 'A', {}]], {'sizes': [1]})
+
+
+class TestExcludedDocks:
+    def test_marked_dock_is_not_saved(self, qtbot, tmp_path):
+        area = make_dockarea(qtbot)
+        tool = layout.exclude_dock_from_layout(Dock('tool', size=(50, 50)))
+        area.addDock(tool, 'left')
+        file = tmp_path / 'layout.dock'
+        layout.save_layout_state(area, file)
+        assert 'tool' not in file.read_text()
+        assert 'dock1' in file.read_text()
+
+    def test_layout_loads_when_a_marked_dock_is_open(self, qtbot, tmp_path):
+        area = make_dockarea(qtbot)
+        file = tmp_path / 'layout.dock'
+        layout.save_layout_state(area, file)
+        tool = layout.exclude_dock_from_layout(Dock('tool', size=(50, 50)))
+        area.addDock(tool, 'left')
+        layout.load_layout_state(area, file)
+        assert set(area.docks) == {'dock1', 'dock2', 'dock3', 'tool'}
+
+    def test_marked_dock_in_a_file_is_ignored(self, qtbot, tmp_path):
+        area = make_dockarea(qtbot)
+        tool = Dock('tool', size=(50, 50))
+        area.addDock(tool, 'left')
+        file = tmp_path / 'layout.dock'
+        file.write_text(json.dumps(area.saveState()))  # a file that holds the dock
+        layout.exclude_dock_from_layout(tool)
+        layout.load_layout_state(area, file)
+        assert set(area.docks) == {'dock1', 'dock2', 'dock3', 'tool'}
+
+    def test_excluded_names_add_to_the_marked_docks(self, qtbot):
+        area = make_dockarea(qtbot)
+        layout.exclude_dock_from_layout(area.docks['dock1'])
+        assert layout.excluded_dock_names(area, ['dock2']) == {'dock1', 'dock2'}
