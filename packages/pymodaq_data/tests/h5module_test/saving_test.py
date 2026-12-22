@@ -211,6 +211,19 @@ class TestNotes:
         assert np.allclose(times[[1, 3]], [note_a.epoch, note_b.epoch], rtol=0, atol=1e-3)
         h5saver.close_file()
 
+    @pytest.mark.parametrize('backend', tested_backend)
+    def test_note_keeps_the_group_chosen_for_the_next_log(self, tmp_path, backend):
+        from pymodaq_data.h5modules.note_events import NoteInfo
+        h5saver = saving.H5SaverLowLevel(backend=backend)
+        h5saver.init_file(file_name=tmp_path.joinpath('h5file.h5'), new_file=True)
+        group = h5saver.get_set_group(h5saver.raw_group, 'mygroup')
+        h5saver.get_set_logger(group)
+        h5saver.add_note(NoteInfo('a note'))
+        h5saver.add_log('goes to my group')
+        assert len(h5saver.get_set_logger(group)) == 1
+        assert len(h5saver.get_set_logger(h5saver.raw_group)) == 1  # only the note
+        h5saver.close_file()
+
     def test_note_in_a_swmr_file_without_time_axis_is_kept(self, tmp_path):
         """No dataset can be created once SWMR is on: the note is written, without a time axis"""
         from pymodaq_data.h5modules.note_events import NoteInfo

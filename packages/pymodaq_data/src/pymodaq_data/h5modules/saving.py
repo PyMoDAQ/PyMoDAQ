@@ -379,11 +379,15 @@ class H5SaverLowLevel(H5Backend):
         note: NoteInfo
             The note to write
         """
-        logger_array = self.get_set_logger()
-        time_array = self._get_logger_time_if_possible()
-        logger_array.append(note.to_json())
-        if time_array is not None:
-            time_array.append(np.array([note.epoch]))
+        previous = (getattr(self, '_logger_where', None), getattr(self, '_logger_array', None))
+        try:
+            logger_array = self.get_set_logger()
+            time_array = self._get_logger_time_if_possible()
+            logger_array.append(note.to_json())
+            if time_array is not None:
+                time_array.append(np.array([note.epoch]))
+        finally:  # a note goes to the raw group, whatever group the next ordinary log entry was set to
+            self._logger_where, self._logger_array = previous
 
     def add_string_array(self, where, name, title='', metadata=dict([])):
         array = self.create_vlarray(where, name, dtype='string', title=title)
