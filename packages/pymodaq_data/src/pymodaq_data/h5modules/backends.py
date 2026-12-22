@@ -631,6 +631,8 @@ class H5Backend:
         self._swmr_mode = False
         self._swmr_enabled = False
         self._file_mode = None  # mode the current file was opened with
+        #: set to False for a temporary file nobody else should know about (see H5FileEvents)
+        self.emit_file_events = True
         self.set_backend(backend)
 
     @property
@@ -717,8 +719,8 @@ class H5Backend:
 
     def _notifies_file_events(self) -> bool:
         """Only the files opened to write are of interest of the file events, and not the ones
-        of a remote HSDS server"""
-        return self._file_mode not in (None, 'r') and self.backend != 'h5pyd'
+        of a remote HSDS server nor the temporary ones (:attr:`emit_file_events` is False)"""
+        return self.emit_file_events and self._file_mode not in (None, 'r') and self.backend != 'h5pyd'
 
     def _open_file(self, fullpathname, mode='r', title='PyMoDAQ file', swmr_mode=False, **kwargs):
         self.file_path = fullpathname
