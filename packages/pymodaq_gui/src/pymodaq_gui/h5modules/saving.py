@@ -7,7 +7,6 @@ Created the 15/11/2022
 from __future__ import annotations
 
 import datetime
-from dateutil import parser
 import os
 from pathlib import Path
 
@@ -18,11 +17,12 @@ from qtpy import QtWidgets
 from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_utils import utils
 from pymodaq_utils.config import GlobalConfig as Config
+from pymodaq_utils.warnings import deprecation_msg
 
 from pymodaq_data.h5modules.backends import (
     backends_available, SaveType,
     GroupType, SWMR_CAPABLE_BACKENDS)
-from pymodaq_data.h5modules import file_copy
+from pymodaq_data.h5modules import file_copy, file_naming
 from pymodaq_data.h5modules.saving import H5SaverLowLevel
 
 from pymodaq_gui.parameter import Parameter, ParameterTree
@@ -179,7 +179,8 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         ]},
     ]
 
-    def __init__(self, save_type='scan', backend: str = None, emit_file_events: bool = False):
+    def __init__(self, save_type='scan', backend: str = None, module_name: str = None,
+                 experiment_name: str = None, emit_file_events: bool = False):
         """
 
         Parameters
@@ -187,6 +188,10 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         save_type (str): one of ['scan', 'detector', 'logger', 'custom']
         backend (str): either 'tables' for pytables backend, 'h5py' for h5py backends or 'h5pyd' for HSDS backend.
             Defaults to the first entry of config 'data_saving.backend'.
+        module_name (str): the name of what saves (an extension, a control module), used in the file names (see
+            :mod:`pymodaq_data.h5modules.file_naming`). Defaults to the ``base_name`` setting.
+        experiment_name (str): the name of the experiment used in the folder and file names. Defaults to the
+            experiment loaded in the dashboard (:class:`~pymodaq_data.h5modules.file_naming.CurrentExperiment`).
         emit_file_events (bool): True for a file of the experiment, announced to the actions of H5FileEvents (copy of
             the closed files, ...). False by default: temporary files stay unknown
 
@@ -201,6 +206,10 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
 
         self.current_scan_group = None
         self.current_scan_name = None
+        self._module_name = module_name
+        self._experiment_name = experiment_name
+        self._file_opened = False
+        self._experiment_at_open = None  # experiment loaded in the dashboard when the current file was opened
 
         self.settings.child('save_type').setValue(self.save_type.name)
 
@@ -216,6 +225,38 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
 
     def show_settings(self, show=True):
         self.settings_tree.setVisible(show)
+
+    @property
+    def module_name(self) -> str:
+        """The name of what saves, used in the file names, the ``base_name`` setting if none was given"""
+        return self._module_name if self._module_name else self.settings['base_name']
+
+    @module_name.setter
+    def module_name(self, name: str):
+        self._module_name = name
+
+    @property
+    def experiment_name(self) -> str:
+        """The name of the experiment used in the folder and file names, the one loaded in the dashboard
+        if none was given (None if no experiment is loaded)"""
+        if self._experiment_name:
+            return self._experiment_name
+        return file_naming.CurrentExperiment.name()
+
+    @experiment_name.setter
+    def experiment_name(self, name: str):
+        self._experiment_name = name
+
+    def experiment_changed(self) -> bool:
+        """True if another experiment was loaded in the dashboard since the current file was opened
+
+        Then the next automatic file should be a new one, in the folder of the new experiment. Always False when
+        the experiment was given to this saver (``experiment_name``) or when no file was opened yet. The file may be
+        closed meanwhile (closed after a scan for instance): it must then not be reopened.
+        """
+        if self._experiment_name or not self._file_opened:
+            return False
+        return file_naming.CurrentExperiment.name() != self._experiment_at_open
 
     @staticmethod
     def get_params_for_save_type(type : SaveType):
@@ -307,7 +348,7 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         bool
             True if new file has been created, False otherwise
         """
-        datetime_now = datetime.datetime.now()
+        templated = False
         if addhoc_file_path is None:
             if not os.path.isdir(self.settings['base_path']):
                 os.mkdir(self.settings['base_path'])
@@ -319,18 +360,13 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
                 custom_naming = self.settings['custom_name']
 
             if not custom_naming:
-                scan_type = self.settings['save_type'] == 'scan'
-                scan_path, current_scan_name, save_path = self.update_file_paths(update_h5)
+                templated = True
+                folder, current_scan_name, save_path = self.update_file_paths(update_h5)
                 self.current_scan_name = current_scan_name
                 self.settings.child('current_scan_name').setValue(current_scan_name)
-                self.settings.child('current_scan_path').setValue(str(scan_path))
-
-                if not scan_type:
-                    self.h5_file_path = save_path.parent  # will remove the dataset part used for DAQ_scan datas
-                    self.h5_file_name = base_name + datetime_now.strftime('_%Y%m%d_%H_%M_%S.h5')
-                else:
-                    self.h5_file_name = save_path.name + ".h5"
-                    self.h5_file_path = save_path.parent
+                self.settings.child('current_scan_path').setValue(str(folder))
+                self.h5_file_path = save_path.parent
+                self.h5_file_name = save_path.name
 
             else:
                 self.h5_file_name = select_file(start_path=base_name, save=True, ext='h5')
@@ -346,8 +382,15 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         self.settings.child('current_h5_file').setValue(str(fullpathname))
 
         swmr_mode, update_h5 = self._check_swmr_compatibility(fullpathname, update_h5)
+        is_new = update_h5 or not Path(fullpathname).is_file()
+        self._experiment_at_open = file_naming.CurrentExperiment.name()
+        self._file_opened = True
         super().init_file(fullpathname, new_file=update_h5, metadata=metadata,
                           swmr_mode=swmr_mode, mode=mode)
+        if is_new and templated:
+            # the names as typed: the ones of the file name are cleaned
+            self.set_attr(self.root(), 'experiment', self.experiment_name or '')
+            self.set_attr(self.root(), 'module', self.module_name)
 
         if addhoc_file_path is not None:
             # Derive the current scan name from what already exists in the open file
@@ -364,52 +407,49 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         return update_h5
 
     def update_file_paths(self, update_h5=False):
-        """
+        """Get the folder and the path of the file to use, following the templates of the configuration
+
+        See :mod:`pymodaq_data.h5modules.file_naming` for the templates.
 
         Parameters
         ----------
         update_h5: bool
-                   if True, will increment the file name and eventually the current scan index
-                   if False, get the current scan index in the h5 file
+                   if True, the path of a new file, with the next index, is returned
+                   if False, the current file is used if it exists, else the last file of the day of this
+                   experiment and module
 
         Returns
         -------
-        scan_path: Path
-        current_filename: str
-        dataset_path: Path
-
+        folder: Path
+            the folder of the file
+        current_scan_name: str
+            the name of the next scan group, for instance Scan000
+        file_path: Path
+            the path of the h5 file, with its extension
         """
-
         try:
-            # set the filename and path
             base_path = self.settings['base_path']
             base_name = self.settings['base_name']
             current_scan = self.settings['current_scan_name']
-            scan_type = self.settings['save_type'] == 'scan'
-            ind_dataset = None
+            current_file = self.settings['current_h5_file']
+            file_path = None
             if current_scan == '' or update_h5:
-                next_scan_index = 0
                 update_h5 = True  # just started the main program so one should create a new h5
                 self.file_loaded = False
+            elif current_file and Path(current_file).is_file():
+                file_path = Path(current_file)
             else:
-                next_scan_index = self.get_scan_index()
-            if self.file_loaded:
-                ind_dataset = int(os.path.splitext(self.h5_file_name)[0][-3:])
-                try:
-                    curr_date = datetime.date.fromisoformat(self.get_attr(self.root(), 'date'))
-                except ValueError:
-                    curr_date = parser.parse(self.get_attr(self.root(), 'date')).date()
+                file_path = file_naming.last_file_path(base_path, self.experiment_name, self.module_name)
+
+            if file_path is None:
+                file_path = file_naming.new_file_path(base_path, self.experiment_name, self.module_name)
+                next_scan_index = 0
             else:
-                curr_date = datetime.date.today()
+                next_scan_index = self.get_scan_index() if self.isopen() else 0
 
-            scan_path, current_filename, dataset_path = self.set_current_scan_path(base_path, base_name, update_h5,
-                                                                                   next_scan_index,
-                                                                                   create_dataset_folder=False,
-                                                                                   curr_date=curr_date,
-                                                                                   ind_dataset=ind_dataset)
-            self.settings.child('current_scan_path').setValue(str(dataset_path))
-
-            return scan_path, current_filename, dataset_path
+            folder = file_path.parent
+            self.settings.child('current_scan_path').setValue(str(folder))
+            return folder, f'{base_name}{next_scan_index:03d}', file_path
 
         except Exception as e:
             logger.exception(str(e))
@@ -458,18 +498,18 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         return found_path
 
     @classmethod
-    def get_day_path(cls, base_dir, curr_date=None) -> Path:
-        """Return (and create if needed) the folder where the files of a given day are saved.
+    def get_day_path(cls, base_dir, curr_date=None, experiment: str = None) -> Path:
+        """Return (and create if needed) the folder where the files of an experiment are saved on a given day.
 
-        This is the single place that knows how the saving folders are organised, the other
-        files written next to the data (for instance the notes file) should use it.
+        The folder follows the ``folder_template`` of the configuration (see
+        :func:`pymodaq_data.h5modules.file_naming.folder_path`). The experiment defaults to the one loaded in the
+        dashboard.
         """
         base_dir = Path(base_dir)
         base_dir.mkdir(parents=True, exist_ok=True)  # a note may be logged before any acquisition made the folder
-        if curr_date is None:
-            curr_date = datetime.date.today()
-        year_path = cls.find_part_in_path_and_subpath(base_dir, part=str(curr_date.year), create=True)
-        return cls.find_part_in_path_and_subpath(year_path, part=curr_date.strftime('%Y%m%d'), create=True)
+        if experiment is None:
+            experiment = file_naming.CurrentExperiment.name()
+        return file_naming.folder_path(base_dir, experiment, curr_date, create=True)
 
     @classmethod
     def set_current_scan_path(cls, base_dir, base_name='Scan', update_h5=False, next_scan_index=0,
@@ -490,9 +530,14 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         -------
 
         """
+        deprecation_msg('H5Saver.set_current_scan_path builds the layout of the files before PyMoDAQ 5.4 '
+                        '(<year>/<date>/Dataset_<date>_<index>), use the functions of '
+                        'pymodaq_data.h5modules.file_naming (new_file_path, folder_path)')
+        base_dir = Path(base_dir)
         if curr_date is None:
             curr_date = datetime.date.today()
-        day_path = cls.get_day_path(base_dir, curr_date)
+        year_path = cls.find_part_in_path_and_subpath(base_dir, part=str(curr_date.year), create=True)
+        day_path = cls.find_part_in_path_and_subpath(year_path, part=curr_date.strftime('%Y%m%d'), create=True)
         dataset_base_name = curr_date.strftime('Dataset_%Y%m%d')
         dataset_paths = sorted([path for path in day_path.glob(dataset_base_name + "*"+".h5") if path.is_file()])
 

@@ -298,7 +298,7 @@ rate. The resulting file can be explored with the :ref:`H5Browser_module`.
 
 .. code-block:: text
 
-   Dataset_20261003_000.h5
+   moke_ramping_20261003_000.h5
    └── RawData
        ├── Ramp000                  first ramp
        │   ├── Actuator000          the ramping actuator (values + time stamps)

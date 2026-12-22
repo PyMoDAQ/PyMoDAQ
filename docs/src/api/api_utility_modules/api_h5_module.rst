@@ -91,6 +91,12 @@ the file while a scan is in progress.
    :no-index:
    :members: FileCopier, CopyResult
 
+.. currentmodule:: pymodaq_data.h5modules.file_naming
+
+.. automodule:: pymodaq_data.h5modules.file_naming
+   :no-index:
+   :members: clean_name, folder_path, new_file_path, last_file_path, notes_file_path, CurrentExperiment
+
 
 .. _data_saving_loading:
 

@@ -359,7 +359,7 @@ Data logging
 
 If the **Log** action is checked when the sequence is started, all data produced by the elements are saved in the h5
 file selected using the file toolbar, or automatically created using the standard naming convention
-(``<base path>/<year>/<yyyymmdd>/Dataset_<yyyymmdd>_<nnn>.h5``), see :ref:`h5manager`. The data logged are:
+(``<base path>/<experiment>/<yyyymmdd>/<experiment>_sequencer_<yyyymmdd>_<nnn>.h5``), see :ref:`h5manager`. The data logged are:
 
 * the data snapped or grabbed by the Grab elements
 * the actuators positions reached by the Move, Scanner and State elements

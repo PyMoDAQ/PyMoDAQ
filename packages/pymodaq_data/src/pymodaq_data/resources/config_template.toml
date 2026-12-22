@@ -16,6 +16,12 @@ backend = ['h5py', 'tables', 'h5pyd']  # first element is the default, mostly te
     [data_saving.h5file]
     save_path = "C:\\Data"  #base path where data are automatically saved
     compression_level = 5  # for hdf5 files between 0(min) and 9 (max)
+    # folder and name of the files saved automatically, relative to save_path (see pymodaq_data.h5modules.file_naming)
+    # fields: {experiment}, {module}, {date} (YYYYMMDD), {year} (YYYY), {index} (000, 001...)
+    # the layout before PyMoDAQ 5.4: folder_template = "{year}/{date}" and file_template = "Dataset_{date}_{index}"
+    folder_template = "{experiment}/{date}"
+    file_template = "{experiment}_{module}_{date}_{index}"
+    no_experiment_name = "noexperiment"  # value of {experiment} when no experiment is loaded in the dashboard
 
     [data_saving.copy]
     # copy of each h5 file to another folder (a NAS for instance) a few seconds after its last close
