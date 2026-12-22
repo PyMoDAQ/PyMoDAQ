@@ -577,9 +577,18 @@ class DashBoard(CustomApp, LECOComponentMixin):
         --------
         utils.select_file
         """
+        if isinstance(file, bool):  # the "checked" state sent by a triggered action is not a file
+            file = None
         try:
+            utils_docks = (self.settings_dock, self.rois_dock, self.controls_dock)
+            shown = [not dock.isHidden() for dock in utils_docks]
             file = layout_mod.load_layout_state(self.dockarea, file)
             self.settings.child("loaded_files", "layout_file").setValue(file)
+            # the utility docks are not in a layout: the restoration put them back at the bottom, shown.
+            # They are moved aside again, and are shown only if they were
+            self.move_utils_docks()
+            for dock, show in zip(utils_docks, shown):
+                dock.setVisible(show)
         except Exception as e:
             logger.exception(str(e))
 
@@ -592,6 +601,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         --------
         utils.select_file
         """
+        if isinstance(file, bool):  # the "checked" state sent by a triggered action is not a file
+            file = None
         try:
             layout_mod.save_layout_state(self.dockarea, file)
         except Exception as e:
@@ -992,18 +1003,18 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.remote_widget.layout().setContentsMargins(0, 0, 0, 0)
         self.remote_widget.setVisible(False)
 
-        self.settings_dock = Dock('Settings', )
+        self.settings_dock = layout_mod.exclude_dock_from_layout(Dock('Settings', ))
         self.settings_dock.label.setDim(True)
         self.dockarea.addDock(self.settings_dock, position='right')
         self.settings_dock.setVisible(False)
 
-        self.rois_dock = Dock('ROIs', )
+        self.rois_dock = layout_mod.exclude_dock_from_layout(Dock('ROIs', ))
         self.rois_dock.label.setDim(True)
         self.dockarea.addDock(self.rois_dock, position='right')
         self.rois_dock.setParent(self.parent)
         self.rois_dock.setVisible(False)
 
-        self.controls_dock = Dock('Controls', )
+        self.controls_dock = layout_mod.exclude_dock_from_layout(Dock('Controls', ))
         self.controls_dock.label.setDim(True)
         self.dockarea.addDock(self.controls_dock, position='right')
         self.controls_dock.setParent(self.parent)

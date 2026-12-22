@@ -99,3 +99,74 @@ def test_loading_a_new_layout_does_not_warn(qtbot, tmp_path):
     with warnings.catch_warnings():
         warnings.simplefilter('error', LegacyFormatWarning)
         layout.load_layout_state(make_dockarea(qtbot), file)
+
+
+class TestExcludedDocks:
+    def test_marked_dock_is_not_saved(self, qtbot, tmp_path):
+        area = make_dockarea(qtbot)
+        tool = layout.exclude_dock_from_layout(Dock('tool', size=(50, 50)))
+        area.addDock(tool, 'left')
+        file = tmp_path / 'layout.dock'
+        layout.save_layout_state(area, file)
+        assert 'tool' not in file.read_text()
+        assert 'dock1' in file.read_text()
+
+    def test_layout_loads_when_a_marked_dock_is_open(self, qtbot, tmp_path):
+        area = make_dockarea(qtbot)
+        file = tmp_path / 'layout.dock'
+        layout.save_layout_state(area, file)
+        tool = layout.exclude_dock_from_layout(Dock('tool', size=(50, 50)))
+        area.addDock(tool, 'left')
+        layout.load_layout_state(area, file)
+        assert set(area.docks) == {'dock1', 'dock2', 'dock3', 'tool'}
+
+    def test_marked_dock_in_a_file_is_ignored(self, qtbot, tmp_path):
+        area = make_dockarea(qtbot)
+        tool = Dock('tool', size=(50, 50))
+        area.addDock(tool, 'left')
+        file = tmp_path / 'layout.dock'
+        file.write_text(json.dumps(area.saveState()))  # a file that holds the dock
+        layout.exclude_dock_from_layout(tool)
+        layout.load_layout_state(area, file)
+        assert set(area.docks) == {'dock1', 'dock2', 'dock3', 'tool'}
+
+    def test_excluded_names_add_to_the_marked_docks(self, qtbot):
+        area = make_dockarea(qtbot)
+        layout.exclude_dock_from_layout(area.docks['dock1'])
+        assert layout.excluded_dock_names(area, ['dock2']) == {'dock1', 'dock2'}
+
+
+class TestRemoveDocksFromStateDetails:
+    def test_selected_tab_stays_selected(self):
+        state = {'main': ('tab', [('dock', 'tool', {}), ('dock', 'A', {}), ('dock', 'B', {})], {'index': 1}),
+                 'float': []}
+        new = layout.remove_docks_from_state(state, ['tool'])
+        assert new['main'] == ('tab', [('dock', 'A', {}), ('dock', 'B', {})], {'index': 0})
+        state['main'] = ('tab', [('dock', 'tool', {}), ('dock', 'A', {}), ('dock', 'B', {})], {'index': 2})
+        assert layout.remove_docks_from_state(state, ['tool'])['main'][2] == {'index': 1}
+
+    def test_floating_areas_are_filtered(self):
+        area = {'main': ('vertical', [('dock', 'tool', {}), ('dock', 'A', {})], {'sizes': [1, 2]}), 'float': []}
+        only_tool = {'main': ('dock', 'tool', {}), 'float': []}
+        state = {'main': ('dock', 'B', {}), 'float': [(area, (0, 0, 10, 10)), (only_tool, (1, 1, 5, 5))]}
+        new = layout.remove_docks_from_state(state, ['tool'])
+        assert new['float'] == [({'main': ('vertical', [('dock', 'A', {})], {'sizes': [2]}), 'float': []},
+                                 (0, 0, 10, 10))]
+
+    def test_real_floating_dock_can_be_saved(self, qtbot, tmp_path):
+        area = make_dockarea(qtbot)
+        area.addTempArea()
+        floating = area.tempAreas[0]
+        floating.addDock(layout.exclude_dock_from_layout(Dock('tool')), 'bottom')
+        file = tmp_path / 'layout.dock'
+        layout.save_layout_state(area, file)  # does not raise
+        assert 'tool' not in file.read_text()
+
+    def test_file_with_only_excluded_docks_restores_nothing(self, qtbot, tmp_path):
+        area = make_dockarea(qtbot)
+        file = tmp_path / 'layout.dock'
+        file.write_text(json.dumps({'main': ['dock', 'dock1', {}], 'float': []}))
+        layout.exclude_dock_from_layout(area.docks['dock1'])
+        before = area.saveState()
+        layout.load_layout_state(area, file)
+        assert area.saveState() == before
