@@ -111,10 +111,13 @@ class QAction(QtQAction):
         if self._icon_spec is None or not self._icon_rebuildable or self._icon_set_explicitly:
             return
         self._build_icons()
-        if self.isChecked() and getattr(self, 'icon_checked', None) is not None:
-            self.setIcon(self.icon_checked)
-        else:
-            self.setIcon(self.icon_unchecked)
+        try:
+            if self.isChecked() and getattr(self, 'icon_checked', None) is not None:
+                self.setIcon(self.icon_checked)
+            else:
+                self.setIcon(self.icon_unchecked)
+        except RuntimeError:  # the QAction of an app that was quit is already deleted, nothing to refresh
+            pass
 
     def set_icon_colors(self, icon_color: Optional[Union[QtGui.QColor, str]] = None,
                         icon_checked_color: Optional[Union[QtGui.QColor, str]] = None) -> None:
