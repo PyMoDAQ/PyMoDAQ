@@ -49,11 +49,22 @@ class ExtraManager(DashboardMixin, ManagerBase):
 
 
 class TestGeneral:
-    def test_import(self, init_qt):
+    def test_import(self, init_qt, tmp_path):
         qtbot = init_qt
         shared_ui, dashboard = create_load_dashboard()
         qtbot.addWidget(shared_ui.mainwindow)
         shared_ui.show()
+
+        # the Settings, ROIs and Controls docks are not remembered by the layout files, and a layout that still
+        # names them (written by an older version) loads and leaves them hidden
+        file = tmp_path / 'layout.dock'
+        dashboard.save_layout_state(file)
+        for name in ('Settings', 'ROIs', 'Controls'):
+            assert name not in file.read_text()
+        file.write_text(json.dumps(dashboard.dockarea.saveState()))
+        dashboard.load_layout_state(file)
+        for dock in (dashboard.settings_dock, dashboard.rois_dock, dashboard.controls_dock):
+            assert dock.isHidden() and dock.area is dashboard.dockarea
 
         dashboard.experiment_manager.execute_entry()
 
@@ -161,26 +172,3 @@ class TestExtraManagers:
 
         shared_ui.quit_fun()
 
-
-class TestUtilityDocksAndLayout:
-    """The Settings, ROIs and Controls docks are not remembered by the layout files"""
-    names = ('Settings', 'ROIs', 'Controls')
-
-    def test_layout_does_not_hold_the_utility_docks_and_they_stay_hidden(self, init_qt, tmp_path):
-        qtbot = init_qt
-        shared_ui, dashboard = create_load_dashboard()
-        qtbot.addWidget(shared_ui.mainwindow)
-        shared_ui.show()
-        try:
-            file = tmp_path / 'layout.dock'
-            dashboard.save_layout_state(file)
-            for name in self.names:
-                assert name not in file.read_text()
-
-            # a layout written before these docks were excluded still loads, and does not show them
-            file.write_text(json.dumps(dashboard.dockarea.saveState()))
-            dashboard.load_layout_state(file)
-            for dock in (dashboard.settings_dock, dashboard.rois_dock, dashboard.controls_dock):
-                assert dock.isHidden() and dock.area is dashboard.dockarea
-        finally:
-            shared_ui.quit_fun()
