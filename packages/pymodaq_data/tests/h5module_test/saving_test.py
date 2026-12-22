@@ -255,6 +255,23 @@ class TestNotes:
         h5saver.close_file()
 
     @pytest.mark.parametrize('backend', tested_backend)
+    def test_entry_without_time_in_an_existing_axis_gets_nan(self, tmp_path, backend):
+        from pymodaq_data.h5modules.note_events import NoteInfo
+        h5saver = saving.H5SaverLowLevel(backend=backend)
+        h5saver.init_file(file_name=tmp_path.joinpath('h5file.h5'), new_file=True)
+        h5saver.add_note(NoteInfo('first', time='2026-12-10T14:00:00.000+01:00'))
+        h5saver.get_set_logger().append('written by something that does not know the axis')
+
+        note = NoteInfo('second', time='2026-12-10T14:00:05.000+01:00')
+        h5saver.add_note(note)
+
+        times = np.squeeze(h5saver.get_set_logger_time().read())
+        assert len(times) == len(h5saver.get_set_logger()) == 3
+        assert np.isnan(times[1])
+        assert abs(times[2] - note.epoch) < 1e-3  # the new time is at the index of its entry
+        h5saver.close_file()
+
+    @pytest.mark.parametrize('backend', tested_backend)
     def test_several_old_log_entries_get_nan_as_time(self, tmp_path, backend):
         from pymodaq_data.h5modules.note_events import NoteInfo
         h5saver = saving.H5SaverLowLevel(backend=backend)

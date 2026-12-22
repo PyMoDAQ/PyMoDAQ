@@ -365,9 +365,17 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         """
         if self._note_writer is not None and self._note_writer(note):
             return
-        h5saver = self.h5_manager.opened_h5saver()
+        h5saver = self.opened_h5saver()
         if h5saver is not None:
             h5saver.add_note(note)
+
+    def opened_h5saver(self):
+        """The H5Saver of the app if its file is open, None otherwise. It never opens nor creates a file
+
+        An app that saves through a saver of its own (not the one of its H5Manager) reimplements it, so the notes
+        reach its file as well.
+        """
+        return self.h5_manager.opened_h5saver()
 
     def _write_note_safely(self, note: NoteInfo) -> None:
         """Slot of the notes: a note that cannot be written in the file must never stop the app"""
@@ -435,7 +443,7 @@ class CustomApp(QObject, ActionManager, ParameterManager):
 
     def current_saving_id(self) -> Optional[str]:
         """The id of the last saving of the app that did not end, None if there is none"""
-        if self.h5_manager.opened_h5saver() is None:  # no file is open: no saving, and none is opened to ask
+        if self.opened_h5saver() is None:  # no file is open: no saving, and none is opened to ask
             return None
         reporter = self.saving_reporter
         saving = reporter.saving if reporter is not None else None

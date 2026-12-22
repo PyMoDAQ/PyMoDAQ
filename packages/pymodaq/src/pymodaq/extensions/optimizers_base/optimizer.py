@@ -365,6 +365,12 @@ class GenericOptimization(CustomExt):
         """ Here you can reimplement specific attributes"""
         self._base_name: str = 'Optimizer'  # base name used for naming the hdf5 file
 
+    def opened_h5saver(self):
+        """The saver of the optimizer if its file is open, None otherwise (the notes are written in this file)"""
+        if self._h5saver is not None and self._h5saver.isopen():
+            return self._h5saver
+        return None
+
     @property
     def h5saver(self):
         if self._h5saver is None:

@@ -16,3 +16,18 @@ def pytest_runtest_teardown(item, nextitem):
     from qtpy import QtCore
     if QtCore.QCoreApplication.instance() is not None:
         QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
+
+
+@pytest.fixture(autouse=True)
+def isolated_notes(tmp_path, monkeypatch):
+    """The notes manager is made with the first app: no test writes in the real notes file of the day, and the
+    manager does not outlive the test"""
+    from pymodaq_gui.h5modules.notes_file import NotesFile
+    from pymodaq_gui.utils.notes_manager import NotesManager
+    original = NotesFile.file_path
+    monkeypatch.setattr(NotesFile, 'file_path',
+                        staticmethod(lambda base_dir=None: original(base_dir) if base_dir else tmp_path / 'notes.jsonl'))
+    yield
+    manager = NotesManager.existing()
+    if manager is not None:
+        manager.close()

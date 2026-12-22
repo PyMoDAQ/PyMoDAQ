@@ -350,6 +350,9 @@ class H5SaverLowLevel(H5Backend):
                 array.append(np.full((n_without_time,), np.nan), expand=False)  # one value per old entry
         else:
             array = self.get_node(where, name=LOGGER_TIME_NAME)
+            n_missing = len(self.get_set_logger(where)) - len(array)
+            if n_missing > 0:  # entries written without their time (interrupted write, older version): no time known
+                array.append(np.full((n_missing,), np.nan), expand=False)
         return array
 
     def add_note(self, note: NoteInfo):
