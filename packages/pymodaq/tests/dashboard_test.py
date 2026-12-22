@@ -66,6 +66,15 @@ class TestGeneral:
         for dock in (dashboard.settings_dock, dashboard.rois_dock, dashboard.controls_dock):
             assert dock.isHidden() and dock.area is dashboard.dockarea
 
+        # a dock shown by the user is still shown after a layout is loaded, and not put back at the bottom
+        for dock in (dashboard.settings_dock, dashboard.rois_dock, dashboard.controls_dock):
+            dock.setVisible(True)
+        dashboard.load_layout_state(file)
+        for dock in (dashboard.settings_dock, dashboard.rois_dock, dashboard.controls_dock):
+            assert not dock.isHidden()
+        for dock in (dashboard.settings_dock, dashboard.rois_dock, dashboard.controls_dock):
+            dock.setVisible(False)
+
         dashboard.experiment_manager.execute_entry()
 
         shared_ui.quit_fun()  # quits the dashboard too, as its Quit action

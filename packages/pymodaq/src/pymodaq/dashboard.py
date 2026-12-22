@@ -578,10 +578,15 @@ class DashBoard(CustomApp, LECOComponentMixin):
         utils.select_file
         """
         try:
+            utils_docks = (self.settings_dock, self.rois_dock, self.controls_dock)
+            shown = [not dock.isHidden() for dock in utils_docks]
             file = layout_mod.load_layout_state(self.dockarea, file)
             self.settings.child("loaded_files", "layout_file").setValue(file)
-            # the utility docks are not in a layout: the restoration put them back at the bottom, shown
+            # the utility docks are not in a layout: the restoration put them back at the bottom, shown.
+            # They are moved aside again, and are shown only if they were
             self.move_utils_docks()
+            for dock, show in zip(utils_docks, shown):
+                dock.setVisible(show)
         except Exception as e:
             logger.exception(str(e))
 
