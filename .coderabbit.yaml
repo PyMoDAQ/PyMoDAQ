@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "en-US"
+tone_instructions: "Be terse: one or two sentences per comment. Only flag bugs and risky behaviour (threading, Qt signals, resource leaks, API breaks). Skip style nits and praise."
+
+reviews:
+  profile: "chill"
+  request_changes_workflow: false
+  high_level_summary: false
+  poem: false
+  review_status: false
+  collapse_walkthrough: true
+  changed_files_summary: false
+  sequence_diagrams: false
+  path_filters:
+    - "!docs/**"
+    - "!**/*.lock"
+    - "!**/package-lock.json"
+    - "!**/*.svg"
+    - "!**/*.png"
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - "^dev$"
+      - "^5\\.\\d+\\.x$"
+    ignore_title_keywords:
+      - "WIP"
+      - "[WIP]"
+      - "Draft"
+
+chat:
+  auto_reply: true

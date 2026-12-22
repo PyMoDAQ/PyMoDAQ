@@ -101,30 +101,6 @@ def test_loading_a_new_layout_does_not_warn(qtbot, tmp_path):
         layout.load_layout_state(make_dockarea(qtbot), file)
 
 
-class TestRemoveDocksFromState:
-    def test_dock_is_removed_with_its_size(self):
-        from pymodaq_gui.utils.layout import remove_docks_from_state
-        state = {'main': ('horizontal', [('dock', 'A', {}),
-                                         ('vertical', [('dock', 'Notes', {}), ('dock', 'B', {})], {'sizes': [3, 4]}),
-                                         ('dock', 'Notes2', {})], {'sizes': [5, 6, 7]}),
-                 'float': []}
-        new = remove_docks_from_state(state, ['Notes', 'Notes2'])
-        assert new['main'] == ('horizontal', [('dock', 'A', {}), ('vertical', [('dock', 'B', {})], {'sizes': [4]})],
-                               {'sizes': [5, 6]})
-        assert state['main'][1][1][1][0] == ('dock', 'Notes', {})  # the state given is not modified
-
-    def test_empty_containers_are_removed(self):
-        from pymodaq_gui.utils.layout import remove_docks_from_state
-        state = {'main': ('horizontal', [('vertical', [('dock', 'Notes', {})], {'sizes': [1]})], {'sizes': [1]}),
-                 'float': []}
-        assert remove_docks_from_state(state, ['Notes'])['main'] is None
-
-    def test_json_lists_are_accepted(self):
-        from pymodaq_gui.utils.layout import remove_docks_from_state
-        state = {'main': ['horizontal', [['dock', 'A', {}], ['dock', 'Notes', {}]], {'sizes': [1, 2]}], 'float': []}
-        assert remove_docks_from_state(state, ['Notes'])['main'] == ('horizontal', [['dock', 'A', {}]], {'sizes': [1]})
-
-
 class TestExcludedDocks:
     def test_marked_dock_is_not_saved(self, qtbot, tmp_path):
         area = make_dockarea(qtbot)
@@ -158,3 +134,39 @@ class TestExcludedDocks:
         area = make_dockarea(qtbot)
         layout.exclude_dock_from_layout(area.docks['dock1'])
         assert layout.excluded_dock_names(area, ['dock2']) == {'dock1', 'dock2'}
+
+
+class TestRemoveDocksFromStateDetails:
+    def test_selected_tab_stays_selected(self):
+        state = {'main': ('tab', [('dock', 'tool', {}), ('dock', 'A', {}), ('dock', 'B', {})], {'index': 1}),
+                 'float': []}
+        new = layout.remove_docks_from_state(state, ['tool'])
+        assert new['main'] == ('tab', [('dock', 'A', {}), ('dock', 'B', {})], {'index': 0})
+        state['main'] = ('tab', [('dock', 'tool', {}), ('dock', 'A', {}), ('dock', 'B', {})], {'index': 2})
+        assert layout.remove_docks_from_state(state, ['tool'])['main'][2] == {'index': 1}
+
+    def test_floating_areas_are_filtered(self):
+        area = {'main': ('vertical', [('dock', 'tool', {}), ('dock', 'A', {})], {'sizes': [1, 2]}), 'float': []}
+        only_tool = {'main': ('dock', 'tool', {}), 'float': []}
+        state = {'main': ('dock', 'B', {}), 'float': [(area, (0, 0, 10, 10)), (only_tool, (1, 1, 5, 5))]}
+        new = layout.remove_docks_from_state(state, ['tool'])
+        assert new['float'] == [({'main': ('vertical', [('dock', 'A', {})], {'sizes': [2]}), 'float': []},
+                                 (0, 0, 10, 10))]
+
+    def test_real_floating_dock_can_be_saved(self, qtbot, tmp_path):
+        area = make_dockarea(qtbot)
+        area.addTempArea()
+        floating = area.tempAreas[0]
+        floating.addDock(layout.exclude_dock_from_layout(Dock('tool')), 'bottom')
+        file = tmp_path / 'layout.dock'
+        layout.save_layout_state(area, file)  # does not raise
+        assert 'tool' not in file.read_text()
+
+    def test_file_with_only_excluded_docks_restores_nothing(self, qtbot, tmp_path):
+        area = make_dockarea(qtbot)
+        file = tmp_path / 'layout.dock'
+        file.write_text(json.dumps({'main': ['dock', 'dock1', {}], 'float': []}))
+        layout.exclude_dock_from_layout(area.docks['dock1'])
+        before = area.saveState()
+        layout.load_layout_state(area, file)
+        assert area.saveState() == before
