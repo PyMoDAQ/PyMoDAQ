@@ -208,7 +208,7 @@ class TestNotes:
         assert len(h5saver.get_set_logger()) == len(times) == 4
         assert times[0] == 100.
         assert abs(times[2] - datetime.now().timestamp()) < 60
-        assert np.allclose(times[[1, 3]], [note_a.epoch, note_b.epoch])
+        assert np.allclose(times[[1, 3]], [note_a.epoch, note_b.epoch], rtol=0, atol=1e-3)
         h5saver.close_file()
 
     @pytest.mark.parametrize('backend', tested_backend)
@@ -226,7 +226,7 @@ class TestNotes:
         logger_array = h5saver.get_set_logger()
         time_array = h5saver.get_set_logger_time()
         assert [NoteInfo.from_json(text) for text in logger_array.read()] == notes
-        assert np.allclose(np.squeeze(time_array.read()), [note.epoch for note in notes])
+        assert np.allclose(np.squeeze(time_array.read()), [note.epoch for note in notes], rtol=0, atol=1e-3)
         assert len(time_array) == len(logger_array) == 2
         assert h5saver.get_node_path(time_array) == '/RawData/Logger_time'
         assert h5saver.get_attr(time_array, 'units') == 's'
@@ -252,4 +252,22 @@ class TestNotes:
         assert len(times) == 2
         assert np.isnan(times[0])
         assert not np.isnan(times[1])
+        h5saver.close_file()
+
+    @pytest.mark.parametrize('backend', tested_backend)
+    def test_several_old_log_entries_get_nan_as_time(self, tmp_path, backend):
+        from pymodaq_data.h5modules.note_events import NoteInfo
+        h5saver = saving.H5SaverLowLevel(backend=backend)
+        h5saver.init_file(file_name=tmp_path.joinpath('h5file.h5'), new_file=True)
+        for entry in ('old 1', 'old 2', 'old 3'):
+            h5saver.get_set_logger().append(entry)  # as written by a version without time axis
+
+        note = NoteInfo('a note', time='2026-12-10T14:00:00.000+01:00')
+        h5saver.add_note(note)
+        h5saver.add_note(NoteInfo('another', time='2026-12-10T14:00:01.000+01:00'))
+
+        times = np.squeeze(h5saver.get_set_logger_time().read())
+        assert len(times) == len(h5saver.get_set_logger()) == 5
+        assert np.all(np.isnan(times[:3]))
+        assert np.allclose(times[3:], [note.epoch, note.epoch + 1], rtol=0, atol=1e-3)
         h5saver.close_file()

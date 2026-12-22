@@ -347,7 +347,7 @@ class H5SaverLowLevel(H5Backend):
                                                  axis_of=LOGGER_NAME))
             n_without_time = len(self.get_set_logger(where))
             if n_without_time > 0:
-                array.append(np.full((n_without_time,), np.nan))
+                array.append(np.full((n_without_time,), np.nan), expand=False)  # one value per old entry
         else:
             array = self.get_node(where, name=LOGGER_TIME_NAME)
         return array

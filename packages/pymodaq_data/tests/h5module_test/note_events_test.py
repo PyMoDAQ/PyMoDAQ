@@ -35,7 +35,7 @@ def test_time_has_an_offset_to_utc_and_milliseconds():
 
 def test_epoch_is_the_time_in_utc_seconds():
     note = NoteInfo('x', time='2026-12-10T14:00:00.500+01:00')
-    assert note.epoch == pytest.approx(datetime.fromisoformat('2026-12-10T13:00:00.500+00:00').timestamp())
+    assert note.epoch == pytest.approx(datetime.fromisoformat('2026-12-10T13:00:00.500+00:00').timestamp(), rel=0, abs=1e-3)
 
 
 def test_groups_are_a_tuple_even_if_a_list_is_given():

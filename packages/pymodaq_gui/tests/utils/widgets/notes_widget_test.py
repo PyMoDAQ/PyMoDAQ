@@ -14,6 +14,10 @@ class TestNotesFile:
         assert path.parent == H5SaverBase.get_day_path(tmp_path)
         assert path.name == f'notes_{path.parent.name}.jsonl'
 
+    def test_the_saving_folder_is_made_when_needed(self, tmp_path):
+        base = tmp_path / 'not' / 'made' / 'yet'
+        assert NotesFile.file_path(base).parent.is_dir()
+
     def test_write_lines(self, tmp_path):
         NotesFile.write(NoteInfo(text='one', tag='good'), tmp_path)
         path = NotesFile.write(NoteInfo(text='two\nlines'), tmp_path)

@@ -211,12 +211,17 @@ class NotesManager(QtCore.QObject, metaclass=_QObjectSingleton):
         lines += [f'  {s.extension} ({s.group_path})' for s in self._savings.values()] or ['  (no saving running)']
         return '\n'.join(lines)
 
+    @staticmethod
+    def _saving_key(info: SavingInfo):
+        """A saving id is only unique in its file: two files may both have a /RawData/Scan000"""
+        return str(info.h5_path), info.saving_id
+
     def _on_saving_started(self, info: SavingInfo):
-        self._savings[info.saving_id] = info
+        self._savings[self._saving_key(info)] = info
         self._status_event.emit()
 
     def _on_saving_ended(self, info: SavingInfo):
-        self._savings.pop(info.saving_id, None)
+        self._savings.pop(self._saving_key(info), None)
         self._status_event.emit()
 
     def _on_file_opened(self, path: Path):

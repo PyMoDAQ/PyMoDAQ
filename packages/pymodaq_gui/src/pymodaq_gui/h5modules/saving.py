@@ -463,6 +463,7 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         files written next to the data (for instance the notes file) should use it.
         """
         base_dir = Path(base_dir)
+        base_dir.mkdir(parents=True, exist_ok=True)  # a note may be logged before any acquisition made the folder
         if curr_date is None:
             curr_date = datetime.date.today()
         year_path = cls.find_part_in_path_and_subpath(base_dir, part=str(curr_date.year), create=True)

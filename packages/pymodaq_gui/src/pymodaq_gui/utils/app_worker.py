@@ -251,7 +251,12 @@ class ExtensionWorker(QObject):
         """
         if self.saver_worker is None or self.thread_manager.get_worker(SaverWorker.name) is not self.saver_worker:
             return False
+        thread = self.thread_manager.get_thread(SaverWorker.name)
+        if thread is None or not thread.isRunning():  # a thread that could not start would never write the note
+            return False
         self.thread_manager.n_jobs[SaverWorker.name] += 1
+        # the pending jobs are seen by stop() through the setting of the worker, not only once a job is done
+        self.update_worker_ntask(SaverWorker.name, self.saver_worker._n_jobs_done)
         self.saver_worker.note_to_save_signal.emit(note)
         return True
 

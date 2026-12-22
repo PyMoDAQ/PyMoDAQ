@@ -204,6 +204,8 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         self._note_writer: Optional[Callable[[NoteInfo], bool]] = None
         self._note_signal.connect(self._write_note_safely)
         self._register_note_listener()
+        from pymodaq_gui.utils.notes_manager import NotesManager
+        NotesManager()  # the history of the notes and the local notes file are there from the first app on
 
     def get_help_markdown(self) -> str:
         """Markdown text describing how to use this application, shown by the Help action
@@ -416,10 +418,11 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         NoteInfo
             the note that was sent
         """
+        from pymodaq_gui.utils.notes_manager import NotesManager
+        manager = NotesManager()  # whoever the author is, the history and the local notes file listen to the note
         saving_id = self.current_saving_id()
         if author is None:
-            from pymodaq_gui.utils.notes_manager import NotesManager
-            author = NotesManager().author
+            author = manager.author
         note = NoteInfo(text=text, tag=tag, groups=(saving_id,) if saving_id else (), author=author)
         NoteEvents.notify_note(note)
         return note
@@ -432,6 +435,8 @@ class CustomApp(QObject, ActionManager, ParameterManager):
 
     def current_saving_id(self) -> Optional[str]:
         """The id of the last saving of the app that did not end, None if there is none"""
+        if self.h5_manager.opened_h5saver() is None:  # no file is open: no saving, and none is opened to ask
+            return None
         reporter = self.saving_reporter
         saving = reporter.saving if reporter is not None else None
         return saving.saving_id if saving is not None else None

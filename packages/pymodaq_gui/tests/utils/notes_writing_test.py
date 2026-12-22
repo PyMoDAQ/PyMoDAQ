@@ -56,10 +56,12 @@ class TestSaverWorker:
 
 class TestExtensionWorker:
     def test_emit_note_sends_it_to_the_saver_worker_and_counts_the_job(self):
-        worker = ExtensionWorker(SimpleNamespace())
+        settings = {}  # records the pending jobs, as the settings of the app do
+        worker = ExtensionWorker(SimpleNamespace(settings=settings))
         worker.thread_manager.n_jobs[SaverWorker.name] = 2
         worker.saver_worker = SaverWorker(saver=SimpleNamespace())
         worker.thread_manager.workers[SaverWorker.name] = worker.saver_worker  # it is running
+        worker.thread_manager.worker_threads[SaverWorker.name] = SimpleNamespace(isRunning=lambda: True)
         received = []
         worker.saver_worker.note_to_save_signal.connect(received.append)
         note = NoteInfo('x')
@@ -68,6 +70,16 @@ class TestExtensionWorker:
 
         assert received == [note]
         assert worker.thread_manager.n_jobs[SaverWorker.name] == 3
+        assert settings[SaverWorker.worker_setting_name, 'worker_tasks'] == 3  # stop() waits for the note
+
+    def test_note_is_not_taken_when_the_thread_of_the_saver_did_not_start(self):
+        worker = ExtensionWorker(SimpleNamespace())
+        worker.thread_manager.n_jobs[SaverWorker.name] = 2
+        worker.saver_worker = SaverWorker(saver=SimpleNamespace())
+        worker.thread_manager.workers[SaverWorker.name] = worker.saver_worker
+        worker.thread_manager.worker_threads[SaverWorker.name] = SimpleNamespace(isRunning=lambda: False)
+        assert worker.emit_note_to_save(NoteInfo('x')) is False
+        assert worker.thread_manager.n_jobs[SaverWorker.name] == 2
 
     def test_note_is_not_taken_when_the_saver_worker_is_not_running(self):
         worker = ExtensionWorker(SimpleNamespace())

@@ -103,6 +103,33 @@ class TestNotesManager:
         manager.log_note('after')
         assert [n.groups for n in manager.notes] == [('/RawData/Scan000',), ()]
 
+    def test_same_group_path_in_two_files_are_two_savings(self, manager):
+        first = SavingInfo(extension='DAQ_Scan', group_path='/RawData/Scan000', h5_path=Path('a.h5'))
+        second = SavingInfo(extension='DAQ_Scan', group_path='/RawData/Scan000', h5_path=Path('b.h5'))
+        SavingEvents.notify_started(first)
+        SavingEvents.notify_started(second)
+        assert manager.status_text() == 'no file open, 2 savings'
+        SavingEvents.notify_ended(first.ended())
+        assert manager.log_note('still saving in b').groups == ('/RawData/Scan000',)  # the other one goes on
+        SavingEvents.notify_ended(second.ended())
+        assert manager.status_text() == 'no file open, no saving'
+
+    def test_the_manager_exists_as_soon_as_an_app_does(self, qtbot, fake_config, tmp_path, monkeypatch):
+        monkeypatch.setattr(NotesFile, 'file_path', staticmethod(lambda base_dir=None: tmp_path / 'notes.jsonl'))
+        if NotesManager.existing() is not None:
+            NotesManager.existing().close()
+        app = Host()
+        try:
+            manager = NotesManager.existing()
+            assert manager is not None
+            note = app.log_note('from the code', author='Ada')  # an author given: still kept and journaled
+            assert [n.text for n in manager.notes] == ['from the code'] and note.author == 'Ada'
+            assert 'from the code' in (tmp_path / 'notes.jsonl').read_text()
+        finally:
+            app.quit_fun()
+            if NotesManager.existing() is not None:
+                NotesManager.existing().close()
+
     def test_status_follows_files_and_savings(self, manager):
         assert manager.status_text() == 'no file open, no saving'
         H5FileEvents.notify_opened(Path('a.h5'))
