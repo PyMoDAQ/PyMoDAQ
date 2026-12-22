@@ -214,6 +214,26 @@ class TestNotesViews:
         host.get_action('show_notes').trigger()
         assert 'Notes' not in host.area.docks and manager.view_of(host) is None
 
+    def test_ctrl_n_is_the_shortcut_of_the_action(self, host):
+        action = host.get_action('show_notes')
+        assert action.shortcut().toString() == 'Ctrl+N'
+        assert 'Ctrl+N' in action.toolTip()
+
+    def test_an_app_can_have_no_shortcut(self, qtbot, manager):
+        class NoShortcutHost(Host):
+            notes_shortcut = None
+
+        app = NoShortcutHost()
+        qtbot.addWidget(app.mainwindow)
+        try:
+            assert app.get_action('show_notes').shortcut().isEmpty()
+        finally:
+            app.quit_fun()
+
+    def test_managers_keep_ctrl_n_for_a_new_entry(self):
+        from pymodaq_gui.managers.manager_base import ManagerBase
+        assert ManagerBase.notes_shortcut is None
+
     def test_close_button_unchecks_the_action(self, host, manager):
         host.get_action('show_notes').trigger()
         manager.view_of(host).panel_widget.close_pb.click()

@@ -18,7 +18,9 @@ Using the dock
 
 The window is closed by default. Every ``CustomApp`` has a ``Tools > Notes`` action (the *Tools* menu has the title
 of the one of ``SharedUI``, so they are merged). An app that does not want it sets the class attribute
-``add_notes_to_tools_menu = False``. The window is a dock created on the far left of the dock area of the app when the
+``add_notes_to_tools_menu = False``. The action has the shortcut ``Ctrl+N`` in the window of the app, given by the
+class attribute ``notes_shortcut`` (``None`` for no shortcut: the managers, whose ``Ctrl+N`` creates a new entry, do
+that). The window is a dock created on the far left of the dock area of the app when the
 action is checked, and deleted when it is closed. An app that has no dock area gets a floating window. Like the ROIs
 panels, its title bar has a button to close it and a button to detach it into a floating window (and attach it again).
 The dock is marked with :func:`~pymodaq_gui.utils.layout.exclude_dock_from_layout`, so no layout file remembers it. It

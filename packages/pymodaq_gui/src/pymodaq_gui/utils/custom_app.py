@@ -129,6 +129,7 @@ class CustomApp(QObject, ActionManager, ParameterManager):
     show_h5file_statusbar_widgets = False
     emit_file_events = True  # the h5 files of the app are files of the experiment: announced to the H5FileEvents
     add_notes_to_tools_menu = True  # add the action showing the Notes of the experimenter to the Tools menu
+    notes_shortcut: Optional[str] = 'Ctrl+N'  # its shortcut in the window of the app, None for no shortcut
     show_workflow_actions = False
 
     h5_base_group_name = 'AppData'  # rename that in your app/extension to give a meaningful name to your base group
@@ -405,8 +406,10 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         menu = self.get_menu(tools)
         if any(action.text() == 'Notes' for action in menu.actions()):
             return  # an app of the same window already gives access to the notes
-        self.add_action('show_notes', 'Notes', '', 'Show/hide the notes of the experiment', checkable=True,
-                        auto_toolbar=False, menu=tools)
+        shortcut = self.notes_shortcut
+        tip = 'Show/hide the notes of the experiment' + (f' ({shortcut})' if shortcut else '')
+        self.add_action('show_notes', 'Notes', '', tip, checkable=True, auto_toolbar=False, menu=tools,
+                        shortcut=shortcut)
         self.connect_action('show_notes', self.show_notes)
 
     def show_notes(self, show: bool = True) -> None:
