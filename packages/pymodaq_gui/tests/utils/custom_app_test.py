@@ -109,6 +109,22 @@ def test_quit_fun_closes_the_window(app):
     assert not app.mainwindow.isVisible()
 
 
+class TestFileEvents:
+    def test_the_files_of_an_app_are_announced_by_default(self, app):
+        assert app.h5saver.emit_file_events is True
+
+    def test_an_app_can_keep_its_files_unknown(self, qtbot):
+        class QuietApp(MyApp):
+            emit_file_events = False
+
+        main_window, quiet = make_app(qtbot, QuietApp)
+        try:
+            assert quiet.h5saver.emit_file_events is False
+        finally:
+            main_window.close()
+            main_window.deleteLater()
+
+
 class TestSnapshot:
     def test_default_widget_is_the_main_window(self, app):
         assert app.snapshot_widget() is app.mainwindow

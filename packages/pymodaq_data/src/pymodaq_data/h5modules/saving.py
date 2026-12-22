@@ -74,7 +74,7 @@ class H5SaverLowLevel(H5Backend):
         The file path
     """
 
-    def __init__(self, save_type: SaveType = 'scan', backend: str = None, emit_file_events: bool = True):
+    def __init__(self, save_type: SaveType = 'scan', backend: str = None, emit_file_events: bool = False):
         if backend is None:
             backend = config('data', 'data_saving', 'backend')[0]
         H5Backend.__init__(self, backend, emit_file_events)

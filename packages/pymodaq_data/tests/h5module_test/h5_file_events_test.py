@@ -49,7 +49,7 @@ def test_failing_action_does_not_stop_the_others(events):
 
 def test_written_file_is_notified_once_when_closed(backend_name, tmp_path, events):
     path = tmp_path / 'file.h5'
-    bck = backends.H5Backend(backend_name)
+    bck = backends.H5Backend(backend_name, emit_file_events=True)
     bck.open_file(path, 'w')
     assert events == [('opened', path)]
     bck.close_file()
@@ -58,8 +58,10 @@ def test_written_file_is_notified_once_when_closed(backend_name, tmp_path, event
     assert len(events) == 2
 
 
-def test_temporary_file_is_not_notified(backend_name, tmp_path, events):
-    bck = backends.H5Backend(backend_name, emit_file_events=False)
+def test_file_is_not_notified_unless_asked(backend_name, tmp_path, events):
+    """Temporary files, among others, are never announced: only the files of the experiment ask for it"""
+    bck = backends.H5Backend(backend_name)
+    assert bck.emit_file_events is False
     bck.open_file(tmp_path / 'temp.h5', 'w')
     bck.close_file()
     assert events == []
@@ -67,12 +69,12 @@ def test_temporary_file_is_not_notified(backend_name, tmp_path, events):
 
 def test_file_opened_to_read_is_not_notified(backend_name, tmp_path, events):
     path = tmp_path / 'file.h5'
-    bck = backends.H5Backend(backend_name)
+    bck = backends.H5Backend(backend_name, emit_file_events=True)
     bck.open_file(path, 'w')
     bck.close_file()
     events.clear()
 
-    reader = backends.H5Backend(backend_name)
+    reader = backends.H5Backend(backend_name, emit_file_events=True)
     reader.open_file(path, 'r')
     reader.close_file()
     assert events == []
@@ -82,7 +84,7 @@ def test_file_kept_open_is_not_notified_as_closed(tmp_path, events):
     if 'h5py' not in backends.backends_available:
         pytest.skip('h5py is needed for SWMR')
     path = tmp_path / 'file.h5'
-    bck = backends.H5Backend('h5py')
+    bck = backends.H5Backend('h5py', emit_file_events=True)
     bck.open_file(path, 'w', swmr_mode=True)
     bck._swmr_enabled = True
     bck.finalize_swmr(keep_open=True)

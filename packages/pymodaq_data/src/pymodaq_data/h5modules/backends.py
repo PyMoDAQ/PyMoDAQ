@@ -623,14 +623,16 @@ class Attributes(object):
 
 
 class H5Backend:
-    def __init__(self, backend='tables', emit_file_events: bool = True):
+    def __init__(self, backend='tables', emit_file_events: bool = False):
         """
         Parameters
         ----------
         backend: str
             'tables', 'h5py' or 'h5pyd'
         emit_file_events: bool
-            False for a temporary file nobody else should know about (see :class:`H5FileEvents`)
+            True for a file of the experiment: its opening and closing are announced to the actions of
+            :class:`H5FileEvents` (copy of the closed files, notes, ...). False (default) for any other file,
+            temporary ones for instance
         """
 
         self._h5file = None
@@ -726,7 +728,7 @@ class H5Backend:
 
     def _notifies_file_events(self) -> bool:
         """Only the files opened to write are of interest of the file events, and not the ones
-        of a remote HSDS server nor the temporary ones (:attr:`emit_file_events` is False)"""
+        of a remote HSDS server nor the files that did not ask for it (:attr:`emit_file_events` is False)"""
         return self.emit_file_events and self._file_mode not in (None, 'r') and self.backend != 'h5pyd'
 
     def _open_file(self, fullpathname, mode='r', title='PyMoDAQ file', swmr_mode=False, **kwargs):

@@ -1349,8 +1349,7 @@ class DAQScan(CustomExt):
             except Exception as e:
                 logger.exception(str(e))
 
-        # a temporary file for the live plots: not a file of the experiment
-        self.h5temp = H5Saver(emit_file_events=False)
+        self.h5temp = H5Saver()  # a temporary file for the live plots: not announced, as it is not a file of the experiment
         self.temp_path = tempfile.TemporaryDirectory(prefix='pymo')
         addhoc_file_path = Path(self.temp_path.name).joinpath('temp_data.h5')
         self.h5temp.init_file(custom_naming=True, addhoc_file_path=addhoc_file_path)

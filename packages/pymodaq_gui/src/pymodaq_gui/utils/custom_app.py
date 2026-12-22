@@ -127,6 +127,7 @@ class CustomApp(QObject, ActionManager, ParameterManager):
     log_signal = QtCore.Signal(str)
     _note_signal = QtCore.Signal(object)  # NoteInfo: the notes are written in the thread of the app
     show_h5file_statusbar_widgets = False
+    emit_file_events = True  # the h5 files of the app are files of the experiment: announced to the H5FileEvents
     add_notes_to_tools_menu = True  # add the action showing the Notes of the experimenter to the Tools menu
     show_workflow_actions = False
 

@@ -179,7 +179,7 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         ]},
     ]
 
-    def __init__(self, save_type='scan', backend: str = None, emit_file_events: bool = True):
+    def __init__(self, save_type='scan', backend: str = None, emit_file_events: bool = False):
         """
 
         Parameters
@@ -187,7 +187,8 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         save_type (str): one of ['scan', 'detector', 'logger', 'custom']
         backend (str): either 'tables' for pytables backend, 'h5py' for h5py backends or 'h5pyd' for HSDS backend.
             Defaults to the first entry of config 'data_saving.backend'.
-        emit_file_events (bool): False for a temporary file nobody else should know about (see H5FileEvents)
+        emit_file_events (bool): True for a file of the experiment, announced to the actions of H5FileEvents (copy of
+            the closed files, ...). False by default: temporary files stay unknown
 
         See Also
         --------
