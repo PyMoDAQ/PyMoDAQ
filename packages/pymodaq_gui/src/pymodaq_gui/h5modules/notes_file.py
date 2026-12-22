@@ -3,7 +3,7 @@
 
 import logging
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_data.h5modules.note_events import NoteEvents, NoteInfo
@@ -37,14 +37,33 @@ class NotesFile:
             file.write(note.to_json() + '\n')
         return path
 
+    _on_result: Optional[Callable[[str], None]] = None
+
     @classmethod
-    def register(cls):
+    def register(cls, on_result: Optional[Callable[[str], None]] = None):
+        """Write every note from now on
+
+        Parameters
+        ----------
+        on_result: callable, optional
+            Called after each note with an empty text if the note was written, else with the error. It is called in
+            the thread of the sender of the note.
+        """
+        cls._on_result = on_result
         NoteEvents.register(cls.listener_name, cls._on_note)
 
     @classmethod
     def unregister(cls):
+        cls._on_result = None
         NoteEvents.unregister(cls.listener_name)
 
     @classmethod
     def _on_note(cls, note: NoteInfo):
-        cls.write(note)
+        try:
+            cls.write(note)
+        except Exception as e:
+            if cls._on_result is not None:
+                cls._on_result(str(e))
+            raise  # the registry logs it, as for any action
+        if cls._on_result is not None:
+            cls._on_result('')

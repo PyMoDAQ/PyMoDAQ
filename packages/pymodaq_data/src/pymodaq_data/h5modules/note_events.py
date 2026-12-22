@@ -71,7 +71,12 @@ NoteEvent = Callable[[NoteInfo], None]  # what an action calls: it receives the 
 
 @dataclasses.dataclass(frozen=True)
 class NoteListener:
-    """The function of an action, it can be None. It cannot be modified once created"""
+    """What a registered action does with the notes of the experimenter
+
+    Its only function, ``on_note``, receives the :class:`NoteInfo` of each note logged anywhere in the application
+    (a notes view, :meth:`CustomApp.log_note`, a script). It can be None for an action that does not care about the
+    notes. The listener is frozen so an action cannot be modified once registered: register it again to replace it.
+    """
     on_note: Optional[NoteEvent] = None
 
 

@@ -7,6 +7,8 @@ from typing import List, Tuple
 from qtpy import QtCore, QtGui, QtWidgets
 
 from pymodaq_data.h5modules.note_events import NoteInfo
+from pymodaq_gui.utils.status_palette import Status, StatusPalette
+from pymodaq_gui.utils.widgets.multistate_led import MultistateLED
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +38,7 @@ class NotesWidget(QtWidgets.QWidget):
             (manager.tags_changed, self._fill_tags),
             (manager.status_changed, self._update_status),
             (manager.message_changed, self._update_status),
+            (manager.journal_changed, self._update_journal_led),
             (manager.author_changed, self._show_author),
         ]
         for signal, slot in self._connections:
@@ -90,9 +93,14 @@ class NotesWidget(QtWidgets.QWidget):
         row.addWidget(self.log_button)
         layout.addLayout(row)
 
+        status_row = QtWidgets.QHBoxLayout()
+        self.journal_led = MultistateLED(states=StatusPalette.subset(Status.IDLE, Status.CRITICAL), size=12)
+        status_row.addWidget(self.journal_led)
         self.status_label = QtWidgets.QLabel()
         self.status_label.setWordWrap(True)
-        layout.addWidget(self.status_label)
+        status_row.addWidget(self.status_label, 1)
+        layout.addLayout(status_row)
+        self._update_journal_led()
 
         for key in ('Ctrl+Return', 'Ctrl+Enter'):
             shortcut = QtGui.QShortcut(QtGui.QKeySequence(key), self.text_edit)
@@ -165,6 +173,13 @@ class NotesWidget(QtWidgets.QWidget):
         self.log_button.setToolTip('' if has_author else 'Write your name in the Author field first')
 
     # status
+    def _update_journal_led(self, *args):
+        """Green while the daily journal takes the notes, red with the error as tooltip if it does not"""
+        error = self.manager.journal_error
+        self.journal_led.set_state(Status.CRITICAL if error else Status.IDLE)
+        self.journal_led.setToolTip(f'The note could not be written in the daily journal: {error}' if error
+                                    else 'The notes are written in the daily journal')
+
     def _update_status(self, *args):
         message = self.manager.message
         if message:

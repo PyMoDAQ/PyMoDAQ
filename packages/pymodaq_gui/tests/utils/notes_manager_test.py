@@ -317,3 +317,25 @@ class TestAuthor:
         assert NoteInfo.from_json(note.to_json()).author == 'Ada'
         assert NoteInfo.from_json('{"text": "old", "tag": "", "groups": [], "time": "2026-12-10T10:00:00.000+01:00"}'
                                   ).author == ''  # notes written before the author existed
+
+
+class TestJournal:
+    def test_the_manager_knows_when_the_journal_fails(self, manager, monkeypatch, tmp_path, qtbot):
+        def failing(base_dir=None):
+            raise OSError('disk full')
+        monkeypatch.setattr(NotesFile, 'file_path', staticmethod(failing))
+        with qtbot.waitSignal(manager.journal_changed):
+            manager.log_note('lost')
+        assert manager.journal_error == 'disk full'
+        monkeypatch.setattr(NotesFile, 'file_path', staticmethod(lambda base_dir=None: tmp_path / 'n.jsonl'))
+        with qtbot.waitSignal(manager.journal_changed):
+            manager.log_note('kept')
+        assert manager.journal_error == ''
+
+    def test_the_widget_shows_it(self, manager, monkeypatch, qtbot):
+        widget = NotesWidget(manager=manager)
+        qtbot.addWidget(widget)
+        assert widget.journal_led.get_state() == 'idle'
+        manager._set_journal_error('disk full')
+        assert widget.journal_led.get_state() == 'critical'
+        assert 'disk full' in widget.journal_led.toolTip()

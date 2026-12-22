@@ -32,3 +32,18 @@ class TestNotesFile:
         finally:
             NotesFile.unregister()
         assert json.loads((tmp_path / 'n.jsonl').read_text().splitlines()[0])['text'] == 'hello'
+
+    def test_failure_of_the_journal_is_reported(self, tmp_path, monkeypatch):
+        results = []
+
+        def failing(base_dir=None):
+            raise OSError('disk full')
+        monkeypatch.setattr(NotesFile, 'file_path', staticmethod(failing))
+        NotesFile.register(results.append)
+        try:
+            NoteEvents.notify_note(NoteInfo(text='lost'))  # the registry logs the error, nothing is raised
+            monkeypatch.setattr(NotesFile, 'file_path', staticmethod(lambda base_dir=None: tmp_path / 'n.jsonl'))
+            NoteEvents.notify_note(NoteInfo(text='kept'))
+        finally:
+            NotesFile.unregister()
+        assert results == ['disk full', '']

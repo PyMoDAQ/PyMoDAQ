@@ -51,9 +51,11 @@ class NotesManager(QtCore.QObject, metaclass=_QObjectSingleton):
     status_changed = QtCore.Signal()  # a file was opened/closed or a saving started/ended
     message_changed = QtCore.Signal(str)  # an error to show, an empty text clears it
     author_changed = QtCore.Signal(str)
+    journal_changed = QtCore.Signal(str)  # the daily journal did not accept a note (the error), or accepts again ('')
 
     _note_event = QtCore.Signal(object)  # NoteInfo
     _status_event = QtCore.Signal()
+    _journal_event = QtCore.Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -61,16 +63,18 @@ class NotesManager(QtCore.QObject, metaclass=_QObjectSingleton):
         self._savings: Dict[str, SavingInfo] = {}
         self._files: List[Path] = []
         self._message = ''
+        self._journal_error = ''
         self._draft: Tuple[str, str] = ('', NO_TAG)  # the text and the tag typed in a view that was closed
         self._views: Dict[object, 'NotesView'] = {}
         self._author = self.preferences_author()
 
         self._note_event.connect(self._add_note)
         self._status_event.connect(self.status_changed)
+        self._journal_event.connect(self._set_journal_error)
         NoteEvents.register(self.listener_name, self._on_note)
         SavingEvents.register(self.listener_name, self._on_saving_started, self._on_saving_ended)
         H5FileEvents.register(self.listener_name, on_closed=self._on_file_closed, on_opened=self._on_file_opened)
-        NotesFile.register()
+        NotesFile.register(self._journal_event.emit)  # may come from a thread: the signal queues it
 
     @classmethod
     def existing(cls) -> Optional['NotesManager']:
@@ -187,6 +191,16 @@ class NotesManager(QtCore.QObject, metaclass=_QObjectSingleton):
         if text != self._message:
             self._message = text
             self.message_changed.emit(text)
+
+    @property
+    def journal_error(self) -> str:
+        """Why the last note could not be written in the daily journal, empty if it could"""
+        return self._journal_error
+
+    def _set_journal_error(self, error: str):
+        if error != self._journal_error:
+            self._journal_error = error
+            self.journal_changed.emit(error)
 
     @property
     def savings(self) -> List[SavingInfo]:
