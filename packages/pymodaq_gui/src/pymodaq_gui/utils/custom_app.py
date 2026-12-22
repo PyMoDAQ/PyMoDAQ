@@ -403,12 +403,13 @@ class CustomApp(QObject, ActionManager, ParameterManager):
         from pymodaq_gui.utils.notes_manager import NotesManager
         NotesManager().show_view(self, show)
 
-    def log_note(self, text: str, tag: str = '') -> NoteInfo:
+    def log_note(self, text: str, tag: str = '', author: Optional[str] = None) -> NoteInfo:
         """Log a note: it is written in the ``Logger`` array of the open h5 files and sent to the journal
 
         This is the same as pressing "Log note" in the Notes dock: the note is sent to the :class:`NoteEvents`, so every
         listener gets it (the apps for their h5 file, the local notes file, a notebook gateway...). The note is linked
-        to the saving of this app, if one is running.
+        to the saving of this app, if one is running. The author is the one of the notes manager (the user name of the
+        preferences, or the one given in a notes widget) unless ``author`` is given.
 
         Returns
         -------
@@ -416,7 +417,10 @@ class CustomApp(QObject, ActionManager, ParameterManager):
             the note that was sent
         """
         saving_id = self.current_saving_id()
-        note = NoteInfo(text=text, tag=tag, groups=(saving_id,) if saving_id else ())
+        if author is None:
+            from pymodaq_gui.utils.notes_manager import NotesManager
+            author = NotesManager().author
+        note = NoteInfo(text=text, tag=tag, groups=(saving_id,) if saving_id else (), author=author)
         NoteEvents.notify_note(note)
         return note
 

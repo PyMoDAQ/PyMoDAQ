@@ -19,8 +19,11 @@ class FakeConfig:
     def __init__(self):
         self.tags = ['good', 'bad']
         self.fail = False
+        self.user = 'Ada'
 
     def __call__(self, *keys):
+        if keys == ('utils', 'user', 'name'):
+            return self.user
         return list(self.tags)
 
     def __setitem__(self, keys, value):
@@ -242,3 +245,48 @@ class TestNotesViews:
             assert not app.has_action('show_notes')
         finally:
             app.quit_fun()
+
+
+class TestAuthor:
+    def test_author_of_the_preferences_signs_the_notes(self, manager):
+        assert manager.author == 'Ada'
+        assert manager.log_note('a note').author == 'Ada'
+        assert [n.author for n in manager.notes] == ['Ada']
+
+    def test_unknown_user_name_is_no_author(self, qtbot, fake_config, tmp_path, monkeypatch):
+        monkeypatch.setattr(NotesFile, 'file_path', staticmethod(lambda base_dir=None: tmp_path / 'notes.jsonl'))
+        fake_config.user = notes_manager.NO_USER_NAMES[0]
+        if NotesManager.existing() is not None:
+            NotesManager.existing().close()
+        manager = NotesManager()
+        try:
+            assert manager.author == ''
+            widget = NotesWidget(manager=manager)
+            qtbot.addWidget(widget)
+            assert not widget.log_button.isEnabled()
+            widget.text_edit.setPlainText('no author yet')
+            widget.log_note()
+            assert manager.notes == []
+            widget.author_edit.setText('Grace')  # typed, the field not left yet
+            widget.log_note()
+            assert [(n.text, n.author) for n in manager.notes] == [('no author yet', 'Grace')]
+            assert widget.log_button.isEnabled()
+        finally:
+            manager.close()
+
+    def test_changed_in_a_widget_for_the_session_only(self, qtbot, manager, fake_config):
+        first, second = NotesWidget(manager=manager), NotesWidget(manager=manager)
+        qtbot.addWidget(first)
+        qtbot.addWidget(second)
+        first.author_edit.setText('Grace')
+        first.author_edit.editingFinished.emit()
+        assert manager.author == 'Grace' and second.author_edit.text() == 'Grace'  # the views agree
+        assert manager.log_note('by a guest').author == 'Grace'
+        assert fake_config.user == 'Ada'  # the preferences are not changed
+        assert 'Grace' in NotesWidget.note_markdown(manager.notes[-1])
+
+    def test_author_is_kept_in_the_json_of_the_note(self):
+        note = NoteInfo(text='a note', author='Ada')
+        assert NoteInfo.from_json(note.to_json()).author == 'Ada'
+        assert NoteInfo.from_json('{"text": "old", "tag": "", "groups": [], "time": "2026-12-10T10:00:00.000+01:00"}'
+                                  ).author == ''  # notes written before the author existed

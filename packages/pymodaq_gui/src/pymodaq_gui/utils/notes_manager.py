@@ -21,6 +21,7 @@ from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTit
 
 logger = logging.getLogger(__name__)
 config = Config()
+NO_USER_NAMES = ('User name', 'unknown_user')  # the template value, and the one of an unknown login (utils config)
 
 NO_TAG = ''
 VIEW_TITLE = 'Notes'
@@ -49,6 +50,7 @@ class NotesManager(QtCore.QObject, metaclass=_QObjectSingleton):
     tags_changed = QtCore.Signal()
     status_changed = QtCore.Signal()  # a file was opened/closed or a saving started/ended
     message_changed = QtCore.Signal(str)  # an error to show, an empty text clears it
+    author_changed = QtCore.Signal(str)
 
     _note_event = QtCore.Signal(object)  # NoteInfo
     _status_event = QtCore.Signal()
@@ -61,6 +63,7 @@ class NotesManager(QtCore.QObject, metaclass=_QObjectSingleton):
         self._message = ''
         self._draft: Tuple[str, str] = ('', NO_TAG)  # the text and the tag typed in a view that was closed
         self._views: Dict[object, 'NotesView'] = {}
+        self._author = self.preferences_author()
 
         self._note_event.connect(self._add_note)
         self._status_event.connect(self.status_changed)
@@ -90,14 +93,42 @@ class NotesManager(QtCore.QObject, metaclass=_QObjectSingleton):
         """All the notes of the session, from any source"""
         return list(self._notes)
 
-    def log_note(self, text: str, tag: str = NO_TAG) -> Optional[NoteInfo]:
+    # the author
+    @staticmethod
+    def preferences_author() -> str:
+        """The user name of the preferences (the login of the computer user when the preferences were created), empty if
+        it is unknown"""
+        try:
+            name = str(config('utils', 'user', 'name')).strip()
+        except Exception:
+            return ''
+        return '' if name in NO_USER_NAMES else name
+
+    @property
+    def author(self) -> str:
+        """Who writes the notes of this session: the user name of the preferences, or the one given in a notes widget
+
+        Changing it does not change the preferences: it lasts until the application is closed.
+        """
+        return self._author
+
+    @author.setter
+    def author(self, name: str):
+        name = name.strip()
+        if name != self._author:
+            self._author = name
+            self.author_changed.emit(name)
+
+    def log_note(self, text: str, tag: str = NO_TAG, author: Optional[str] = None) -> Optional[NoteInfo]:
         """Send a note to every listener: the apps (h5 files), the local notes file, a notebook gateway...
 
-        It is linked to the savings that are running. Nothing is done for an empty text.
+        It is linked to the savings that are running and signed by the author of the session (unless ``author`` is
+        given). Nothing is done for an empty text.
         """
         if not text.strip():
             return None
-        note = NoteInfo(text=text, tag=tag, groups=tuple(s.group_path for s in self._savings.values()))
+        note = NoteInfo(text=text, tag=tag, groups=tuple(s.group_path for s in self._savings.values()),
+                        author=self._author if author is None else author)
         NoteEvents.notify_note(note)  # this manager gets it back as every listener, and adds it to the history
         return note
 

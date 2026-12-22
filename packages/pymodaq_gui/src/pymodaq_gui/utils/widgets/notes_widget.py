@@ -36,10 +36,12 @@ class NotesWidget(QtWidgets.QWidget):
             (manager.tags_changed, self._fill_tags),
             (manager.status_changed, self._update_status),
             (manager.message_changed, self._update_status),
+            (manager.author_changed, self._show_author),
         ]
         for signal, slot in self._connections:
             signal.connect(slot)
         self._fill_tags()
+        self._show_author()
         self._refresh_history()
         self._update_status()
 
@@ -61,6 +63,16 @@ class NotesWidget(QtWidgets.QWidget):
         self.text_edit = QtWidgets.QPlainTextEdit()
         self.text_edit.setPlaceholderText('Write a note (Ctrl+Enter to log it)')
         layout.addWidget(self.text_edit, stretch=1)
+
+        author_row = QtWidgets.QHBoxLayout()
+        author_row.addWidget(QtWidgets.QLabel('Author:'))
+        self.author_edit = QtWidgets.QLineEdit()
+        self.author_edit.setPlaceholderText('Who writes? (the user name of the preferences is the default)')
+        self.author_edit.setToolTip('Author of the notes. Change it if somebody else than the user of the computer '
+                                    'is taking the notes: this lasts until the application is closed')
+        self.author_edit.editingFinished.connect(self._author_edited)
+        author_row.addWidget(self.author_edit, stretch=1)
+        layout.addLayout(author_row)
 
         row = QtWidgets.QHBoxLayout()
         self.tag_combo = QtWidgets.QComboBox()
@@ -136,6 +148,22 @@ class NotesWidget(QtWidgets.QWidget):
         if menu.exec(self.tag_combo.mapToGlobal(pos)) is action:
             self.remove_tag(tag)
 
+    # author
+    def _show_author(self, *args):
+        if self.author_edit.text() != self.manager.author:
+            self.author_edit.setText(self.manager.author)
+        self._update_log_button()
+
+    def _author_edited(self):
+        self.manager.author = self.author_edit.text()
+        self._update_log_button()
+
+    def _update_log_button(self):
+        """A note needs an author: until one is given (the preferences still hold the default name) nothing is logged"""
+        has_author = bool(self.manager.author)
+        self.log_button.setEnabled(has_author)
+        self.log_button.setToolTip('' if has_author else 'Write your name in the Author field first')
+
     # status
     def _update_status(self, *args):
         message = self.manager.message
@@ -151,7 +179,8 @@ class NotesWidget(QtWidgets.QWidget):
     # notes
     def log_note(self):
         text, tag = self.draft()
-        if not text.strip():
+        self._author_edited()  # the name being typed counts even if the field was not left
+        if not text.strip() or not self.manager.author:
             return
         try:
             note = self.manager.log_note(text, tag)
@@ -165,8 +194,9 @@ class NotesWidget(QtWidgets.QWidget):
     @staticmethod
     def note_markdown(note: NoteInfo) -> str:
         tag = f' `{note.tag}`' if note.tag else ''
+        author = f' {note.author}' if note.author else ''
         groups = f'\n\n*{", ".join(note.groups)}*' if note.groups else ''
-        return f'**{note.time}**{tag}\n\n{note.text}{groups}'
+        return f'**{note.time}**{author}{tag}\n\n{note.text}{groups}'
 
     def _refresh_history(self):
         self.history.setMarkdown('\n\n---\n\n'.join(self.note_markdown(n) for n in self.manager.notes))

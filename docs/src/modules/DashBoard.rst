@@ -151,6 +151,8 @@ floating window (and attaches it again), and the cross closes it.
    next note is typed, its tag and the *Log note* button.
 
 * Type your comment in the lower text box. It is kept exactly as typed, you can use Markdown if you like.
+* The **Author** field shows the user name of the preferences. Change it if somebody else than the user of the
+  computer is taking the notes: the change lasts until the application is closed and every Notes panel follows it.
 * Optionally choose a **tag** in the list. The **+** button adds a tag to the list, a right click on the selected tag
   removes it. The tags are kept in the preferences (``notes`` section of the ``pymodaq_gui`` configuration).
 * Press **Log note** (or ``Ctrl+Enter``). The note gets the current time and cannot be modified afterwards. The text

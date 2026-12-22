@@ -37,12 +37,15 @@ class NoteInfo:
         An optional short word qualifying the note (good, bad, to redo...), empty if there is none
     groups: tuple of str
         The paths of the groups of the savings that were running when the note was logged, empty if none was
+    author: str
+        Who wrote the note (the user name of the preferences unless it was changed in the notes widget), empty if unknown
     time: str
         ISO 8601 time with the offset to UTC, taken when the note was logged (not when it is written or sent)
     """
     text: str
     tag: str = ''
     groups: Tuple[str, ...] = ()
+    author: str = ''
     time: str = dataclasses.field(default_factory=iso_now_ms)
 
     def __post_init__(self):

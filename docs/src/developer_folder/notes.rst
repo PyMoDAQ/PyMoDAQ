@@ -28,6 +28,9 @@ holds:
 * a text box (the text is kept exactly as typed, Markdown is not enforced),
 * a tag (chosen in a list, a plus button adds one, a right click on the selected tag removes it). The tags are kept in
   the ``[notes]`` section of the ``pymodaq_gui`` configuration,
+* the author, a field filled with the user name of the preferences (``[user]`` section of the ``pymodaq_utils``
+  configuration, the login of the computer user when it was created). It can be changed for the session, for instance
+  when somebody else is taking the notes; the preferences are not changed. No note is logged while it is empty,
 * the ``Log note`` button (or ``Ctrl+Enter``) and a line giving the number of open files and of running savings
   (the details are in its tooltip: the notes go to every open file and are linked to the running savings). The line
   turns red to tell an error, for instance when the tags cannot be saved in the preferences.
@@ -37,7 +40,7 @@ Each press of the button makes one note, that cannot be modified afterwards.
 What a note is
 --------------
 
-A note is a :class:`~pymodaq_data.h5modules.note_events.NoteInfo`, a frozen dataclass with the text, a tag, the time
+A note is a :class:`~pymodaq_data.h5modules.note_events.NoteInfo`, a frozen dataclass with the text, a tag, the author, the time
 (ISO 8601 with the offset to UTC, taken when the button is pressed) and ``groups``: the paths of the groups of the
 savings that were running at that moment (an empty tuple if none, see :ref:`saving_events_flow`).
 
@@ -63,5 +66,6 @@ thread of the sender.
   are organised.
 * Your own listener can be registered with ``NoteEvents.register(name, on_note)``.
 
-From the code of an extension, ``CustomApp.log_note(text, tag='')`` does the same as the "Log note" button: it sends
-the note to the registry, linked to the saving of the app if one is running.
+From the code of an extension, ``CustomApp.log_note(text, tag='', author=None)`` does the same as the "Log note" button: it sends
+the note to the registry, linked to the saving of the app if one is running and signed by the author of the session
+(or by ``author`` if it is given).
