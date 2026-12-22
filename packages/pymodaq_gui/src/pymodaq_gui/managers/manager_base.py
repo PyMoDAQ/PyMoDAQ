@@ -101,7 +101,6 @@ config = Config()
 
 
 class ManagerBase(CustomApp):
-    notes_shortcut = None  # Ctrl+N creates a new entry
 
     new_entry = QtCore.Signal(str)
     applied_entry = QtCore.Signal(str)
