@@ -212,6 +212,21 @@ class TestNotesDock:
         finally:
             shared_ui.quit_fun()
 
+    def test_the_journal_entry_is_once_in_the_tools_menu_of_the_menubar(self, init_qt):
+        """The window shell (SharedUI) must not add a second entry, two of them make the shortcut ambiguous"""
+        qtbot = init_qt
+        shared_ui, dashboard = create_load_dashboard()
+        qtbot.addWidget(shared_ui.mainwindow)
+        try:
+            tools = [a.menu() for a in dashboard.menubar.actions() if a.text() == 'Tools']
+            assert len(tools) == 1
+            entries = [a for a in tools[0].actions() if a.text() == 'Journal/Notes']
+            assert len(entries) == 1
+            assert entries[0].shortcut().toString() == 'Ctrl+J'
+            assert entries[0] is dashboard.get_action('show_notes')
+        finally:
+            shared_ui.quit_fun()
+
     def test_layout_loads_with_and_without_the_notes_dock(self, init_qt, tmp_path):
         import json
         qtbot = init_qt

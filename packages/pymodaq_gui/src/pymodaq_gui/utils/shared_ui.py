@@ -94,6 +94,7 @@ class SharedUI(CustomApp):
     """
 
     _help_dialog: QtWidgets.QDialog | None = None
+    add_notes_to_tools_menu = False  # the wrapped app has the entry of the Notes, not its window
 
     def __init__(self, widget: Union[QtWidgets.QMainWindow, QtWidgets.QWidget, DockArea],
                  show=True, title: str = None):

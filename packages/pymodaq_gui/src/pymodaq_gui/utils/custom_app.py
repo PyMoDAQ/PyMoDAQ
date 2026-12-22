@@ -407,13 +407,20 @@ class CustomApp(QObject, ActionManager, ParameterManager):
             else:
                 self.add_menu(tools, title, parent_menu=self.menubar)
         menu = self.get_menu(tools)
-        if any(action.text() == JOURNAL_ACTION_NAME for action in menu.actions()):
+        if any(action.text() == JOURNAL_ACTION_NAME for tools_menu in self._tools_menus() for action in tools_menu.actions()):
             return  # an app of the same window already gives access to the notes
         shortcut = self.notes_shortcut
         tip = 'Show/hide the Notes of the experiment' + (f' ({shortcut})' if shortcut else '')
         self.add_action('show_notes', JOURNAL_ACTION_NAME, '', tip, checkable=True, auto_toolbar=False, menu=tools,
                         shortcut=shortcut)
         self.connect_action('show_notes', self.show_notes)
+
+    def _tools_menus(self) -> List[QtWidgets.QMenu]:
+        """All the Tools menus of the window of the app: the one of the app and the ones of the apps sharing the window"""
+        title = MenuToolbarNames.TOOLS.capitalize()
+        menus = [self.get_menu(MenuToolbarNames.TOOLS)]
+        menus += [m for m in self.menubar.findChildren(QtWidgets.QMenu) if m.title() == title and m not in menus]
+        return menus
 
     def show_notes(self, show: bool = True) -> None:
         """Show or hide the Notes of the experimenter in this app (see :class:`NotesManager`)"""
