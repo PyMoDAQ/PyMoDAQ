@@ -28,6 +28,7 @@ except ModuleNotFoundError:
 from pymodaq_utils.config import GlobalConfig as Config
 
 from pymodaq_data.h5modules.data_saving import DataEnlargeableSaver
+from pymodaq_data.h5modules.saving_events import SavingEventsMixin
 
 from pymodaq_gui.plotting.data_viewers.viewer0D import Viewer0D
 from pymodaq_gui.plotting.data_viewers.viewer import ViewerDispatcher
@@ -385,6 +386,12 @@ class GenericOptimization(CustomExt):
     @h5saver.setter
     def h5saver(self, h5saver_temp: H5Saver):
         self._h5saver = h5saver_temp
+
+    @property
+    def saving_reporter(self):
+        """The saver itself: asking for it must not open a file, nor fail before the saver exists"""
+        saver = self._module_and_data_saver
+        return saver if isinstance(saver, SavingEventsMixin) else None
 
     @property
     def module_and_data_saver(self):
