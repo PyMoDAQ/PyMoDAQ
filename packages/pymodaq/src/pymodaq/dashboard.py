@@ -642,7 +642,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         experiment which names the file. Before any load, the file is the one of the selected experiment.
         """
         manager = self.experiment_manager
-        if manager.applied_entry_name is not None and not manager.is_loaded:
+        if manager.load_attempted and not manager.is_loaded:
             logger.warning('The layout is not saved: the experiment is not completely loaded')
             return
         self.save_layout_state(self.experiment_layout_file)
