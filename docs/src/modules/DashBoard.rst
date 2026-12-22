@@ -137,7 +137,7 @@ The metadata of a measurement are mostly written when it starts, when nobody kno
 out. The **Notes** panel lets you write a comment *while* the experiment is running, for instance "laser unstable
 since 14:10" or "sample moved", and keeps it with the data.
 
-Open it with **Tools / Journal** or with the shortcut **Ctrl+J** (it is closed by default; the extensions have the same entry in their *Tools* menu, and
+Open it with **Tools / Journal/Notes** or with the shortcut **Ctrl+J** (it is closed by default; the extensions have the same entry in their *Tools* menu, and
 all the windows show the same notes). It appears on the far left of the dashboard
 (:numref:`dashboard_notes_fig`). As for the ROIs panels, the button at the top right of its title detaches it into a
 floating window (and attaches it again), and the cross closes it.

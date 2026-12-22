@@ -16,7 +16,7 @@ all show the same history. The manager also registers the :class:`~pymodaq_gui.h
 Using the dock
 --------------
 
-The window is closed by default. Every ``CustomApp`` has a ``Tools > Journal`` action (the *Tools* menu has the title
+The window is closed by default. Every ``CustomApp`` has a ``Tools > Journal/Notes`` action (the *Tools* menu has the title
 of the one of ``SharedUI``, so they are merged). An app that does not want it sets the class attribute
 ``add_notes_to_tools_menu = False``. The action has the shortcut ``Ctrl+J`` in the window of the app, given by the
 class attribute ``notes_shortcut`` (``None`` for no shortcut). The window is a dock created on the far left of the dock area of the app when the

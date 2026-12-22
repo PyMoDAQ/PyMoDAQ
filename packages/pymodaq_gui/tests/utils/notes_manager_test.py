@@ -216,7 +216,7 @@ class TestNotesViews:
 
     def test_ctrl_j_is_the_shortcut_of_the_journal_action(self, host):
         action = host.get_action('show_notes')
-        assert action.text() == 'Journal'
+        assert action.text() == 'Journal/Notes'
         assert action.shortcut().toString() == 'Ctrl+J'
         assert 'Ctrl+J' in action.toolTip()
 
