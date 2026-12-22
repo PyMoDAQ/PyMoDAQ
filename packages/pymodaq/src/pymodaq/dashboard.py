@@ -32,11 +32,14 @@ from pymodaq_utils.enums import BaseEnum
 from pymodaq_gui.parameter import ParameterTree, Parameter
 from pymodaq_gui.utils import DockArea, Dock
 import pymodaq_gui.utils.layout as layout_mod
+from pymodaq_gui.utils.notes_manager import NotesManager
 from pymodaq_gui.parameter import utils as putils
 from pymodaq_gui.utils.custom_app import CustomApp
 from pymodaq_gui.utils.enums import MenuToolbarNames
 from pymodaq_gui.config import get_set_layout_path
 from pymodaq_gui.utils.widgets.window import make_window
+from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
+from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 
 from pymodaq.utils.managers.modules.modules_manager import ModulesManager
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
@@ -483,6 +486,12 @@ class DashBoard(CustomApp, LECOComponentMixin):
     #     self.remote_widget.setVisible(show)
     #     self.remote_widget.closeEvent = lambda event: self.set_action_checked('show_remote', False)
 
+    def _place_notes_dock(self):
+        """Put the Notes back on the far left of the dock area, if they are open (the docks were just moved)"""
+        manager = NotesManager.existing()
+        if manager is not None:
+            manager.place_view(self)
+
     def show_log_widget(self, show=True):
         self.logger_widget.setVisible(show)
         self.logger_widget.closeEvent = lambda event: self.set_action_checked('show_log_widget', False)
@@ -589,6 +598,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self.move_utils_docks()
             for dock, show in zip(utils_docks, shown):
                 dock.setVisible(show)
+            # a dock that is not part of the layout may have been added to the area by the restoration
+            self._place_notes_dock()
         except Exception as e:
             logger.exception(str(e))
 
@@ -679,6 +690,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
             self.rois_dock.setVisible(False)
             self.dockarea.moveDock(self.controls_dock, 'right', None)
             self.controls_dock.setVisible(False)
+            self._place_notes_dock()
         else:
             self.dockarea.addDock(self._docks_viewer[-1], "right", self._docks_viewer[-2])
 
@@ -708,6 +720,7 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.rois_dock.setVisible(False)
         self.dockarea.moveDock(self.controls_dock, position, None)
         self.controls_dock.setVisible(False)
+        self._place_notes_dock()
 
     def override_det_from_extension(self, overriden_grabbers: Sequence[str] = None):
         """(Experimental) If an extension adding detectors within the Dashboard need to,

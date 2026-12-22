@@ -109,6 +109,22 @@ def test_quit_fun_closes_the_window(app):
     assert not app.mainwindow.isVisible()
 
 
+class TestFileEvents:
+    def test_the_files_of_an_app_are_announced_by_default(self, app):
+        assert app.h5saver.emit_file_events is True
+
+    def test_an_app_can_keep_its_files_unknown(self, qtbot):
+        class QuietApp(MyApp):
+            emit_file_events = False
+
+        main_window, quiet = make_app(qtbot, QuietApp)
+        try:
+            assert quiet.h5saver.emit_file_events is False
+        finally:
+            main_window.close()
+            main_window.deleteLater()
+
+
 class TestSnapshot:
     def test_default_widget_is_the_main_window(self, app):
         assert app.snapshot_widget() is app.mainwindow
@@ -177,9 +193,15 @@ class TestSavingReporter:
         assert app.saving_reporter is None
         assert app.current_saving_id() is None
 
-    def test_reporter_is_the_saver_that_tells_the_savings(self, app, reporter):
+    def test_reporter_is_the_saver_that_tells_the_savings(self, app, reporter, monkeypatch):
         assert app.saving_reporter is reporter
+        monkeypatch.setattr(app.h5_manager, 'opened_h5saver', lambda: object())  # a file is open
         assert app.current_saving_id() == 'abc'
+
+    def test_no_saving_id_is_asked_without_an_open_file(self, app, reporter):
+        """Logging a note must not open nor create a file only to know the saving"""
+        assert app.h5_manager.opened_h5saver() is None
+        assert app.current_saving_id() is None
 
     def test_end_takes_the_picture_then_tells_the_saver(self, app, reporter, tmp_path):
         app.end_saving('abc')

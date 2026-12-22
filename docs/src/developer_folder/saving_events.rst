@@ -46,7 +46,10 @@ Text version of the diagram:
 
 * The h5 backend calls ``H5FileEvents.notify_opened(path)`` when a file is opened to write (in ``open_file``) and
   ``notify_closed(path)`` when it is closed for good. Files opened only to read, and the files of an HSDS server, send
-  nothing.
+  nothing. A saver only sends them if it was created with ``emit_file_events=True``, which is the case of the files of
+  the experiment: the saver of the ``H5Manager`` of every ``CustomApp`` (class attribute ``emit_file_events``, True by
+  default), and the savers of the viewers. A bare ``H5Saver()`` is silent, so a temporary file (the live plots of the
+  scan for instance) is never copied nor counted as an open file.
 * The ``ExtensionSaver`` calls ``SavingEvents.notify_started(info)`` when it creates the group of a saving and
   ``notify_ended(info)`` when the saving ends. It also announces the PNG picture of the saving as a closed file.
 * The copier registers itself in ``H5FileEvents`` when ``file_copy.py`` is imported (the h5 backends import it), so

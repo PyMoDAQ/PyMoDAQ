@@ -179,7 +179,7 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         ]},
     ]
 
-    def __init__(self, save_type='scan', backend: str = None):
+    def __init__(self, save_type='scan', backend: str = None, emit_file_events: bool = False):
         """
 
         Parameters
@@ -187,6 +187,8 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         save_type (str): one of ['scan', 'detector', 'logger', 'custom']
         backend (str): either 'tables' for pytables backend, 'h5py' for h5py backends or 'h5pyd' for HSDS backend.
             Defaults to the first entry of config 'data_saving.backend'.
+        emit_file_events (bool): True for a file of the experiment, announced to the actions of H5FileEvents (copy of
+            the closed files, ...). False by default: temporary files stay unknown
 
         See Also
         --------
@@ -194,7 +196,7 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         """
         if backend is None:
             backend = config('data', 'data_saving', 'backend')[0]
-        H5SaverLowLevel.__init__(self, save_type, backend)
+        H5SaverLowLevel.__init__(self, save_type, backend, emit_file_events)
         ParameterManager.__init__(self)
 
         self.current_scan_group = None
@@ -456,6 +458,20 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         return found_path
 
     @classmethod
+    def get_day_path(cls, base_dir, curr_date=None) -> Path:
+        """Return (and create if needed) the folder where the files of a given day are saved.
+
+        This is the single place that knows how the saving folders are organised, the other
+        files written next to the data (for instance the notes file) should use it.
+        """
+        base_dir = Path(base_dir)
+        base_dir.mkdir(parents=True, exist_ok=True)  # a note may be logged before any acquisition made the folder
+        if curr_date is None:
+            curr_date = datetime.date.today()
+        year_path = cls.find_part_in_path_and_subpath(base_dir, part=str(curr_date.year), create=True)
+        return cls.find_part_in_path_and_subpath(year_path, part=curr_date.strftime('%Y%m%d'), create=True)
+
+    @classmethod
     def set_current_scan_path(cls, base_dir, base_name='Scan', update_h5=False, next_scan_index=0,
                               create_scan_folder=False,
                               create_dataset_folder=True, curr_date=None, ind_dataset=None):
@@ -474,14 +490,9 @@ class H5SaverBase(H5SaverLowLevel, ParameterManager):
         -------
 
         """
-        base_dir = Path(base_dir)
         if curr_date is None:
             curr_date = datetime.date.today()
-
-        year_path = cls.find_part_in_path_and_subpath(base_dir, part=str(curr_date.year),
-                                                      create=True)  # create directory of the year if it doen't exist and return it
-        day_path = cls.find_part_in_path_and_subpath(year_path, part=curr_date.strftime('%Y%m%d'),
-                                                     create=True)  # create directory of the day if it doen't exist and return it
+        day_path = cls.get_day_path(base_dir, curr_date)
         dataset_base_name = curr_date.strftime('Dataset_%Y%m%d')
         dataset_paths = sorted([path for path in day_path.glob(dataset_base_name + "*"+".h5") if path.is_file()])
 

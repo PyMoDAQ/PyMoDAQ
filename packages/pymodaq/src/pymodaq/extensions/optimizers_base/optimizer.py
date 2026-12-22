@@ -28,6 +28,7 @@ except ModuleNotFoundError:
 from pymodaq_utils.config import GlobalConfig as Config
 
 from pymodaq_data.h5modules.data_saving import DataEnlargeableSaver
+from pymodaq_data.h5modules.saving_events import SavingEventsMixin
 
 from pymodaq_gui.plotting.data_viewers.viewer0D import Viewer0D
 from pymodaq_gui.plotting.data_viewers.viewer import ViewerDispatcher
@@ -365,10 +366,17 @@ class GenericOptimization(CustomExt):
         """ Here you can reimplement specific attributes"""
         self._base_name: str = 'Optimizer'  # base name used for naming the hdf5 file
 
+    def opened_h5saver(self):
+        """The saver of the optimizer if its file is open, None otherwise (the notes are written in this file)"""
+        if self._h5saver is not None and self._h5saver.isopen():
+            return self._h5saver
+        return None
+
     @property
     def h5saver(self):
         if self._h5saver is None:
-            self._h5saver = H5Saver(save_type='optimizer', backend=config('data', 'data_saving', 'backend')[0])
+            self._h5saver = H5Saver(save_type='optimizer', backend=config('data', 'data_saving', 'backend')[0],
+                                    emit_file_events=self.emit_file_events)
             self._h5saver.settings.child('base_name').setValue('Optimizer')
         if self._h5saver.h5_file is None:
             self._h5saver.init_file(update_h5=True)
@@ -379,6 +387,12 @@ class GenericOptimization(CustomExt):
     @h5saver.setter
     def h5saver(self, h5saver_temp: H5Saver):
         self._h5saver = h5saver_temp
+
+    @property
+    def saving_reporter(self):
+        """The saver itself: asking for it must not open a file, nor fail before the saver exists"""
+        saver = self._module_and_data_saver
+        return saver if isinstance(saver, SavingEventsMixin) else None
 
     @property
     def module_and_data_saver(self):

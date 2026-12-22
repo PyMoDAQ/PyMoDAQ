@@ -12,7 +12,7 @@ from dateutil import parser
 from numbers import Number
 import os
 from pathlib import Path
-from typing import Union, Iterable
+from typing import Union, Iterable, Optional
 
 
 import numpy as np
@@ -28,12 +28,16 @@ from pymodaq_utils.warnings import deprecation_msg
 
 from .backends import (H5Backend, backends_available, SaveType, InvalidSave, InvalidExport,
                        Node, GroupType, InvalidDataDimension, InvalidScanType,
-                       GROUP, VLARRAY, snapshot_path)
+                       GROUP, VLARRAY, EARRAY, snapshot_path)
+from .note_events import NoteInfo
 from . import browsing
 
 
 config = Config()
 logger = set_logger(get_module_name(__file__))
+
+LOGGER_NAME = 'Logger'  # the enlargeable array of strings of the raw group, see H5SaverLowLevel.get_set_logger
+LOGGER_TIME_NAME = 'Logger_time'  # its time axis, see H5SaverLowLevel.get_set_logger_time
 
 
 class FileType(BaseEnum):
@@ -70,10 +74,10 @@ class H5SaverLowLevel(H5Backend):
         The file path
     """
 
-    def __init__(self, save_type: SaveType = 'scan', backend: str = None):
+    def __init__(self, save_type: SaveType = 'scan', backend: str = None, emit_file_events: bool = False):
         if backend is None:
             backend = config('data', 'data_saving', 'backend')[0]
-        H5Backend.__init__(self, backend)
+        H5Backend.__init__(self, backend, emit_file_events)
 
         self.save_type = enum_checker(SaveType, save_type)
 
@@ -283,7 +287,8 @@ class H5SaverLowLevel(H5Backend):
             where = self.raw_group
         if isinstance(where, Node):
             where = where.node
-        logger = 'Logger'
+        logger = LOGGER_NAME
+        self._logger_where = where
         if logger not in list(self.get_children(where)):
             # check if logger node exist
             self._logger_array = self.add_string_array(where, logger)
@@ -292,8 +297,97 @@ class H5SaverLowLevel(H5Backend):
             self._logger_array = self.get_node(where, name=logger)
         return self._logger_array
 
-    def add_log(self, msg):
-        self._logger_array.append(msg)
+    def add_log(self, msg, time: Optional[float] = None):
+        """Append an ordinary log entry, with its time in the time axis of the logger (see
+        :meth:`get_set_logger_time`), so every entry of the logger has a time
+
+        Parameters
+        ----------
+        msg: str
+            The text of the log entry
+        time: float, optional
+            Time of the entry in seconds since the epoch (UTC), now by default
+        """
+        if time is None:
+            time = datetime.datetime.now(datetime.timezone.utc).timestamp()
+        where = getattr(self, '_logger_where', None)
+        logger_array = self.get_set_logger(where)
+        time_array = self._get_logger_time_if_possible(where)
+        logger_array.append(msg)
+        if time_array is not None:
+            time_array.append(np.array([time]))
+
+    def _get_logger_time_if_possible(self, where: Node = None) -> Optional[EARRAY]:
+        """The time axis of the logger, None if it does not exist and cannot be created: no dataset can be
+        created once SWMR is active. The entry is then written without its time (the time of a note is also in its
+        JSON text), and the axis is completed with NaN if the file is opened again later"""
+        if self.is_swmr_active:
+            group = self.raw_group if where is None else where
+            group = group.node if isinstance(group, Node) else group
+            if LOGGER_TIME_NAME not in list(self.get_children(group)):
+                return None
+        return self.get_set_logger_time(where)
+
+    def get_set_logger_time(self, where: Node = None) -> EARRAY:
+        """ Retrieve or create (if absent) the time axis of the logger array
+
+        It is an enlargeable array of floats, next to the logger array, that holds the time of each entry (see
+        :meth:`add_note`) in seconds since the epoch (UTC). If the logger array already holds entries without time (a
+        file written by an older version), they get NaN.
+
+        Parameters
+        ----------
+        where: node
+            location of the logger array, the raw group by default
+
+        Returns
+        -------
+        EARRAY
+            enlargeable array of floats, of the same length as the logger array
+        """
+        if where is None:
+            where = self.raw_group
+        if isinstance(where, Node):
+            where = where.node
+        if LOGGER_TIME_NAME not in list(self.get_children(where)):
+            array = self.add_array(where, LOGGER_TIME_NAME, DataType['axis'], array_type=np.float64,
+                                   enlargeable=True, data_dimension=DataDim['Data1D'],
+                                   title='time of the entries of the Logger',
+                                   metadata=dict(label='time', units='s', index=0, offset=0., scaling=1.,
+                                                 distribution='spread', spread_order=0, size=0,
+                                                 origin='seconds since the epoch (UTC)',
+                                                 axis_of=LOGGER_NAME))
+            n_without_time = len(self.get_set_logger(where))
+            if n_without_time > 0:
+                array.append(np.full((n_without_time,), np.nan), expand=False)  # one value per old entry
+        else:
+            array = self.get_node(where, name=LOGGER_TIME_NAME)
+            n_missing = len(self.get_set_logger(where)) - len(array)
+            if n_missing > 0:  # entries written without their time (interrupted write, older version): no time known
+                array.append(np.full((n_missing,), np.nan), expand=False)
+        return array
+
+    def add_note(self, note: NoteInfo):
+        """ Add a note of the experimenter to the logger array, with its time in the time axis of the logger
+
+        The note is one entry of the logger array, a JSON text (see :meth:`NoteInfo.to_json`), and its time, in seconds
+        since the epoch (UTC), is added at the same position of the time axis of the logger (see
+        :meth:`get_set_logger_time`). Both arrays are created if they are absent.
+
+        Parameters
+        ----------
+        note: NoteInfo
+            The note to write
+        """
+        previous = (getattr(self, '_logger_where', None), getattr(self, '_logger_array', None))
+        try:
+            logger_array = self.get_set_logger()
+            time_array = self._get_logger_time_if_possible()
+            logger_array.append(note.to_json())
+            if time_array is not None:
+                time_array.append(np.array([note.epoch]))
+        finally:  # a note goes to the raw group, whatever group the next ordinary log entry was set to
+            self._logger_where, self._logger_array = previous
 
     def add_string_array(self, where, name, title='', metadata=dict([])):
         array = self.create_vlarray(where, name, dtype='string', title=title)

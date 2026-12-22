@@ -668,7 +668,7 @@ class DAQ_Viewer(ParameterControlModule):
         """
         if path is not None:
             path = Path(path)
-        h5saver = H5Saver(save_type='detector')
+        h5saver = H5Saver(save_type='detector', emit_file_events=True)  # a file of the experiment
         h5saver.init_file(update_h5=True, custom_naming=False, addhoc_file_path=path)
         # a saver of its own: replacing module_and_data_saver here used to break an
         # ongoing continuous save, which kept appending to this closed one-shot file

@@ -345,7 +345,8 @@ class ControlModule(QObject):
     @property
     def h5saver(self):
         if self._h5saver is None:
-            self._h5saver = H5Saver(backend=config('data', 'data_saving', 'backend')[0])
+            # the files of a control module are files of the experiment: they are announced to the H5FileEvents
+            self._h5saver = H5Saver(backend=config('data', 'data_saving', 'backend')[0], emit_file_events=True)
         if self._h5saver.h5_file is None:
             self._h5saver.init_file(update_h5=True)
         if not self._h5saver.isopen():
@@ -763,7 +764,7 @@ class ParameterControlModule(ParameterManager, LECOComponentMixin, ControlModule
     def setup_continuous_saving(self, init: bool = True):
         """Create the continuous-saving H5Saver the first time saving is enabled"""
         if init and self._h5saver_continuous is None:
-            self._h5saver_continuous = H5Saver(save_type=self._continuous_save_type)
+            self._h5saver_continuous = H5Saver(save_type=self._continuous_save_type, emit_file_events=True)
             # connected once only: reconnecting on every enable stacked up connections,
             # each one opening its own file on the next enable
             self._h5saver_continuous.settings.child('do_save').sigValueChanged.connect(

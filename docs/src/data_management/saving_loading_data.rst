@@ -74,7 +74,9 @@ A copy that fails is logged and the file is kept in a small file of the configur
 Other code can react to the files written by PyMoDAQ with the registry of file events
 (:class:`~pymodaq_data.h5modules.h5_file_events.H5FileEvents`): an action is called when a file is opened to write and when
 it is really closed (not when the file is kept open by ``finalize_swmr(keep_open=True)``). Files opened only to read, and
-the files of an HSDS server, do not trigger them. The copy is one of these actions, named ``copy``.
+the files of an HSDS server, do not trigger them, nor does a saver created without ``emit_file_events=True`` (the default),
+so temporary files stay unknown. The savers of the experiment files (the extensions, through the class attribute
+``CustomApp.emit_file_events``, and the viewers) ask for it. The copy is one of these actions, named ``copy``.
 
 
 .. _saving_events:

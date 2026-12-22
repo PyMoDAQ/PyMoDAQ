@@ -200,7 +200,9 @@ class DAQ_Logger(CustomExt):
 
             if not self.logger.init_logger(settings_str):
                 return False
-            logger.addHandler(self.logger.get_handler())
+            handler = self.logger.get_handler()
+            if handler is not None:
+                logger.addHandler(handler)
             return True
         else:
             return False

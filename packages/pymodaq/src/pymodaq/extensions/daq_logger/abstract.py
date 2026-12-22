@@ -31,7 +31,8 @@ class AbstractLogger(ABC):
     @abstractmethod
     def get_handler(self):
         """
-        returns a log handler to save the output of the error log into the particular implementation of the Logger object
+        returns a log handler to save the output of the error log into the particular implementation of the Logger object,
+        or None if the implementation does not save the error log
         """
         pass
 
