@@ -32,7 +32,9 @@ def exclude_dock_from_layout(dock):
     A layout file is a state of a dockarea. A dock that is only there when the user asks for it (a tool, a notebook)
     must not be in it: loading such a file would raise if the dock is gone, or show it again if it is hidden.
     Layouts saved with :func:`save_layout_state` leave the marked docks out, and :func:`load_layout_state` ignores
-    them if a file holds them. Returns the dock to be used in an expression.
+    them if a file holds them while they are in the dockarea. A dock that was removed from the dockarea can no
+    longer be recognized: give its name in the ``excluded`` argument if a file may still name it.
+    Returns the dock to be used in an expression.
     """
     setattr(dock, EXCLUDE_FROM_LAYOUT, True)
     return dock
@@ -48,8 +50,9 @@ def excluded_dock_names(dockarea, names: Iterable[str] = ()) -> set:
 def remove_docks_from_state(state, names: Iterable[str]):
     """Remove the docks called ``names`` from a dockarea state (as given by ``DockArea.saveState``)
 
-    The containers that become empty are removed too and the sizes of the others are kept consistent. The state is
-    not modified, a new one is returned. Used for the docks that must not be remembered in a layout file.
+    The containers that become empty are removed too, the sizes of the others are kept consistent and a tab container
+    keeps the same tab selected. The floating areas of the state are filtered in the same way. The state is not
+    modified, a new one is returned. Used for the docks that must not be remembered in a layout file.
     """
     names = set(names)
 
@@ -59,9 +62,13 @@ def remove_docks_from_state(state, names: Iterable[str]):
             return None if content in names else node
         kept, sizes = [], list((options or {}).get('sizes', []))
         new_sizes = []
+        selected = (options or {}).get('index')  # the selected tab of a tab container
+        new_selected = 0
         for ind, child in enumerate(content):
             new_child = prune(child)
             if new_child is not None:
+                if ind == selected:
+                    new_selected = len(kept)
                 kept.append(new_child)
                 if ind < len(sizes):
                     new_sizes.append(sizes[ind])
@@ -70,13 +77,19 @@ def remove_docks_from_state(state, names: Iterable[str]):
         new_options = dict(options or {})
         if 'sizes' in new_options:
             new_options['sizes'] = new_sizes
+        if 'index' in new_options:
+            new_options['index'] = new_selected
         return (kind, kept, new_options)
 
     new_state = dict(state)
     if state.get('main') is not None:
         new_state['main'] = prune(state['main'])
-    new_state['float'] = [(prune(node), geometry) for node, geometry in state.get('float', [])
-                          if prune(node) is not None]
+    floating = []
+    for area_state, geometry in state.get('float', []):  # each one is the state of a floating area and its geometry
+        pruned = remove_docks_from_state(area_state, names)
+        if pruned.get('main') is not None:
+            floating.append((pruned, geometry))
+    new_state['float'] = floating
     return new_state
 
 
@@ -88,7 +101,9 @@ def load_layout_state(dockarea, file=None, user=False, excluded: Iterable[str] =
     if file is None:
         file = select_file(start_path=get_set_layout_path(user=user), save=False, ext='dock')
     if file is not None:
-        dockarea.restoreState(remove_docks_from_state(read_layout_file(file), excluded_dock_names(dockarea, excluded)))
+        state = remove_docks_from_state(read_layout_file(file), excluded_dock_names(dockarea, excluded))
+        if state.get('main') is not None or state['float']:  # a file that only held excluded docks restores nothing
+            dockarea.restoreState(state)
     file = file.name
     return file
 
