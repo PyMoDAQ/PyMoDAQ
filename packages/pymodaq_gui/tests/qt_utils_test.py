@@ -2,6 +2,7 @@ import gc
 import weakref
 
 import qt_themes
+import qtpy
 from qtpy import QtCore, QtWidgets
 
 from pymodaq_gui import qt_utils
@@ -29,6 +30,14 @@ def test_mkqapp_styles_once(qtbot, monkeypatch):
     assert app.style() is style  # ...and the application style is not replaced
 
 
+def collect_cycles():
+    """Free the reference cycles kept by PyQt. PySide6 has none for these objects, and a collection run here
+    crashed the CI (Shiboken, "pure virtual method called"): deleted widgets are already freed with their last
+    reference once the deferred deletions are sent"""
+    if not qtpy.API_NAME.startswith('PySide'):
+        gc.collect()
+
+
 class TestToolbarStyle:
     """A toolbar, or a button following the toolbar style, keeps following the global style, and is freed once
     deleted (with an untyped signal, PyQt kept them alive for ever, with all they referred to)"""
@@ -52,7 +61,7 @@ class TestToolbarStyle:
             target.deleteLater()
         del target, targets
         QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
-        gc.collect()
+        collect_cycles()
         assert all(ref() is None for ref in refs)
         qt_utils.toolbar_style_signaller.style_changed.emit(QtCore.Qt.ToolButtonStyle.ToolButtonIconOnly)  # no error
 
@@ -66,5 +75,5 @@ class TestToolbarStyle:
         window.deleteLater()
         del window, manager
         QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.Type.DeferredDelete)
-        gc.collect()
+        collect_cycles()
         qt_utils.toolbar_style_signaller.style_changed.emit(QtCore.Qt.ToolButtonStyle.ToolButtonIconOnly)
