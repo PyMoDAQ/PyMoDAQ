@@ -577,6 +577,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         --------
         utils.select_file
         """
+        if isinstance(file, bool):  # the "checked" state sent by a triggered action is not a file
+            file = None
         try:
             utils_docks = (self.settings_dock, self.rois_dock, self.controls_dock)
             shown = [not dock.isHidden() for dock in utils_docks]
@@ -599,6 +601,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         --------
         utils.select_file
         """
+        if isinstance(file, bool):  # the "checked" state sent by a triggered action is not a file
+            file = None
         try:
             layout_mod.save_layout_state(self.dockarea, file)
         except Exception as e:

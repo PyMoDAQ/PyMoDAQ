@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 
 import pymodaq.dashboard as dashboard_module
+from pymodaq_gui.utils import layout as layout_mod
 from pymodaq_gui import qt_utils
 from pymodaq.utils.config import get_set_experiment_path
 from pymodaq_utils.config import GlobalConfig
@@ -49,7 +50,7 @@ class ExtraManager(DashboardMixin, ManagerBase):
 
 
 class TestGeneral:
-    def test_import(self, init_qt, tmp_path):
+    def test_import(self, init_qt, tmp_path, monkeypatch):
         qtbot = init_qt
         shared_ui, dashboard = create_load_dashboard()
         qtbot.addWidget(shared_ui.mainwindow)
@@ -74,6 +75,14 @@ class TestGeneral:
             assert not dock.isHidden()
         for dock in (dashboard.settings_dock, dashboard.rois_dock, dashboard.controls_dock):
             dock.setVisible(False)
+
+        # a triggered action sends its checked state: it is not a file, the file dialog is asked for
+        asked = []
+        monkeypatch.setattr(layout_mod, 'select_file', lambda **kwargs: asked.append(kwargs) or None)
+        monkeypatch.chdir(tmp_path)
+        dashboard.save_layout_state(False)
+        dashboard.load_layout_state(False)
+        assert len(asked) == 2 and not (tmp_path / 'False').exists()
 
         dashboard.experiment_manager.execute_entry()
 
