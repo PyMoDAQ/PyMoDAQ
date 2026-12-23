@@ -114,6 +114,9 @@ class ExperimentManager(DashboardMixin, ManagerBase):
                              message=f'Are you sure you want '
                                      f'to load a new {self.entry_type.capitalize()}: {entry.stem}? \n')
                 if ret:
+                    # the docks are partly removed from now on: the layout must not be saved as the one of the experiment
+                    self.is_loaded = False
+                    self.load_attempted = True
                     self.dashboard.remove_actuators(self.dashboard.actuators_modules)
                     self.dashboard.remove_detectors(self.dashboard.detector_modules)
                     for area in self.dashboard.dockarea.tempAreas:
