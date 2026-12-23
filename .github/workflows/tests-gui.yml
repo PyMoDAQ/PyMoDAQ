@@ -108,9 +108,6 @@ jobs:
           echo "QT_QPA_PLATFORM=xcb" >> $GITHUB_ENV
           echo "QT_OPENGL=software" >> $GITHUB_ENV
           echo "QT_API=${{ matrix.qt-backend }}" >> $GITHUB_ENV
-          
-          sudo mkdir -p /etc/.pymodaq
-          sudo chmod uo+rw /etc/.pymodaq
 
       - name: Export debug variables (Windows)
         if: runner.os == 'Windows'
