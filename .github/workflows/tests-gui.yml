@@ -70,6 +70,8 @@ jobs:
         uses: actions/setup-python@v6.0.0
         with:
           python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: packages/*/pyproject.toml
 
       - name: Install dependencies
         run: |
@@ -132,12 +134,12 @@ jobs:
         run: |
           if [[ "${{ runner.os }}" == "Linux" ]]; then
             mkdir ${{ github.workspace }}/coverage
-            python -X faulthandler -m pytest --capture=no -vv --cov=pymodaq_gui
+            python -X faulthandler -m pytest -n auto -vv --cov=pymodaq_gui
             mv .coverage ${{ github.workspace }}/coverage/coverage_${{ matrix.os }}_${{ matrix.python-version }}_${{ matrix.qt-backend }}
           else
             workspace=$(echo "${{ github.workspace }}" | tr '\\' '/')
             mkdir ${workspace}/coverage
-            pytest -vv --cov=pymodaq_gui
+            pytest -n auto -vv --cov=pymodaq_gui
             mv .coverage ${workspace}/coverage/coverage_${{ matrix.os }}_${{ matrix.python-version }}_${{ matrix.qt-backend }}
           fi
 

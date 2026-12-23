@@ -35,6 +35,8 @@ DATA = OFFSET + SCALING * np.linspace(0, SIZE-1, SIZE)
 
 DATA0D = np.array([2.7])
 DATA1D = np.arange(0, 10, dtype=float)
+# seeded: parametrize values must be the same in every pytest-xdist worker
+PARAM_RNG = np.random.default_rng(0)
 
 DATA1D_WITH_NANS = DATA1D.copy()
 DATA1D_WITH_NANS[2] = np.nan
@@ -1925,24 +1927,24 @@ class TestNumpyUfunc:
 
     @pytest.mark.parametrize(
         ('elt1', 'elt2', 'unit_error'), (
-                [np.random.rand(),
+                [float(PARAM_RNG.random()),
                  init_data(DATA1D, Ndata=2, name='raw', source=data_mod.DataSource.raw,
                            units=REAL_UNITS),
                  True,
                  ],
-                [np.random.rand(),
+                [float(PARAM_RNG.random()),
                  init_data(DATA1D, Ndata=2, name='raw', source=data_mod.DataSource.raw,
                            units=''),
                  False,
                  ],
                 [init_data(DATA1D, Ndata=2, name='raw', source=data_mod.DataSource.raw,
                            units=REAL_UNITS),
-                 data_mod.Q_(np.random.rand(), REAL_UNITS),
+                 data_mod.Q_(float(PARAM_RNG.random()), REAL_UNITS),
                  False,
                  ],
                 [init_data(DATA1D, Ndata=2, name='raw', source=data_mod.DataSource.raw,
                            units=REAL_UNITS),
-                 data_mod.Q_(np.random.rand(len(DATA1D)), REAL_UNITS),
+                 data_mod.Q_(PARAM_RNG.random(len(DATA1D)), REAL_UNITS),
                  False,
                  ],
                 [init_data(DATA1D, Ndata=2, name='raw', source=data_mod.DataSource.raw,

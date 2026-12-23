@@ -60,6 +60,8 @@ jobs:
         uses: actions/setup-python@v6.0.0
         with:
           python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: packages/*/pyproject.toml
 
       - name: Install dependencies
         run: |
@@ -83,7 +85,7 @@ jobs:
         id: tests
         run: |
           mkdir  ${{ github.workspace }}/coverage
-          pytest --cov=pymodaq_utils --ignore-glob='*legacy*'
+          pytest -n auto --cov=pymodaq_utils --ignore-glob='*legacy*'
           mv .coverage  ${{ github.workspace }}/coverage/coverage_${{ matrix.os }}_${{ matrix.python-version }}
 
 
