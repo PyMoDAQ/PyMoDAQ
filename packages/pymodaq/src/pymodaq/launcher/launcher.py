@@ -193,8 +193,6 @@ class Launcher(CustomApp):
         self.loader_vbox.addWidget(self.add_toolbar('controls'))
         self.loader_vbox.layout().addWidget(self.settings_tree)
 
-        self.experiment_manager.entry = 'New '
-
         self.set_launcher_vbox()
 
         self.set_header()
