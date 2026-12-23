@@ -141,3 +141,102 @@ def test_refresh_reopens_a_reader_lost_after_a_comment(browser, monkeypatch):
     assert browser._lost_reader_path is None
     assert browser.h5utils.h5file.mode == 'r'
     assert browser.h5utils.get_node('/RawData').attrs['comments'] == 'first saved'
+
+
+def _file_with_notes(path, notes=(), logs=()):
+    from pymodaq_data.h5modules.note_events import NoteInfo
+    saver = H5SaverLowLevel(backend='h5py')
+    saver.init_file(file_name=path, new_file=True)
+    for text in logs:
+        saver.add_log(text)
+    for text in notes:
+        saver.add_note(NoteInfo(text=text, tag='check', groups=['Scan000'], author='me',
+                                time='2026-12-22T10:00:00+00:00'))
+    saver.close_file()
+
+
+def test_read_logger_entries_separates_notes_from_logs(tmp_path):
+    from pymodaq_gui.h5modules.logger_entries import read_logger_entries, notes_of
+    path = tmp_path / 'notes.h5'
+    _file_with_notes(path, notes=['first note'], logs=['plain log'])
+    reader = H5BrowserUtil(backend='h5py')
+    reader.open_file(path, 'r')
+    try:
+        entries = read_logger_entries(reader)
+    finally:
+        reader.close_file()
+    assert [e.text for e in entries][0] == 'plain log'
+    assert entries[0].note is None
+    assert [n.text for n in notes_of(entries)] == ['first note']
+    assert entries[1].time == pytest.approx(entries[1].note.epoch)
+
+
+def test_file_without_logger_has_no_entry(tmp_path):
+    from pymodaq_gui.h5modules.logger_entries import read_logger_entries
+    path = tmp_path / 'empty.h5'
+    saver = H5SaverLowLevel(backend='h5py')
+    saver.init_file(file_name=path, new_file=True)
+    saver.close_file()
+    reader = H5BrowserUtil(backend='h5py')
+    reader.open_file(path, 'r')
+    try:
+        assert read_logger_entries(reader) == []
+    finally:
+        reader.close_file()
+
+
+def test_browser_shows_notes_only_when_the_file_has_some(tmp_path, qtbot):
+    with_notes = tmp_path / 'with.h5'
+    without = tmp_path / 'without.h5'
+    _file_with_notes(with_notes, notes=['a note **bold**'])
+    _file_with_notes(without, logs=['plain log'])
+    window = QtWidgets.QMainWindow()
+    qtbot.addWidget(window)
+    with patch.object(H5Browser, 'check_version'):
+        browser = H5Browser(window, h5file_path=with_notes)
+        _load_and_check(browser, with_notes, without)
+
+
+def _load_and_check(browser, with_notes, without):
+    try:
+        browser.load_file(h5file_path=with_notes)
+        assert not browser.view.notes_browser.isHidden()  # hidden state, window not shown
+        assert 'a note' in browser.view.notes_browser.toPlainText()
+        browser.load_file(h5file_path=without)
+        assert browser.view.notes_browser.isHidden()
+    finally:
+        browser.h5utils.close_file()
+
+
+def test_json_log_lines_that_are_not_notes_stay_log_lines():
+    from pymodaq_gui.h5modules.logger_entries import parse_entry
+    assert parse_entry('{"text": "status"}').note is None
+    assert parse_entry('{"text": "x", "tag": "", "groups": [1], "author": "", "time": "2026-12-22T10:00:00+00:00"}'
+                       ).note is None
+    entry = parse_entry('{"text": "x", "tag": "", "groups": [], "author": "", "time": null}')
+    assert entry.note is None
+
+
+def test_selecting_the_logger_node_renders_its_entries(tmp_path, qtbot):
+    path = tmp_path / 'logger.h5'
+    _file_with_notes(path, notes=['a note to read'], logs=['plain log'])
+    window = QtWidgets.QMainWindow()
+    qtbot.addWidget(window)
+    with patch.object(H5Browser, 'check_version'):
+        browser = H5Browser(window, h5file_path=path)
+        try:
+            browser.current_node_path = '/RawData/Logger'
+            browser.get_tree_node_path = lambda: '/RawData/Logger'
+            browser.show_h5_data(None)
+            assert browser.view.text_list.isHidden()
+            text = browser.view.notes_browser.toPlainText()
+            assert 'a note to read' in text and 'plain log' in text
+            assert '{' not in text  # no raw JSON
+        finally:
+            browser.h5utils.close_file()
+
+
+def test_a_note_written_by_an_older_version_is_still_a_note():
+    from pymodaq_gui.h5modules.logger_entries import parse_entry
+    entry = parse_entry('{"text": "old", "time": "2026-12-22T10:00:00+00:00"}')
+    assert entry.note is not None and entry.note.text == 'old'
