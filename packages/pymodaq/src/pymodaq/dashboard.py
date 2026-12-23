@@ -6,7 +6,7 @@ import datetime
 import subprocess
 from pathlib import Path
 
-from typing import Union, List, Any, TYPE_CHECKING, Sequence
+from typing import Union, List, Any, Optional, TYPE_CHECKING, Sequence
 import argparse
 
 from qtpy import QtGui, QtWidgets, QtCore
@@ -173,7 +173,6 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.state_manager: StateManager = None  # instanciation in do_things_after_ui_setup
         self.overshooter: Overshooter = None  # instanciation in do_things_after_ui_setup
 
-        self.dockarea.dock_signal.connect(self.save_layout_state_auto)
 
         self.title = ""
 
@@ -260,6 +259,13 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.state_manager.execute_entry(self.state_manager.entry_filepath)
 
         self.extension_manager.enable_actions(True)
+
+        # only a layout saved on purpose is restored. The experiment is loaded whatever happens to the layouts folder
+        try:
+            if self.experiment_layout_file is not None and self.experiment_layout_file.is_file():
+                self.load_layout_state(self.experiment_layout_file)
+        except Exception as e:
+            logger.exception(f'The layout of the experiment could not be loaded: {e}')
 
         if self._scripted_experiment_load:
             self._scripted_experiment_load = False
@@ -507,10 +513,14 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     def setup_actions(self):
         self.add_action("load_layout", "Load Layout", "",
-                        "Load the Saved Docks layout corresponding to the current experiment",
+                        "Load a Docks layout from a file (the layouts folder is proposed)",
                         auto_toolbar=False, menu='docked')
         self.add_action("save_layout", "Save Layout", "",
-                        "Save the Saved Docks layout corresponding to the current experiment",
+                        "Save the Docks layout as the one of the current experiment: it is loaded again "
+                        "each time this experiment is loaded",
+                        auto_toolbar=False, menu='docked')
+        self.add_action("save_layout_as", "Save Layout as...", "",
+                        "Save the Docks layout in a file of your choice",
                         auto_toolbar=False, menu='docked')
         self.add_action("show_log_widget", "Show/hide log window", "", checkable=True, auto_toolbar=False,
                         menu=MenuToolbarNames.VIEW)
@@ -551,7 +561,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
     def connect_things(self):
         self.status_signal[str].connect(self.add_status)
         self.connect_action("load_layout", self.load_layout_state)
-        self.connect_action("save_layout", self.save_layout_state)
+        self.connect_action("save_layout", self.save_experiment_layout_state)
+        self.connect_action("save_layout_as", self.save_layout_state)
         self.connect_action("show_log_widget", self.show_log_widget)
 
         # self.connect_action("save_roi", self.create_roi_file)
@@ -763,6 +774,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
         --------
         utils.select_file
         """
+        if isinstance(file, bool):  # the "checked" state sent by a triggered action is not a file
+            file = None
         try:
             file = layout_mod.load_layout_state(self.dockarea, file)
             self.settings.child("loaded_files", "layout_file").setValue(file)
@@ -778,15 +791,26 @@ class DashBoard(CustomApp, LECOComponentMixin):
         --------
         utils.select_file
         """
+        if isinstance(file, bool):  # the "checked" state sent by a triggered action is not a file
+            file = None
         try:
             layout_mod.save_layout_state(self.dockarea, file)
         except Exception as e:
             logger.exception(str(e))
 
-    def save_layout_state_auto(self):
-        if self.experiment_file is not None:
-            path = get_set_layout_path().joinpath(self.experiment_file.stem + ".dock")
-            self.save_layout_state(path)
+    @property
+    def experiment_layout_file(self) -> Optional[Path]:
+        """The layout file of the experiment of the Dashboard: saved on demand, loaded with the experiment"""
+        if self.experiment_file is None:
+            return None
+        return get_set_layout_path().joinpath(self.experiment_file.stem + ".dock")
+
+    def save_experiment_layout_state(self, *args):
+        """Save the layout as the one of the experiment, with no file dialog"""
+        if self.experiment_layout_file is None:
+            logger.warning('The layout is not saved: there is no experiment')
+            return
+        self.save_layout_state(self.experiment_layout_file)
 
 
     def add_move(
