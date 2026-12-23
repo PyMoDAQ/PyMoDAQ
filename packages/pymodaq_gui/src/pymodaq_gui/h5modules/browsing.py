@@ -169,6 +169,7 @@ class View(QObject):
 
         v_splitter2.addWidget(settings_tree)
         self._text_list = QtWidgets.QListWidget()
+        self._text_list.setVisible(False)  # only for the string nodes, so the settings tree has the full height
 
         v_splitter2.addWidget(self._text_list)
         h_splitter.addWidget(v_splitter2)
@@ -717,13 +718,15 @@ class H5Browser(CustomApp):
             node = self.h5utils.get_node(self.current_node_path)
             self.data_node_signal.emit(self.current_node_path)
 
-            if 'data_type' in node.attrs and node.attrs['data_type'] == 'strings':
-                self.view.text_list.clear()
-                if self.current_node_path.rstrip('/').endswith('/' + LOGGER_NAME):
-                    self.journal_dock.show()  # the logger is read as a journal in its dock
-                else:
-                    for txt in node.read():
-                        self.view.text_list.addItem(txt)
+            is_strings = 'data_type' in node.attrs and node.attrs['data_type'] == 'strings'
+            is_logger = is_strings and self.current_node_path.rstrip('/').endswith('/' + LOGGER_NAME)
+            self.view.text_list.clear()
+            self.view.text_list.setVisible(is_strings and not is_logger)  # the raw lines of the other string nodes
+            if is_logger:
+                self.journal_dock.show()  # the logger is read as a journal in its dock
+            elif is_strings:
+                for txt in node.read():
+                    self.view.text_list.addItem(txt)
             elif 'data_type' in node.attrs:
                 data_with_axes = self.data_loader.load_data(node, with_bkg=with_bkg, load_all=plot_all)
                 self.hyper_viewer.show_data(data_with_axes, force_update=True)

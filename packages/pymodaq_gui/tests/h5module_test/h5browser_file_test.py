@@ -246,3 +246,26 @@ def test_a_note_written_by_an_older_version_is_still_a_note():
     from pymodaq_gui.h5modules.logger_entries import parse_entry
     entry = parse_entry('{"text": "old", "time": "2026-12-22T10:00:00+00:00"}')
     assert entry.note is not None and entry.note.text == 'old'
+
+
+def test_raw_text_list_only_shows_for_other_string_nodes(tmp_path, qtbot, monkeypatch):
+    path = tmp_path / 'strings.h5'
+    saver = H5SaverLowLevel(backend='h5py')
+    saver.init_file(file_name=path, new_file=True)
+    array = saver.add_string_array(saver.raw_group, 'Names')
+    array.append('first')
+    array.append('second')
+    saver.close_file()
+    window, browser = _open_browser(qtbot, path, monkeypatch)
+    try:
+        assert browser.view.text_list.isHidden()  # the settings tree has the full height
+        browser.current_node_path = '/RawData/Names'
+        browser.get_tree_node_path = lambda: '/RawData/Names'
+        browser.show_h5_data(None)
+        assert not browser.view.text_list.isHidden() and browser.view.text_list.count() == 2
+        browser.current_node_path = '/RawData'
+        browser.get_tree_node_path = lambda: '/RawData'
+        browser.show_h5_data(None)
+        assert browser.view.text_list.isHidden()
+    finally:
+        browser.h5utils.close_file()
