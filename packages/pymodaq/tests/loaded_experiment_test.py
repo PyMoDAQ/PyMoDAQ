@@ -57,11 +57,39 @@ def test_names_of_the_loaded_experiment(qtbot, dashboard):
     assert dashboard.experiment_file.stem == LOADED
 
 
+def arrangement(dashboard):
+    """The arrangement of the docks the layout files remember, without the sizes"""
+    def shape(node):
+        if node[0] == 'dock':
+            return node[1]
+        children = [shape(child) for child in node[1]]
+        return children[0] if len(children) == 1 else (node[0], children)  # a lone child's container is no layout
+    return shape(dashboard.dockarea.saveState()['main'])
+
+
+def test_moving_a_dock_saves_nothing(qtbot, dashboard, tmp_path):
+    load(qtbot, dashboard, LOADED)
+    move_a_dock(dashboard)
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_layout_saved_for_the_loaded_experiment(qtbot, dashboard, tmp_path):
     load(qtbot, dashboard, LOADED)
-    dashboard.experiment_manager.entry = OTHER
-    move_a_dock(dashboard)
+    dashboard.experiment_manager.entry = OTHER  # selected, not loaded
+    dashboard.save_experiment_layout_state()
     assert [path.name for path in tmp_path.iterdir()] == [f'{LOADED}.dock']
+
+
+def test_saved_layout_restored_with_the_experiment(qtbot, dashboard, tmp_path):
+    load(qtbot, dashboard, LOADED)
+    move_a_dock(dashboard)
+    dashboard.save_experiment_layout_state()
+    saved = arrangement(dashboard)
+    load(qtbot, dashboard, OTHER)  # no layout saved for this one
+    assert not (tmp_path / f'{OTHER}.dock').exists()
+    load(qtbot, dashboard, LOADED)
+    assert arrangement(dashboard) == saved
+    assert (tmp_path / f'{LOADED}.dock').is_file()
 
 
 def test_loading_keeps_the_saved_layouts(qtbot, dashboard, tmp_path):
@@ -78,8 +106,39 @@ def test_layout_not_saved_after_a_failed_loading(qtbot, dashboard, tmp_path):
     manager = dashboard.experiment_manager
     manager.load_control_modules = lambda plugins: manager._on_load_failed('a module cannot be created')
     manager.execute_entry(manager.entry_path_from_name(OTHER))
-    dashboard.dockarea.moveDock(dashboard.settings_dock, 'left', None)
+    dashboard.save_experiment_layout_state()
     assert list(tmp_path.iterdir()) == []
+
+
+def test_layout_not_saved_after_a_failed_first_load(qtbot, dashboard, tmp_path):
+    manager = dashboard.experiment_manager
+    manager.load_attempted = True  # a load started and did not end: nothing was applied
+    assert manager.applied_entry_name is None and not manager.is_loaded
+    dashboard.save_experiment_layout_state()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_layout_not_saved_while_the_docks_are_removed(qtbot, dashboard, tmp_path, monkeypatch):
+    load(qtbot, dashboard, LOADED)
+    manager = dashboard.experiment_manager
+    seen = []
+    remove_actuators = dashboard.remove_actuators
+    monkeypatch.setattr(dashboard, 'remove_actuators',
+                        lambda *args, **kwargs: (seen.append(manager.is_loaded), remove_actuators(*args, **kwargs)))
+    load(qtbot, dashboard, OTHER)
+    assert seen == [False]
+
+
+def test_layout_saved_before_any_load(qtbot, dashboard, tmp_path):
+    assert not dashboard.experiment_manager.load_attempted
+    dashboard.save_experiment_layout_state()
+    assert [path.name for path in tmp_path.iterdir()] == [f'{dashboard.experiment_name}.dock']
+
+
+def test_experiment_loaded_even_if_the_layouts_are_unreadable(qtbot, dashboard, monkeypatch):
+    monkeypatch.setattr(dashboard_module, 'get_set_layout_path', lambda *args, **kwargs: 1 / 0)
+    assert load(qtbot, dashboard, LOADED) == LOADED
+    assert dashboard.experiment_manager.is_loaded
 
 
 def test_selection_changed_while_loading(qtbot, dashboard):

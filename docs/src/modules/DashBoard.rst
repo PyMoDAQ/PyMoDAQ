@@ -83,10 +83,11 @@ the various toolbars
 
 .. note::
 
-    Docked Windows Layout: when an *Experiment* has been loaded and if the arrangement of the *Control Modules*
-    (their docked panels) is
-    modified, then a *layout* configuration file whose name derive from the loaded experiment filename will be created.
-    At each later loading of this experiment, the *Control Modules* arrangement will then be restored.
+    Docked Windows Layout: once an *Experiment* has been loaded and the arrangement of the *Control Modules*
+    (their docked panels) suits you, **Save Layout** (View menu) saves it in a *layout* file named after the loaded
+    experiment, in the layouts folder, without asking for a file name. At each later loading of this experiment, this
+    file is loaded again, and only this one: moving docks does not save anything by itself. **Save Layout as...** saves
+    the arrangement in any file, and **Load Layout** loads any layout file (the layouts folder is proposed).
 
 
 The **Tools** menu will allow you to:
