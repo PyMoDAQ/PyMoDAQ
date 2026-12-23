@@ -3,7 +3,7 @@
 
 import logging
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, List, Optional
 
 from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_data.h5modules.note_events import NoteEvents, NoteInfo
@@ -36,6 +36,29 @@ class NotesFile:
         with path.open('a', encoding='utf-8') as file:
             file.write(note.to_json() + '\n')
         return path
+
+    @staticmethod
+    def read(path: Path) -> List[NoteInfo]:
+        """The notes of a journal file, in the order they were written (a missing file has none)
+
+        A line that is not a note (a damaged file, a file of another kind) is skipped and counted in the log, so a
+        journal is read as far as it can be.
+        """
+        path = Path(path)
+        if not path.is_file():
+            return []
+        notes, skipped = [], 0
+        with path.open('r', encoding='utf-8', errors='replace') as file:
+            for line in file:
+                if not line.strip():
+                    continue
+                try:
+                    notes.append(NoteInfo.from_json(line))
+                except (ValueError, TypeError):  # not JSON, or not the fields of a note
+                    skipped += 1
+        if skipped:
+            logger.warning(f'{skipped} line(s) of the journal {path} are not notes and were skipped')
+        return notes
 
     _on_result: Optional[Callable[[str], None]] = None
 

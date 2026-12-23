@@ -17,6 +17,7 @@ from pymodaq_gui.h5modules.notes_file import NotesFile
 from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
 from pymodaq_gui.utils.layout import exclude_dock_from_layout
 from pymodaq_gui.utils.widgets.notes_widget import NotesWidget
+from pymodaq_gui.utils.widgets.journal_widget import JournalWidget
 from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
 
 logger = logging.getLogger(__name__)
@@ -24,7 +25,7 @@ config = Config()
 NO_USER_NAMES = ('User name', 'unknown_user')  # the template value, and the one of an unknown login (utils config)
 
 NO_TAG = ''
-VIEW_TITLE = 'Notes'
+VIEW_TITLE = 'Journal/Notes'
 
 
 class _QObjectSingleton(type(QtCore.QObject), Singleton):
@@ -51,6 +52,7 @@ class NotesManager(QtCore.QObject, metaclass=_QObjectSingleton):
     status_changed = QtCore.Signal()  # a file was opened/closed or a saving started/ended
     message_changed = QtCore.Signal(str)  # an error to show, an empty text clears it
     author_changed = QtCore.Signal(str)
+    journal_written = QtCore.Signal()  # a note has just been written in the daily journal
     journal_changed = QtCore.Signal(str)  # the daily journal did not accept a note (the error), or accepts again ('')
 
     _note_event = QtCore.Signal(object)  # NoteInfo
@@ -70,7 +72,7 @@ class NotesManager(QtCore.QObject, metaclass=_QObjectSingleton):
 
         self._note_event.connect(self._add_note)
         self._status_event.connect(self.status_changed)
-        self._journal_event.connect(self._set_journal_error)
+        self._journal_event.connect(self._on_journal_result)
         NoteEvents.register(self.listener_name, self._on_note)
         SavingEvents.register(self.listener_name, self._on_saving_started, self._on_saving_ended)
         H5FileEvents.register(self.listener_name, on_closed=self._on_file_closed, on_opened=self._on_file_opened)
@@ -197,6 +199,11 @@ class NotesManager(QtCore.QObject, metaclass=_QObjectSingleton):
         """Why the last note could not be written in the daily journal, empty if it could"""
         return self._journal_error
 
+    def _on_journal_result(self, error: str):
+        self._set_journal_error(error)
+        if not error:
+            self.journal_written.emit()
+
     def _set_journal_error(self, error: str):
         if error != self._journal_error:
             self._journal_error = error
@@ -285,13 +292,17 @@ class NotesView(QtCore.QObject):
         self.manager = manager
         self.host = host
         self.widget = NotesWidget(manager=manager)
+        self.journal = JournalWidget(manager=manager)
+        self.tabs = QtWidgets.QTabWidget()
+        self.tabs.addTab(self.widget, 'Notes')
+        self.tabs.addTab(self.journal, 'Journal')
         self.dock: Optional[Dock] = None
         self.is_open = False
         dockarea = getattr(host, 'dockarea', None)
         if dockarea is not None:
             self.dock = exclude_dock_from_layout(Dock(VIEW_TITLE, size=(350, 400)))
             self.dock.label.setDim(True)
-        self.panel_widget = WidgetWithLabelTitle(VIEW_TITLE, self.widget, closable=True, attachable=True,
+        self.panel_widget = WidgetWithLabelTitle(VIEW_TITLE, self.tabs, closable=True, attachable=True,
                                                  expand_subwidget=True)
         self.panel_widget.sig_close.connect(self.close)
         self.panel_widget.closeEvent = lambda event: self.close()  # closing the floating window
@@ -332,6 +343,7 @@ class NotesView(QtCore.QObject):
                 logger.debug(f'The notes dock could not be closed: {e}')
             area.docks.pop(self.dock.name(), None)
         self.widget.disconnect_manager()
+        self.journal.disconnect_manager()
         self.manager._view_closed(self.host)
         self.panel_widget.deleteLater()
         self.deleteLater()

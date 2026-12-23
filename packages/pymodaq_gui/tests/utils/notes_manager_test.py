@@ -10,7 +10,7 @@ from pymodaq_data.h5modules.saving_events import SavingEvents, SavingInfo
 from pymodaq_gui.h5modules.notes_file import NotesFile
 from pymodaq_gui.utils import notes_manager
 from pymodaq_gui.utils.custom_app import CustomApp
-from pymodaq_gui.utils.notes_manager import NotesManager
+from pymodaq_gui.utils.notes_manager import NotesManager, VIEW_TITLE
 from pymodaq_gui.utils.widgets.notes_widget import NotesWidget
 
 
@@ -205,14 +205,14 @@ class TestNotesViews:
     def test_tools_menu_action_opens_and_closes_the_dock(self, host, manager):
         assert host.has_action('show_notes')
         assert host.get_menu('tools').title() == 'Tools'
-        assert 'Notes' not in host.area.docks  # not open by default
+        assert VIEW_TITLE not in host.area.docks  # not open by default
         host.get_action('show_notes').trigger()
-        dock = host.area.docks['Notes']
+        dock = host.area.docks[VIEW_TITLE]
         assert not dock.isHidden() and dock.area is host.area
         first = host.area.saveState()['main'][1][0]
-        assert first[1] == 'Notes' or first[1][0][1] == 'Notes'  # on the far left
+        assert first[1] == VIEW_TITLE or first[1][0][1] == VIEW_TITLE  # on the far left
         host.get_action('show_notes').trigger()
-        assert 'Notes' not in host.area.docks and manager.view_of(host) is None
+        assert VIEW_TITLE not in host.area.docks and manager.view_of(host) is None
 
     def test_ctrl_j_is_the_shortcut_of_the_journal_action(self, host):
         action = host.get_action('show_notes')
@@ -235,7 +235,7 @@ class TestNotesViews:
         host.get_action('show_notes').trigger()
         manager.view_of(host).panel_widget.close_pb.click()
         assert not host.is_action_checked('show_notes')
-        assert 'Notes' not in host.area.docks
+        assert VIEW_TITLE not in host.area.docks
 
     def test_dock_is_left_out_of_the_layout(self, host, tmp_path):
         from pymodaq_gui.utils import layout
@@ -243,9 +243,15 @@ class TestNotesViews:
         host.get_action('show_notes').trigger()
         file = tmp_path / 'layout.dock'
         layout.save_layout_state(host.area, file)
-        assert 'Notes' not in file.read_text() and 'other' in file.read_text()
+        assert VIEW_TITLE not in file.read_text() and 'other' in file.read_text()
         layout.load_layout_state(host.area, file)
-        assert 'Notes' in host.area.docks
+        assert VIEW_TITLE in host.area.docks
+
+    def test_the_view_has_a_tab_of_the_notes_and_a_tab_of_the_journal(self, host, manager):
+        host.get_action('show_notes').trigger()
+        view = manager.view_of(host)
+        assert [view.tabs.tabText(i) for i in range(view.tabs.count())] == ['Notes', 'Journal']
+        assert view.tabs.widget(0) is view.widget and view.tabs.widget(1) is view.journal
 
     def test_draft_is_given_back_to_the_next_view(self, host, manager):
         host.get_action('show_notes').trigger()
