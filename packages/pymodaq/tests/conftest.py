@@ -15,6 +15,15 @@ def pytest_configure(config):
     gc.disable()
 
 
+def pytest_collection_finish(session):
+    """Leave the objects made by the imports out of the garbage collections run after each test
+
+    Everything imported to collect the tests lives until the end of the session: without the freeze, the full
+    collection at the end of each test went through all of it again (0.12 s a test, half the time of the suite).
+    """
+    gc.freeze()
+
+
 @pytest.hookimpl(trylast=True)
 def pytest_runtest_teardown(item, nextitem):
     """Run the deferred deletions once the fixtures are torn down

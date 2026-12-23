@@ -53,6 +53,13 @@ def parse_args():
         help="Select the qt backend to install (e.g. '-qt pyside6' will install the pyside6 backend",
     )
 
+    parser.add_argument(
+        "--uv",
+        action="store_true",
+        help="Install with uv (much faster than pip, uv must be on the PATH), all the packages in one go, "
+             "into the Python running this script",
+    )
+
     for option, package in OPTIONAL_PACKAGES.items():
         parser.add_argument(
             f"--{option}",
@@ -82,6 +89,7 @@ def main():
 
     packages = slice_up_to(PYMODAQ_PACKAGES, args.up_to) + args.optional_packages
 
+    requirements = []
     for package in map(lambda package : current_dir / "packages" / package, packages):
         option = ""
         cmd = [sys.executable, "-m", "pip", "install"]
@@ -98,7 +106,12 @@ def main():
             else:
                 option = f'[{args.qt_backend}]'
         cmd[-1] += option
-        subprocess.run(cmd, check=True)
+        if args.uv:
+            requirements += cmd[4:]  # the packages depend on each other: one resolution for all of them
+        else:
+            subprocess.run(cmd, check=True)
+    if args.uv:
+        subprocess.run(["uv", "pip", "install", "--python", sys.executable] + requirements, check=True)
         
 if __name__ == "__main__":
     main()

@@ -61,11 +61,16 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: packages/*/pyproject.toml
+
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
           cd ../../
-          python install-packages.py -d -u pymodaq_scripting
+          python install-packages.py --uv -d -u pymodaq_scripting
 
       - name: Install tables (optional – no wheel for all Python versions)
         continue-on-error: true

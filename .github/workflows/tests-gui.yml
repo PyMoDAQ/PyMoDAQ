@@ -71,11 +71,16 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: packages/*/pyproject.toml
+
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
           cd ../../
-          python install-packages.py -d -u pymodaq_gui -qt "${{ matrix.qt-backend }}"
+          python install-packages.py --uv -d -u pymodaq_gui -qt "${{ matrix.qt-backend }}"
           
 
       - name: Install WebEngine
@@ -106,9 +111,6 @@ jobs:
           echo "QT_QPA_PLATFORM=xcb" >> $GITHUB_ENV
           echo "QT_OPENGL=software" >> $GITHUB_ENV
           echo "QT_API=${{ matrix.qt-backend }}" >> $GITHUB_ENV
-          
-          sudo mkdir -p /etc/.pymodaq
-          sudo chmod uo+rw /etc/.pymodaq
 
       - name: Export debug variables (Windows)
         if: runner.os == 'Windows'
@@ -132,12 +134,12 @@ jobs:
         run: |
           if [[ "${{ runner.os }}" == "Linux" ]]; then
             mkdir ${{ github.workspace }}/coverage
-            python -X faulthandler -m pytest --capture=no -vv --cov=pymodaq_gui
+            python -X faulthandler -m pytest -n auto -vv --cov=pymodaq_gui
             mv .coverage ${{ github.workspace }}/coverage/coverage_${{ matrix.os }}_${{ matrix.python-version }}_${{ matrix.qt-backend }}
           else
             workspace=$(echo "${{ github.workspace }}" | tr '\\' '/')
             mkdir ${workspace}/coverage
-            pytest -vv --cov=pymodaq_gui
+            pytest -n auto -vv --cov=pymodaq_gui
             mv .coverage ${workspace}/coverage/coverage_${{ matrix.os }}_${{ matrix.python-version }}_${{ matrix.qt-backend }}
           fi
 
