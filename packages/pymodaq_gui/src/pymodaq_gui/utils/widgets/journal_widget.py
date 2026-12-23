@@ -35,6 +35,7 @@ class JournalWidget(QtWidgets.QWidget):
         self.manager = manager
         self._path: Optional[Path] = None
         self._notes: List[NoteInfo] = []
+        self._following_today = False  # True while the journal of the day is shown, even after midnight
         self._setup_ui()
         if manager is not None:
             manager.journal_written.connect(self._on_session_notes)  # after each write of the journal
@@ -78,20 +79,41 @@ class JournalWidget(QtWidgets.QWidget):
         return list(self._notes)
 
     def is_today(self) -> bool:
-        return self._path is not None and self._path == self._today_path()
+        today = self._today_path()
+        return self._path is not None and today is not None and self._same_file(self._path, today)
 
     @staticmethod
-    def _today_path() -> Path:
-        return NotesFile.file_path()
+    def _same_file(first: Path, second: Path) -> bool:
+        try:
+            return first.resolve() == second.resolve()
+        except OSError:
+            return first == second
+
+    @staticmethod
+    def _today_path() -> Optional[Path]:
+        """The journal of the day, None if its folder cannot be made (the widget still reads the other journals)"""
+        try:
+            return NotesFile.file_path()
+        except Exception as e:
+            logger.warning(f'The journal of the day cannot be located: {e}')
+            return None
 
     # what is shown
     def show_today(self, *args):
         """Show the journal of the day"""
-        self.open_file(self._today_path())
+        today = self._today_path()
+        if today is None:
+            self._following_today = False
+            self._notes = []
+            self.path_label.setText('The journal of the day cannot be located (see the log)')
+            self.view.clear()
+            return
+        self.open_file(today)
 
     def open_file(self, path):
         """Show the notes of a journal file"""
         self._path = Path(path)
+        self._following_today = self.is_today()
         self.reload()
         self.path_changed.emit(self._path)
 
@@ -122,8 +144,13 @@ class JournalWidget(QtWidgets.QWidget):
 
     def _on_session_notes(self, *args):
         """The journal of the day has just got a note of the session"""
-        if self.is_today():
-            self.reload()
+        if not self._following_today:
+            return
+        today = self._today_path()
+        if today is not None and not self._same_file(self._path, today):  # the day changed
+            self._path = today
+            self.path_changed.emit(self._path)
+        self.reload()
 
     def disconnect_manager(self):
         """Stop following the manager, to be called when the widget is not used anymore"""

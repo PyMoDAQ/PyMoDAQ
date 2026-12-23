@@ -103,3 +103,20 @@ class TestJournalWidget:
         monkeypatch.setattr(QtWidgets.QFileDialog, 'getOpenFileName', lambda *args, **kwargs: ('', ''))
         journal.open_dialog()
         assert journal.path == path
+
+
+def test_a_record_with_bad_groups_is_skipped(tmp_path):
+    path = tmp_path / 'notes_x.jsonl'
+    good = NoteInfo(text='good', time='2026-12-22T10:00:00+00:00')
+    path.write_text('{"text": "bad", "groups": [1]}\n' + good.to_json() + '\n', encoding='utf-8')
+    assert [n.text for n in NotesFile.read(path)] == ['good']
+
+
+def test_the_widget_opens_when_the_folder_of_the_day_cannot_be_made(qtbot, monkeypatch):
+    def fail(*args, **kwargs):
+        raise PermissionError('no folder')
+    monkeypatch.setattr(NotesFile, 'file_path', staticmethod(fail))
+    widget = JournalWidget()
+    qtbot.addWidget(widget)
+    assert widget.path is None
+    assert not widget.is_today()

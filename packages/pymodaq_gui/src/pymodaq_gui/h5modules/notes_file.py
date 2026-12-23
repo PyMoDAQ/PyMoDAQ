@@ -53,7 +53,11 @@ class NotesFile:
                 if not line.strip():
                     continue
                 try:
-                    notes.append(NoteInfo.from_json(line))
+                    note = NoteInfo.from_json(line)
+                    if not (isinstance(note.text, str) and isinstance(note.groups, (list, tuple))
+                            and all(isinstance(group, str) for group in note.groups)):
+                        raise ValueError('not the fields of a note')  # it could not be shown
+                    notes.append(note)
                 except (ValueError, TypeError):  # not JSON, or not the fields of a note
                     skipped += 1
         if skipped:
