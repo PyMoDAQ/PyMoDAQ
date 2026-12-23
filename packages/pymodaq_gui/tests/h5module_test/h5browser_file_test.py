@@ -185,20 +185,20 @@ def test_file_without_logger_has_no_entry(tmp_path):
         reader.close_file()
 
 
-def _open_browser(qtbot, path):
+def _open_browser(qtbot, path, monkeypatch):
+    # the version check needs the pymodaq package, not installed when only the gui tests run
+    monkeypatch.setattr(H5Browser, 'check_version', lambda self: None)
     window = QtWidgets.QMainWindow()
     qtbot.addWidget(window)
-    with patch.object(H5Browser, 'check_version'):
-        browser = H5Browser(window, h5file_path=path)
-    return window, browser
+    return window, H5Browser(window, h5file_path=path)
 
 
-def test_logger_dock_shows_the_entries_as_a_journal(tmp_path, qtbot):
+def test_logger_dock_shows_the_entries_as_a_journal(tmp_path, qtbot, monkeypatch):
     with_notes = tmp_path / 'with.h5'
     without = tmp_path / 'without.h5'
     _file_with_notes(with_notes, notes=['a note **bold**'], logs=['plain log'])
     _file_with_notes(without)
-    window, browser = _open_browser(qtbot, with_notes)
+    window, browser = _open_browser(qtbot, with_notes, monkeypatch)
     try:
         assert browser.logger_dock.isHidden()  # closed by default
         action = browser.get_action('show_notes')
@@ -218,10 +218,10 @@ def test_logger_dock_shows_the_entries_as_a_journal(tmp_path, qtbot):
         browser.h5utils.close_file()
 
 
-def test_selecting_the_logger_node_opens_the_dock(tmp_path, qtbot):
+def test_selecting_the_logger_node_opens_the_dock(tmp_path, qtbot, monkeypatch):
     path = tmp_path / 'logger.h5'
     _file_with_notes(path, notes=['a note to read'], logs=['plain log'])
-    window, browser = _open_browser(qtbot, path)
+    window, browser = _open_browser(qtbot, path, monkeypatch)
     try:
         browser.current_node_path = '/RawData/Logger'
         browser.get_tree_node_path = lambda: '/RawData/Logger'
