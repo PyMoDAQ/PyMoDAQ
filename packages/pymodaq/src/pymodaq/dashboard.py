@@ -178,7 +178,6 @@ class DashBoard(CustomApp, LECOComponentMixin):
         # the preference to add the toolbar of each extra manager to the dashboard (menus are always added)
         self._extra_manager_qtoolbars: dict[str, QtWidgets.QToolBar] = {}
         self.extra_manager_toolbars = {name: show_toolbar_in_dashboard(name) for name in self.extra_manager_classes}
-        self.dockarea.dock_signal.connect(self.save_layout_state_auto)
 
         self.title = ""
 
@@ -283,6 +282,13 @@ class DashBoard(CustomApp, LECOComponentMixin):
         self.state_manager.execute_entry(self.state_manager.entry_filepath)
 
         self.extension_manager.enable_actions(True)
+
+        # only a layout saved on purpose is restored. The experiment is loaded whatever happens to the layouts folder
+        try:
+            if self.experiment_layout_file.is_file():
+                self.load_layout_state(self.experiment_layout_file)
+        except Exception as e:
+            logger.exception(f'The layout of the experiment could not be loaded: {e}')
 
         if self._scripted_experiment_load:
             self._scripted_experiment_load = False
@@ -410,10 +416,14 @@ class DashBoard(CustomApp, LECOComponentMixin):
 
     def setup_actions(self):
         self.add_action("load_layout", "Load Layout", "",
-                        "Load the Saved Docks layout corresponding to the current experiment",
+                        "Load a Docks layout from a file (the layouts folder is proposed)",
                         auto_toolbar=False, menu='docked')
         self.add_action("save_layout", "Save Layout", "",
-                        "Save the Saved Docks layout corresponding to the current experiment",
+                        "Save the Docks layout as the one of the current experiment: it is loaded again "
+                        "each time this experiment is loaded",
+                        auto_toolbar=False, menu='docked')
+        self.add_action("save_layout_as", "Save Layout as...", "",
+                        "Save the Docks layout in a file of your choice",
                         auto_toolbar=False, menu='docked')
         self.add_action("show_log_widget", "Show/hide log window", "", checkable=True, auto_toolbar=False,
                         menu=MenuToolbarNames.VIEW)
@@ -431,7 +441,8 @@ class DashBoard(CustomApp, LECOComponentMixin):
     def connect_things(self):
         self.status_signal[str].connect(self.add_status)
         self.connect_action("load_layout", self.load_layout_state)
-        self.connect_action("save_layout", self.save_layout_state)
+        self.connect_action("save_layout", self.save_experiment_layout_state)
+        self.connect_action("save_layout_as", self.save_layout_state)
         self.connect_action("show_log_widget", self.show_log_widget)
 
         # self.connect_action('show_remote', self.show_remote)
@@ -619,11 +630,22 @@ class DashBoard(CustomApp, LECOComponentMixin):
         except Exception as e:
             logger.exception(str(e))
 
-    def save_layout_state_auto(self):
-        # loading an experiment moves docks too: its saved layout should not be replaced by the default one
-        if self.experiment_manager is not None and self.experiment_manager.is_loaded:
-            path = get_set_layout_path().joinpath(self.experiment_file.stem + ".dock")
-            self.save_layout_state(path)
+    @property
+    def experiment_layout_file(self) -> Path:
+        """The layout file of the experiment loaded in the Dashboard: saved on demand, loaded with the experiment"""
+        return get_set_layout_path().joinpath(self.experiment_name + ".dock")
+
+    def save_experiment_layout_state(self, *args):
+        """Save the layout as the one of the loaded experiment, with no file dialog
+
+        Not while an experiment is loading, nor after a failed load: the docks would not be the ones of the
+        experiment which names the file. Before any load, the file is the one of the selected experiment.
+        """
+        manager = self.experiment_manager
+        if manager.load_attempted and not manager.is_loaded:
+            logger.warning('The layout is not saved: the experiment is not completely loaded')
+            return
+        self.save_layout_state(self.experiment_layout_file)
 
     def create_compact_actuator_manager(self):
         self.compact_actuator_manager = ActuatorCompactDock(
