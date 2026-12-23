@@ -70,6 +70,15 @@ def parse_entry(text, time: Optional[float] = None) -> LogEntry:
     return LogEntry(text=text, time=None if time is None else float(time), note=note)
 
 
+def _object_backed(node) -> bool:
+    """True for a PyTables array of pickled objects: reading it would unpickle what the file contains, so it is never
+    read here (the logger of PyMoDAQ is an array of plain strings)"""
+    try:
+        return type(node.array.atom).__name__ == 'ObjectAtom'
+    except Exception:
+        return False
+
+
 def read_logger_entries(h5utils, raw_group_path: str = RAW_GROUP_PATH) -> List[LogEntry]:
     """The entries of the logger of a file opened in a :class:`~pymodaq_data.h5modules.browsing.H5BrowserUtil`
 
@@ -80,14 +89,20 @@ def read_logger_entries(h5utils, raw_group_path: str = RAW_GROUP_PATH) -> List[L
         names = list(h5utils.get_children(raw_group))
         if LOGGER_NAME not in names:
             return []
-        texts = list(h5utils.get_node(raw_group_path, name=LOGGER_NAME).read())
+        logger_node = h5utils.get_node(raw_group_path, name=LOGGER_NAME)
+        if _object_backed(logger_node):
+            logger.warning('The Logger of the file stores objects, it is not read')
+            return []
+        texts = list(logger_node.read())
     except Exception as e:
         logger.debug(f'The logger of the file could not be read: {e}')
         return []
     times = []
     try:
         if LOGGER_TIME_NAME in names:
-            times = [float(value) for value in h5utils.get_node(raw_group_path, name=LOGGER_TIME_NAME).read()]
+            time_node = h5utils.get_node(raw_group_path, name=LOGGER_TIME_NAME)
+            if not _object_backed(time_node):
+                times = [float(value) for value in time_node.read()]
     except Exception as e:  # the texts are still worth showing without their time axis
         logger.debug(f'The time axis of the logger could not be read: {e}')
     return [parse_entry(text, times[ind] if ind < len(times) else None) for ind, text in enumerate(texts)]
@@ -102,7 +117,10 @@ def epoch_to_text(epoch: Optional[float]) -> str:
     """Time of an entry for display, in the time zone of the computer"""
     if epoch is None:
         return ''
-    return datetime.datetime.fromtimestamp(epoch).astimezone().isoformat(timespec='seconds')
+    try:
+        return datetime.datetime.fromtimestamp(epoch).astimezone().isoformat(timespec='seconds')
+    except (OverflowError, OSError, ValueError):  # an unusable time is shown as no time
+        return ''
 
 
 def longest_backtick_run(text: str) -> int:

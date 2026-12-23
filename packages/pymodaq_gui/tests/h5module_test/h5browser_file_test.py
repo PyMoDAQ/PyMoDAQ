@@ -277,3 +277,26 @@ def test_malformed_notes_and_log_text_are_not_misread():
                        ).note is None  # a string would be split in characters
     markdown = entries_markdown([parse_entry('# not a title\n*kept* ```inside```')])
     assert '````\n# not a title' in markdown  # fenced, with a longer fence than the backticks of the text
+
+
+def test_a_logger_of_pickled_objects_is_never_read(tmp_path, monkeypatch):
+    tables = pytest.importorskip('tables')
+    from pymodaq_gui.h5modules.logger_entries import read_logger_entries, epoch_to_text
+    path = tmp_path / 'objects.h5'
+    with tables.open_file(str(path), 'w') as file:
+        group = file.create_group('/', 'RawData')
+        array = file.create_vlarray(group, 'Logger', tables.ObjectAtom())
+        array.append({'text': 'pickled'})
+    from pymodaq_data.h5modules import backends
+
+    def must_not_read(self, *args, **kwargs):
+        raise AssertionError('the pickled objects were read')
+    monkeypatch.setattr(backends.EARRAY, 'read', must_not_read)
+    monkeypatch.setattr(backends.VLARRAY, 'read', must_not_read)
+    reader = H5BrowserUtil(backend='tables')
+    reader.open_file(path, 'r')
+    try:
+        assert read_logger_entries(reader) == []
+    finally:
+        reader.close_file()
+    assert epoch_to_text(float('inf')) == ''
