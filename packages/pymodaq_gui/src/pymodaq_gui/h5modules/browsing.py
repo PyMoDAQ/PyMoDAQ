@@ -38,7 +38,7 @@ from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.messenger import messagebox
 from pymodaq_data.h5modules.saving import LOGGER_NAME
-from pymodaq_gui.utils.custom_app import CustomApp
+from pymodaq_gui.utils.custom_app import CustomApp, JOURNAL_ACTION_NAME
 from pymodaq_gui.utils.widgets.search_lineedit import SearchLineEdit
 from pymodaq_gui.h5modules.logger_entries import read_logger_entries, entries_markdown
 from pymodaq_gui.utils.enums import MenuToolbarNames
@@ -830,17 +830,20 @@ class H5Browser(CustomApp):
         """The dock showing the ``Logger`` of the open file as a journal, and its action in the Tools menu"""
         self.logger_view = QtWidgets.QTextBrowser()
         self.logger_view.setPlaceholderText('No entry in the Logger of this file')
-        self.logger_dock = QtWidgets.QDockWidget('Logger (journal of the file)', self.mainwindow)
+        self.logger_dock = QtWidgets.QDockWidget(JOURNAL_ACTION_NAME, self.mainwindow)
         self.logger_dock.setWidget(self.logger_view)
         self.mainwindow.addDockWidget(QtCore.Qt.DockWidgetArea.LeftDockWidgetArea, self.logger_dock)
         self.logger_dock.hide()
-        menu = MenuToolbarNames.TOOLS if self.has_menu(MenuToolbarNames.TOOLS) else MenuToolbarNames.FILE
-        self.add_action('show_logger', 'Logger', '', 'Show/hide the Logger of the open file as a journal: the notes '
-                        'as in the Journal/Notes, then the ordinary log lines', checkable=True, auto_toolbar=False,
-                        menu=menu)
-        self.connect_action('show_logger',
-                            lambda: self.logger_dock.setVisible(self.get_action('show_logger').isChecked()))
-        self.logger_dock.visibilityChanged.connect(self.get_action('show_logger').setChecked)
+        self.logger_dock.visibilityChanged.connect(self._sync_notes_action)
+
+    def show_notes(self, show: bool = True) -> None:
+        """The Journal/Notes action of every CustomApp (``Tools > Journal/Notes``, ``Ctrl+J``) shows here, read only,
+        the Logger of the open file instead of the notes of the session"""
+        self.logger_dock.setVisible(show)
+
+    def _sync_notes_action(self, visible: bool) -> None:
+        if self.has_action('show_notes'):
+            self.get_action('show_notes').setChecked(visible)
 
     def show_logger(self):
         """Fill the Logger dock with the entries of the open file: notes as notes, ordinary log lines with their time

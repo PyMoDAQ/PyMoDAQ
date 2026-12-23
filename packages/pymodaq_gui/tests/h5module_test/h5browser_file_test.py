@@ -201,7 +201,10 @@ def test_logger_dock_shows_the_entries_as_a_journal(tmp_path, qtbot):
     window, browser = _open_browser(qtbot, with_notes)
     try:
         assert browser.logger_dock.isHidden()  # closed by default
-        action = browser.get_action('show_logger')
+        action = browser.get_action('show_notes')
+        assert action.text() == 'Journal/Notes' and action.shortcut().toString() == 'Ctrl+J'
+        tools = [m for m in window.menuBar().findChildren(QtWidgets.QMenu) if m.title() == 'Tools']
+        assert [a.text() for menu in tools for a in menu.actions()].count('Journal/Notes') == 1  # no second entry
         action.trigger()
         assert not browser.logger_dock.isHidden() and action.isChecked()
         text = browser.logger_view.toPlainText()
