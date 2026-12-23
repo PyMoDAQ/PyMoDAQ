@@ -46,12 +46,12 @@ optional_boolean_options = {'show_pb': None,
 
 optional_str_options = {'label': None,
                         'suffix': None,
+                        'addText': None,  # the label of a group's Add button: a plain string, not an expression
                         }
 
 optional_int_options = {}
 
 optional_eval_options = {'addList': None,
-                        'addText': None,
                         'detList': None,
                          'movelist': None,
                          }
