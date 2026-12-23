@@ -121,7 +121,7 @@ The **Remote/Shortcuts Control** menu, see :ref:`Remote_module`, is used to defi
 trigger specific actions from the *Control modules*, for instance jogging of the actuator values using a joystick or grabbing
 data from a detector using a button.
 
-The **Notes** entry shows or hides the panel described in :ref:`dashboard_notes`.
+The **Journal/Notes** entry shows or hides the panel described in :ref:`dashboard_notes`.
 
 The **Extensions** menu lets the user load an installed extension. Default ones are the *DAQ_Scan* or
 *DAQ_Logger* ones. More specific ones can be installed, for instance the package `PyMoDAQ Femto`__
@@ -135,7 +135,7 @@ Notes during an experiment
 --------------------------
 
 The metadata of a measurement are mostly written when it starts, when nobody knows yet how good the data will turn
-out. The **Notes** panel lets you write a comment *while* the experiment is running, for instance "laser unstable
+out. The **Journal/Notes** panel lets you write a comment *while* the experiment is running, for instance "laser unstable
 since 14:10" or "sample moved", and keeps it with the data.
 
 Open it with **Tools / Journal/Notes** or with the shortcut **Ctrl+J** (it is closed by default; the extensions have the same entry in their *Tools* menu, and
@@ -160,6 +160,11 @@ floating window (and attaches it again), and the cross closes it.
   box is cleared and the note appears in the history above.
 * The line under the button gives the number of open files and of running savings (scan, logger...), and its tooltip
   lists them. The next note belongs to these running savings.
+
+The panel has two tabs. **Notes** is the one described above. **Journal** is a read-only view of a journal file
+(see below): it opens on the journal of the day and follows the notes you log. The **Today** button comes back to
+the journal of the day, **Open journal...** reads any other journal file (a day before, a file from a colleague), and
+the arrow button reads the file again. A journal is never modified from this tab.
 
 Each note is written in three places:
 

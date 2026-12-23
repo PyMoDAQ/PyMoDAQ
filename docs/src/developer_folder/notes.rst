@@ -4,7 +4,7 @@ Notes of the experimenter
 =========================
 
 The metadata of a measurement are mostly captured when it starts, at a time when nobody knows yet how good the data
-will be. The **Notes** window lets the experimenter write a comment while the experiment is going on.
+will be. The **Journal/Notes** window lets the experimenter write a comment while the experiment is going on.
 Each comment is sent to every file that is open and to whoever listens, for instance a notebook gateway.
 
 The notes belong to one object for the whole process, the :class:`~pymodaq_gui.utils.notes_manager.NotesManager`
@@ -37,6 +37,13 @@ holds:
   turns red to tell an error, for instance when the tags cannot be saved in the preferences.
 
 Each press of the button makes one note, that cannot be modified afterwards.
+
+The window has a second tab, **Journal**, a :class:`~pymodaq_gui.utils.widgets.journal_widget.JournalWidget`. It only
+reads: :meth:`NotesFile.read <pymodaq_gui.h5modules.notes_file.NotesFile.read>` returns the notes of a journal file
+(a line that is not a note is skipped and counted in the log). The tab shows ``NotesFile.file_path()``, the journal of
+the day, and follows the manager (``journal_written`` is emitted after each write of the journal); the user can open
+any other file, and the notes of the session are never changed by what the tab shows. Since the place of the journal
+is given by ``NotesFile.file_path()`` only, the tab follows any change of the organisation of the saving folders.
 
 What a note is
 --------------
