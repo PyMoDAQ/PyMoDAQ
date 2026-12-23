@@ -40,8 +40,7 @@ from pymodaq_gui.messenger import messagebox
 from pymodaq_data.h5modules.saving import LOGGER_NAME
 from pymodaq_gui.utils.custom_app import CustomApp
 from pymodaq_gui.utils.widgets.search_lineedit import SearchLineEdit
-from pymodaq_gui.utils.widgets.notes_widget import NotesWidget
-from pymodaq_gui.h5modules.logger_entries import read_logger_entries, notes_of, entries_markdown
+from pymodaq_gui.h5modules.logger_entries import read_logger_entries, entries_markdown
 from pymodaq_gui.utils.enums import MenuToolbarNames
 
 config = Config()
@@ -172,12 +171,6 @@ class View(QObject):
         self._text_list = QtWidgets.QListWidget()
 
         v_splitter2.addWidget(self._text_list)
-        self.notes_browser = QtWidgets.QTextBrowser()
-        self.notes_browser.setPlaceholderText('No note in this file')
-        self.notes_browser.setVisible(False)  # shown only if the file holds notes, see H5Browser.show_notes
-        self.notes_browser.setMinimumHeight(150)  # the splitter would otherwise squeeze it to nothing
-        v_splitter2.addWidget(self.notes_browser)
-        v_splitter2.setStretchFactor(v_splitter2.indexOf(self.notes_browser), 2)
         h_splitter.addWidget(v_splitter2)
         self._viewer_widget = QtWidgets.QWidget()
         h_splitter.addWidget(self._viewer_widget)
@@ -727,10 +720,8 @@ class H5Browser(CustomApp):
             if 'data_type' in node.attrs and node.attrs['data_type'] == 'strings':
                 self.view.text_list.clear()
                 if self.current_node_path.rstrip('/').endswith('/' + LOGGER_NAME):
-                    self.show_logger_node()  # the entries of the logger, notes rendered as notes
+                    self.logger_dock.show()  # the logger is read as a journal in its dock
                 else:
-                    self.view.text_list.setVisible(True)
-                    self.show_notes()
                     for txt in node.read():
                         self.view.text_list.addItem(txt)
             elif 'data_type' in node.attrs:
@@ -832,32 +823,34 @@ class H5Browser(CustomApp):
             self.populate_tree()
             self.view.h5file_tree.expand_all()
 
-    def show_logger_node(self):
-        """Show every entry of the selected logger (notes and ordinary log lines) in place of the raw lines"""
-        try:
-            raw_group_path = self.current_node_path.rsplit('/', 1)[0] or '/'
-            entries = read_logger_entries(self.h5utils, raw_group_path)
-            self.view.text_list.setVisible(False)
-            self.view.notes_browser.setMarkdown(entries_markdown(entries))
-            self.view.notes_browser.setVisible(True)
-        except Exception as e:
-            logger.exception(str(e))
-            self.view.text_list.setVisible(True)
+    def do_things_after_ui_setup(self):
+        self._setup_logger_dock()
 
-    def show_notes(self):
-        """Show the notes written in the file (the entries of its ``/RawData/Logger`` that are notes), if there are some
+    def _setup_logger_dock(self):
+        """The dock showing the ``Logger`` of the open file as a journal, and its action in the Tools menu"""
+        self.logger_view = QtWidgets.QTextBrowser()
+        self.logger_view.setPlaceholderText('No entry in the Logger of this file')
+        self.logger_dock = QtWidgets.QDockWidget('Logger (journal of the file)', self.mainwindow)
+        self.logger_dock.setWidget(self.logger_view)
+        self.mainwindow.addDockWidget(QtCore.Qt.DockWidgetArea.LeftDockWidgetArea, self.logger_dock)
+        self.logger_dock.hide()
+        menu = MenuToolbarNames.TOOLS if self.has_menu(MenuToolbarNames.TOOLS) else MenuToolbarNames.FILE
+        self.add_action('show_logger', 'Logger', '', 'Show/hide the Logger of the open file as a journal: the notes '
+                        'as in the Journal/Notes, then the ordinary log lines', checkable=True, auto_toolbar=False,
+                        menu=menu)
+        self.connect_action('show_logger',
+                            lambda: self.logger_dock.setVisible(self.get_action('show_logger').isChecked()))
+        self.logger_dock.visibilityChanged.connect(self.get_action('show_logger').setChecked)
 
-        The panel is hidden when the file has no note. The time of a note is its own, the time axis of the logger is
-        only used for the entries written without a time.
+    def show_logger(self):
+        """Fill the Logger dock with the entries of the open file: notes as notes, ordinary log lines with their time
+
+        The same rendering as the journal of the Journal/Notes window. A failure leaves the dock empty, never the
+        entries of the previous file.
         """
-        self.view.notes_browser.clear()
-        self.view.notes_browser.setVisible(False)  # a failure below must not leave the notes of the previous file
+        self.logger_view.clear()
         try:
-            entries = read_logger_entries(self.h5utils)
-            notes = notes_of(entries)
-            self.view.notes_browser.setVisible(bool(notes))
-            self.view.notes_browser.setMarkdown(
-                '\n\n---\n\n'.join(NotesWidget.note_markdown(note) for note in notes))
+            self.logger_view.setMarkdown(entries_markdown(read_logger_entries(self.h5utils)))
         except Exception as e:
             logger.exception(str(e))
 
@@ -895,7 +888,7 @@ class H5Browser(CustomApp):
                     semantics = (representations.CompositeSemantics([p for p in (self._semantics, embedded) if p])
                                  if embedded else self._semantics)
                     self.view.add_base_item(rep_item_to_qtree(representations.build_mode(self.mode, infos, semantics)))
-                self.show_notes()
+                self.show_logger()
 
         except Exception as e:
             logger.exception(str(e))

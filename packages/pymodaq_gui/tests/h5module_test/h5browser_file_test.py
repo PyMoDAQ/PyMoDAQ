@@ -185,25 +185,47 @@ def test_file_without_logger_has_no_entry(tmp_path):
         reader.close_file()
 
 
-def test_browser_shows_notes_only_when_the_file_has_some(tmp_path, qtbot):
-    with_notes = tmp_path / 'with.h5'
-    without = tmp_path / 'without.h5'
-    _file_with_notes(with_notes, notes=['a note **bold**'])
-    _file_with_notes(without, logs=['plain log'])
+def _open_browser(qtbot, path):
     window = QtWidgets.QMainWindow()
     qtbot.addWidget(window)
     with patch.object(H5Browser, 'check_version'):
-        browser = H5Browser(window, h5file_path=with_notes)
-        _load_and_check(browser, with_notes, without)
+        browser = H5Browser(window, h5file_path=path)
+    return window, browser
 
 
-def _load_and_check(browser, with_notes, without):
+def test_logger_dock_shows_the_entries_as_a_journal(tmp_path, qtbot):
+    with_notes = tmp_path / 'with.h5'
+    without = tmp_path / 'without.h5'
+    _file_with_notes(with_notes, notes=['a note **bold**'], logs=['plain log'])
+    _file_with_notes(without)
+    window, browser = _open_browser(qtbot, with_notes)
     try:
-        browser.load_file(h5file_path=with_notes)
-        assert not browser.view.notes_browser.isHidden()  # hidden state, window not shown
-        assert 'a note' in browser.view.notes_browser.toPlainText()
-        browser.load_file(h5file_path=without)
-        assert browser.view.notes_browser.isHidden()
+        assert browser.logger_dock.isHidden()  # closed by default
+        action = browser.get_action('show_logger')
+        action.trigger()
+        assert not browser.logger_dock.isHidden() and action.isChecked()
+        text = browser.logger_view.toPlainText()
+        assert 'a note' in text and 'plain log' in text
+        assert '{' not in text  # no raw JSON
+        browser.load_file(h5file_path=without)  # the entries of the previous file never stay
+        assert browser.logger_view.toPlainText() == ''
+        action.trigger()
+        assert browser.logger_dock.isHidden() and not action.isChecked()
+    finally:
+        browser.h5utils.close_file()
+
+
+def test_selecting_the_logger_node_opens_the_dock(tmp_path, qtbot):
+    path = tmp_path / 'logger.h5'
+    _file_with_notes(path, notes=['a note to read'], logs=['plain log'])
+    window, browser = _open_browser(qtbot, path)
+    try:
+        browser.current_node_path = '/RawData/Logger'
+        browser.get_tree_node_path = lambda: '/RawData/Logger'
+        browser.show_h5_data(None)
+        assert not browser.logger_dock.isHidden()
+        assert browser.view.text_list.count() == 0  # not the raw JSON lines
+        assert 'a note to read' in browser.logger_view.toPlainText()
     finally:
         browser.h5utils.close_file()
 
@@ -215,25 +237,6 @@ def test_json_log_lines_that_are_not_notes_stay_log_lines():
                        ).note is None
     entry = parse_entry('{"text": "x", "tag": "", "groups": [], "author": "", "time": null}')
     assert entry.note is None
-
-
-def test_selecting_the_logger_node_renders_its_entries(tmp_path, qtbot):
-    path = tmp_path / 'logger.h5'
-    _file_with_notes(path, notes=['a note to read'], logs=['plain log'])
-    window = QtWidgets.QMainWindow()
-    qtbot.addWidget(window)
-    with patch.object(H5Browser, 'check_version'):
-        browser = H5Browser(window, h5file_path=path)
-        try:
-            browser.current_node_path = '/RawData/Logger'
-            browser.get_tree_node_path = lambda: '/RawData/Logger'
-            browser.show_h5_data(None)
-            assert browser.view.text_list.isHidden()
-            text = browser.view.notes_browser.toPlainText()
-            assert 'a note to read' in text and 'plain log' in text
-            assert '{' not in text  # no raw JSON
-        finally:
-            browser.h5utils.close_file()
 
 
 def test_a_note_written_by_an_older_version_is_still_a_note():
