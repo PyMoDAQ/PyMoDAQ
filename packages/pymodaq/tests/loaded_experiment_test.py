@@ -99,6 +99,17 @@ def test_layout_not_saved_after_a_failed_first_load(qtbot, dashboard, tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+def test_layout_not_saved_while_the_docks_are_removed(qtbot, dashboard, tmp_path, monkeypatch):
+    load(qtbot, dashboard, LOADED)
+    manager = dashboard.experiment_manager
+    seen = []
+    remove_actuators = dashboard.remove_actuators
+    monkeypatch.setattr(dashboard, 'remove_actuators',
+                        lambda *args, **kwargs: (seen.append(manager.is_loaded), remove_actuators(*args, **kwargs)))
+    load(qtbot, dashboard, OTHER)
+    assert seen == [False]
+
+
 def test_layout_saved_before_any_load(qtbot, dashboard, tmp_path):
     assert not dashboard.experiment_manager.load_attempted
     dashboard.save_experiment_layout_state()
