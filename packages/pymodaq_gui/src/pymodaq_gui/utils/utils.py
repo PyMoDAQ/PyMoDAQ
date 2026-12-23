@@ -6,6 +6,7 @@ from pathlib import Path
 from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_utils.logger import set_logger, get_module_name
 from pymodaq_data.h5modules.representations import explicit_node_name
+from pymodaq_data.h5modules.representations.building import MAX_LABEL
 
 config = Config()
 logger = set_logger(get_module_name(__file__))
@@ -243,6 +244,19 @@ def clickable(widget):
     return filter.clicked
 
 
+def _node_summary_line(node) -> str:
+    """One line telling what a data node of an h5 file is, from its attributes only (nothing is loaded), '' if the
+    node is not a data node or its summary cannot be built"""
+    try:
+        if node.attrs['CLASS'] == 'GROUP':
+            return ''
+        from pymodaq_data.h5modules.representations import node_summary
+        summary = node_summary(node)
+        return summary.summary_line() if summary is not None else ''
+    except Exception:  # a summary is a help to read the tree, never a reason not to show it
+        return ''
+
+
 def h5tree_to_QTree(base_node, base_tree_elt=None, pixmap_items=[]):
     """
         | Convert a loaded h5 file to a QTreeWidgetItem element structure containing three columns.
@@ -275,7 +289,7 @@ def h5tree_to_QTree(base_node, base_tree_elt=None, pixmap_items=[]):
     if base_tree_elt is None:
         base_tree_elt = QtWidgets.QTreeWidgetItem([base_node.name, "", base_node.path])
     for node_name, node in base_node.children().items():
-        child = QtWidgets.QTreeWidgetItem([explicit_node_name(node_name, node), "", node.path])
+        child = QtWidgets.QTreeWidgetItem([explicit_node_name(node_name, node, MAX_LABEL), "", node.path])
         klass = node.attrs['CLASS']
         tooltip = []
 
@@ -294,7 +308,15 @@ def h5tree_to_QTree(base_node, base_tree_elt=None, pixmap_items=[]):
         if hasattr(node, 'title') and isinstance(node.title, str) and node.title:
             tooltip.append(node.title)
 
-        child.setToolTip(0, '/'.join(tooltip))
+        text = '/'.join(tooltip)
+        full_name = explicit_node_name(node_name, node)
+        if full_name != child.text(0):  # the label has been shortened: the tooltip gives it in full
+            text = f'{full_name}\n{text}' if text else full_name
+        summary = _node_summary_line(node)
+        if summary:  # in column 1 (hidden, but searched by the filter box) and in the tooltip
+            child.setText(1, summary)
+            text = f'{text}\n{summary}' if text else summary
+        child.setToolTip(0, text)
 
         if 'pixmap' in node.attrs.attrs_name:
             pixmap_items.append(dict(node=node, item=child))

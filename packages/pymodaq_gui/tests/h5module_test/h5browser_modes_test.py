@@ -45,9 +45,9 @@ def test_modes_show_same_data(qtbot, h5_path, monkeypatch):
         return found
 
     assert [browser.view.mode_combo.itemData(i) for i in range(browser.view.mode_combo.count())] == \
-        ['hdf5', 'concept', 'quantity']
+        ['hdf5', 'concept', 'module', 'quantity']
 
-    for mode in ('hdf5', 'concept', 'quantity'):
+    for mode in ('hdf5', 'concept', 'module', 'quantity'):
         browser.set_mode(mode)
         assert len(leaves()) == 2
         shown.clear()
@@ -182,9 +182,9 @@ def test_representation_mode_is_remembered(qtbot, h5_path):
         browser = open_browser(qtbot, h5_path)
         assert browser.mode == 'hdf5'  # default: first of the list
         browser.set_mode('quantity')
-        assert fake.values['representation'] == ['quantity', 'hdf5', 'concept']
+        assert fake.values['representation'] == ['quantity', 'hdf5', 'concept', 'module']
         browser.set_mode('concept')
-        assert fake.values['representation'] == ['concept', 'quantity', 'hdf5']
+        assert fake.values['representation'] == ['concept', 'quantity', 'hdf5', 'module']
 
         later = open_browser(qtbot, h5_path)  # next start
         assert later.mode == 'concept'
@@ -261,3 +261,118 @@ def test_quantity_mode_shows_axes(qtbot, h5_path, monkeypatch):
     tree.setCurrentItem(leaf)
     browser.show_h5_data(leaf)
     assert len(shown) == 1  # the axis data are shown as in the standard hierarchy
+
+
+def test_summary_snippet_and_column(qtbot, h5_path, monkeypatch):
+    monkeypatch.setattr(browsing, 'config', FakeConfig())
+    browser = open_browser(qtbot, h5_path)
+    browser.set_mode('module')
+    tree = browser.view.h5file_tree.tree
+
+    def data_items():
+        found, stack = [], [tree.topLevelItem(i) for i in range(tree.topLevelItemCount())]
+        while stack:
+            item = stack.pop()
+            stack += [item.child(i) for i in range(item.childCount())]
+            if item.text(2).endswith('Data00'):
+                found.append(item)
+        return found
+
+    items = data_items()
+    assert tree.isColumnHidden(1)  # the summary does not take room in the tree...
+    assert items and all(item.text(1) and item.text(1) in item.toolTip(0) for item in items)  # ...it is in the tooltip
+    tree.setCurrentItem(items[0])
+    assert not browser.view.summary_label.isHidden()
+    assert browser.get_action('copy_snippet').isEnabled()
+    browser.copy_python_snippet()
+    snippet = QtWidgets.QApplication.clipboard().text()
+    assert 'load_dwa_from_name_origin(' in snippet and repr(str(h5_path)) in snippet  # the path is escaped
+    assert 'where=' in snippet  # the search starts from the selected data group
+    exec(compile(snippet, 'snippet', 'exec'), {})  # the snippet runs
+
+    tree.setCurrentItem(tree.topLevelItem(0))  # a grouping item: no summary, no snippet
+    assert browser.view.summary_label.isHidden()
+    assert not browser.get_action('copy_snippet').isEnabled()
+
+
+def visible_leaves(tree):
+    stack, found = [tree.topLevelItem(0)], []
+    while stack:
+        item = stack.pop()
+        stack += [item.child(i) for i in range(item.childCount())]
+        if item.text(2).endswith('Data00') and not item.isHidden():
+            found.append(item.text(2))
+    return sorted(found)
+
+
+def test_filter_box_follows_the_rule_of_the_settings_trees(qtbot, h5_path, monkeypatch):
+    monkeypatch.setattr(browsing, 'config', FakeConfig())
+    browser = open_browser(qtbot, h5_path)
+    view = browser.view
+    tree = view.h5file_tree.tree
+    assert len(visible_leaves(tree)) == 2
+
+    view.filter_tree('SIGNAL')  # case insensitive, on the name of a node
+    assert len(visible_leaves(tree)) == 1
+
+    view.filter_tree('Det')  # a group matches: all its descendants are shown
+    assert len(visible_leaves(tree)) == 2
+
+    view.filter_tree('no such node')
+    assert visible_leaves(tree) == []
+
+    view.filter_tree('')  # empty: everything is back
+    assert len(visible_leaves(tree)) == 2
+
+
+def test_filter_is_kept_when_the_mode_changes(qtbot, h5_path, monkeypatch):
+    monkeypatch.setattr(browsing, 'config', FakeConfig())
+    browser = open_browser(qtbot, h5_path)
+    browser.view.search_edit.setText('signal')
+    browser.view.filter_tree('signal')
+    for mode in ('concept', 'module', 'hdf5'):
+        browser.set_mode(mode)
+        assert len(visible_leaves(browser.view.h5file_tree.tree)) == 1, mode
+
+
+def test_filter_finds_the_summary_in_the_hdf5_hierarchy(qtbot, h5_path, monkeypatch):
+    monkeypatch.setattr(browsing, 'config', FakeConfig())
+    browser = open_browser(qtbot, h5_path)
+    tree = browser.view.h5file_tree.tree
+    browser.set_mode('hdf5')
+    browser.view.filter_tree('x: 10')  # the axis of the data, told by the summary only
+    assert len(visible_leaves(tree)) == 2
+    browser.view.filter_tree('x: 11')
+    assert visible_leaves(tree) == []
+
+
+def test_filter_finds_the_full_name_of_a_shortened_label(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setattr(browsing, 'config', FakeConfig())
+    long_name = 'elapsed time since the start of the scan, in seconds, as measured by the controller'
+    dte = DataToExport('test', data=[DataRaw(long_name, data=[np.random.rand(10)], labels=['t'],
+                                             axes=[Axis('x', data=np.arange(10.), index=0)])])
+    h5 = H5SaverLowLevel()
+    path = tmp_path / 'long.h5'
+    h5.init_file(file_name=path, new_file=True)
+    DataToExportSaver(h5).add_data(h5.get_set_group(h5.raw_group, 'Det'), dte)
+    h5.close_file()
+    browser = open_browser(qtbot, path)
+    tree = browser.view.h5file_tree.tree
+    browser.view.filter_tree('as measured by the controller')  # the end is cut in the label, not in the tooltip
+    assert len(visible_leaves(tree)) == 1
+
+
+def test_settings_of_the_previous_selection_are_cleared(qtbot, h5_path, monkeypatch):
+    monkeypatch.setattr(browsing, 'config', FakeConfig())
+    browser = open_browser(qtbot, h5_path)
+    tree = browser.view.h5file_tree.tree
+    browser.settings.addChild({'name': 'stale', 'title': 'stale', 'type': 'str', 'value': 'from another module'})
+    assert browser.settings.children()
+    stack, leaf = [tree.topLevelItem(i) for i in range(tree.topLevelItemCount())], None
+    while stack and leaf is None:
+        item = stack.pop()
+        stack += [item.child(i) for i in range(item.childCount())]
+        leaf = item if item.text(2).endswith('Data00') else None
+    tree.setCurrentItem(leaf)
+    browser.show_h5_attributes()  # this data has no settings of its own nor from its module
+    assert browser.settings.children() == []

@@ -83,3 +83,62 @@ called *H5Opener.bat* (for instance) with the following contents:
 After creating the file, simply right click on any .h5 file, choose **Open with**, *Try an app on this PC*, you should see a list of programs, at the bottom
 you have to tick *Always use this app to open .h5 files* and then click *Look for another app on this PC*. You can browse to the location
 of *H5Opener.bat* and you are done. Double clicking any .h5 file will now open the H5Browser directly loading the selected file.
+
+
+Representation modes, summary and snippets
+------------------------------------------
+
+Besides the HDF5 hierarchy, the tree can be shown *By module* (the detector, viewer or actuator that produced the
+data, then the data name) and, when some data of the file carry an ontology annotation, *By concept* and *By quantity
+and unit* (these two modes, and the ontology selector, are left out when nothing is annotated). In *By module* the
+modules that saved only their settings, such as the actuators, are listed too, and selecting a module or one of its
+data shows the settings of the module as a parameter tree.
+
+The labels of the tree are cut to 24 characters; the tooltip of a node gives the full label, the h5 path and a summary
+of the data (shape, axes and units, read from the attributes without loading it). The same summary is shown in a panel
+under the tree for the selected data. An axis that was not saved in the file (a scan does not always save the signal
+axes) is listed by its index (``axis 1``).
+
+The filter box above the tree (the same search box as in the settings trees, with the same rule) shows only the nodes
+whose name or summary contains the text, whatever the case, for instance ``spread``, ``Data2D`` or a module name. The
+parents of a matching node stay visible and are expanded, and all the content of a matching group is shown. The filter is
+kept when the representation mode changes, and an empty box shows everything again.
+
+A right click on a data gives *Copy Python snippet*, the code to load it in a script or a notebook. The search starts
+from the group holding the selected data (``where``), so the right one is loaded even if other data of the file have
+the same name and origin:
+
+.. code-block:: python
+
+    from pymodaq_data.h5modules.data_saving import DataLoader
+
+    with DataLoader('scan_000.h5') as loader:
+        dwa = loader.load_dwa_from_name_origin('spectro', 'Spectrometer', where='/RawData/scan_000/Data0D')
+
+The same trees are available from a script:
+
+>>> from pymodaq_data.h5modules.representations import build_tree
+>>> tree = build_tree('scan_000.h5', 'module')
+>>> print(tree.to_text(summaries=True))
+By module
+  Camera
+    cam  2 channels
+      a  Data2D (axis 0: 4, axis 1: 4)  -> /RawData/Run/Data2D/CH00/Data00
+      b  Data2D (axis 0: 4, axis 1: 4)  -> /RawData/Run/Data2D/CH00/Data01
+  Spectrometer
+    spectro  DataND (pos: 5 | wl: 10) [V]  -> /RawData/Run/DataND/CH00/Data00
+>>> dwa = tree.find('Spectrometer').find('spectro').load()
+
+Each mode is a class registered in ``RepresentationModeFactory``. A new one, for instance in a plugin, only has to
+build the tree from the data nodes found in the file:
+
+.. code-block:: python
+
+    from pymodaq_data.h5modules.representations import RepItem, RepresentationMode, RepresentationModeFactory
+
+    @RepresentationModeFactory.register('flat', 'All data')
+    class FlatMode(RepresentationMode):
+        def build(self, infos, semantics):
+            return RepItem('All', children=[RepItem(i.label, i.path) for i in infos if i.kind == 'data'])
+
+Set ``needs_annotations = True`` on a mode that only makes sense for annotated data, to hide it otherwise.

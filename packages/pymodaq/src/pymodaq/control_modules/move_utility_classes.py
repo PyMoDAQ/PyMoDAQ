@@ -66,7 +66,7 @@ def check_units(dwa: DataActuator, units: str):
         dwa.force_units(units)
         return dwa
     else:
-        raise DataUnitError(f'Units incompatibility between {dwa} and "{units}" units')
+        raise DataUnitError(f'Units incompatibility between {dwa!r} and "{units}" units')
 
 
 class DataActuatorType(BaseEnum):

@@ -13,7 +13,7 @@ import re
 
 import numpy as np
 from numpy.lib.mixins import NDArrayOperatorsMixin
-from typing import List, Tuple, Union, Any, Callable, Type, Optional, cast
+from typing import List, Tuple, Union, Any, Callable, Type, Optional, cast, Dict
 from typing import Iterable as IterableType
 from collections.abc import Iterable, Sequence
 from collections import OrderedDict
@@ -39,7 +39,8 @@ from pymodaq_utils.config import GlobalConfig as Config
 from pymodaq_data.plotting.plotter.plotter import PlotterFactory
 from pymodaq_data.numpy_func import HANDLED_FUNCTIONS, HANDLED_UFUNCS, process_arguments_for_ufuncs
 from pymodaq_data import Q_, ureg, Unit
-from pymodaq_data.slicing import SpecialSlicersData
+from pymodaq_data.slicing import LIST_OF_POINTS_MESSAGE, SpecialSlicersData, LabelSlicers, AxisAccessor, value_range_to_slice, nearest_index
+from pymodaq_data.summary import DataSummary, dte_text, dte_html
 from serializall import SerializableFactory, SerializableBase
 
 config = Config()
@@ -143,6 +144,13 @@ else:
         warnings.filterwarnings('ignore', category=warning)
 
 
+class DataKeyError(KeyError, IndexError):
+    """A channel or a data was asked by a name that does not exist (or is ambiguous). It is also an IndexError, as
+    asking by something else than an index used to be"""
+    def __str__(self):
+        return str(self.args[0]) if self.args else ''
+
+
 class DataShapeError(Exception):
     """Raised when the shapes of data arrays are not compatible"""
     pass
@@ -236,22 +244,71 @@ class DataDistribution(BaseEnum):
     spread = 1
 
 
-def _value_to_index(axis: Axis, value) -> int:
-    """Index of the axis data corresponding to a value, clipped to [0, len(axis)]
+def _infer_axes_indexes(axes: Iterable[Axis], distribution, data=None) -> List[Axis]:
+    """The axes with the index of the dimension of the data they describe, when none of them was given an index
 
-    Works for ascending and descending axes. As for :meth:`Axis.find_index`, a value above (below for
-    descending axes) the last one is clipped to len(axis) so that it can be used as the (exclusive) stop of a slice
+    The dimension is the one whose size is the size of the axis (the first free one, in the order of the axes, if
+    several have it); without data, or if no dimension has the size of the axis, the position of the axis in the list
+    is used. Only for uniform data, where each axis describes its own dimension (the navigation axes of spread data
+    share one dimension).
+
+    The axes given are left untouched (they can be used by other data): when an index is inferred, copies of the axes
+    are returned.
     """
-    if isinstance(value, Q_):
-        value = value.m_as(axis.units)
-    axis_data = axis.get_data()
-    if len(axis_data) > 1 and axis_data[0] > axis_data[-1]:  # descending axis
-        if value >= axis_data[0]:
-            return 0
-        if value <= axis_data[-1]:
-            return len(axis_data)
-        return int(np.argmin(np.abs(axis_data - value)))
-    return axis.find_index(value)
+    axes = list(axes) if axes is not None else []
+    if (len(axes) >= 1 and enum_checker(DataDistribution, distribution) == DataDistribution.uniform
+            and all(isinstance(axis, Axis) and getattr(axis, '_index_is_default', False) for axis in axes)):
+        # the data is a list of arrays, or an array (or a quantity) that will be put in a list
+        first = data[0] if isinstance(data, (list, tuple)) and len(data) > 0 else data
+        shape = tuple(np.shape(first)) if first is not None else ()
+        free = list(range(max(len(shape), len(axes))))
+        new_axes = []
+        for position, axis in enumerate(axes):
+            matching = [dim for dim in free if dim < len(shape) and shape[dim] == axis.size]
+            if matching:
+                dim = matching[0]
+            else:  # nothing to match: the position if it is free, else the first free dimension
+                dim = position if position in free else free[0]
+            free.remove(dim)
+            if dim >= len(shape) and len(shape) > 0:  # more axes than dimensions: keep the shared default index
+                return axes
+            new_axis = copy.deepcopy(axis)
+            new_axis.index = dim
+            new_axis._index_is_default = False
+            new_axes.append(new_axis)
+        return new_axes
+    return axes
+
+
+def _labels_to_indexes(labels, axes) -> Tuple[int, ...]:
+    """The indexes of the dimensions described by the axes labelled ``labels``
+
+    A label that is not the one of an axis raises a KeyError, one shared by axes of several dimensions a ValueError
+    (use the indexes then). The navigation axes of spread data share one dimension, which is returned once.
+    """
+    if isinstance(labels, str):
+        labels = (labels,)
+    indexes: List[int] = []
+    for label in labels:
+        if not isinstance(label, str):
+            raise TypeError(f"Labels of axes are expected (strings), got {label!r}: use indexes with nav_indexes")
+        found = sorted({int(axis.index) for axis in (axes or []) if getattr(axis, 'label', None) == label})
+        if not found:
+            raise KeyError(f"No axis labelled '{label}', the axes are: "
+                           f"{[getattr(axis, 'label', None) for axis in (axes or [])]}")
+        if len(found) > 1:
+            raise ValueError(f"The label '{label}' is shared by axes of several dimensions {found}: "
+                             f"use nav_indexes with the index of the dimension instead")
+        if found[0] not in indexes:
+            indexes.append(found[0])
+    return tuple(indexes)
+
+
+def _check_indexes(indexes):
+    """Indexes (not labels) are expected: raise a TypeError helping to use nav_labels if labels were given"""
+    if isinstance(indexes, str) or (isinstance(indexes, (list, tuple)) and any(isinstance(i, str) for i in indexes)):
+        raise TypeError(f"nav_indexes expects indexes of dimensions, not labels ({indexes!r}): use nav_labels")
+    return indexes
 
 
 def _compute_slices_from_axis(axis: Axis, _slice, *ignored, is_index=True, **ignored_also):
@@ -266,22 +323,18 @@ def _compute_slices_from_axis(axis: Axis, _slice, *ignored, is_index=True, **ign
         if the slice defined by values does not select any point of the axis
     """
     if not is_index:
-        if isinstance(_slice, (numbers.Number, Q_)):
-            _slice = axis.find_index(_slice)
+        if isinstance(_slice, (numbers.Number, Q_, str)):
+            _slice = nearest_index(axis, _slice)
         elif _slice is Ellipsis:
             return _slice
         elif isinstance(_slice, slice) and not (_slice.start is None and
                 _slice.stop is None and _slice.step is None):
-            start = _value_to_index(
-                axis, _slice.start if _slice.start is not None else axis.get_data()[0])
-            stop = _value_to_index(
-                axis, _slice.stop if _slice.stop is not None else axis.get_data()[-1])
-            start, stop = sorted((start, stop))
-            if start == stop:
-                raise ValueError(f'The slice {_slice.start}:{_slice.stop} does not select any point of '
-                                 f'the axis {axis.label} (range: {np.min(axis.get_data())} - {np.max(axis.get_data())})')
-            _slice = slice(start, stop)
+            _slice = value_range_to_slice(axis, _slice.start, _slice.stop)  # the points with start <= value < stop
     return _slice
+
+
+# extra attributes telling the modules what to do with a data (display, save): not propagated to the data derived from it
+NOT_PROPAGATED_EXTRAS = ('do_plot', 'do_save')
 
 
 class ExtraAttributesMixin:
@@ -377,7 +430,7 @@ class Axis(ExtraAttributesMixin, SerializableBase):
                                        cls.deserialize)
         return super().__new__(cls)
 
-    def __init__(self, label: str = '', units: str = '', data: Optional[Union[np.ndarray, pint.Quantity]] = None, index: int = 0,
+    def __init__(self, label: str = '', units: str = '', data: Optional[Union[np.ndarray, pint.Quantity]] = None, index: Optional[int] = None,
                  scaling=None, offset=None, size=None, spread_order: int = 0, **kwargs):
         super().__init__()
 
@@ -395,7 +448,8 @@ class Axis(ExtraAttributesMixin, SerializableBase):
         self.units = units
         self.label = label
         self.data = data
-        self.index = index
+        self.index = 0 if index is None else index
+        self._index_is_default = index is None  # not given: a DataWithAxes may infer it from the position of the axis
         self.spread_order = spread_order
         if (scaling is None or offset is None or size is None) and data is not None:
             self.get_scale_offset_from_data(data)
@@ -586,6 +640,7 @@ class Axis(ExtraAttributesMixin, SerializableBase):
     def index(self, ind: int):
         self._check_index_valid(ind)
         self._index = ind
+        self._index_is_default = False
 
     @property
     def data(self) -> Optional[np.ndarray]:
@@ -634,6 +689,8 @@ class Axis(ExtraAttributesMixin, SerializableBase):
             data = self._data
         data = cast(np.ndarray, data)  # as in the original code, None is not handled below
 
+        if len(data) == 0:  # an empty axis (empty selection) has no scaling nor offset, it is kept as an array
+            return
         if self.is_axis_linear(data):
             if len(data) == 1:
                 self._scaling = 1
@@ -737,10 +794,11 @@ class Axis(ExtraAttributesMixin, SerializableBase):
         elif _slice is Ellipsis:
             return ax
         elif isinstance(_slice, slice):
-            if ax.is_axis_linear():
-                ax.get_scale_offset_from_data(ax.get_data().__getitem__(_slice))
-            else:
-                ax.data = ax.get_data().__getitem__(_slice)
+            selected = ax.get_data().__getitem__(_slice)
+            if len(selected) > 0 and ax.is_axis_linear():
+                ax.get_scale_offset_from_data(selected)
+            else:  # an empty selection is kept as an (empty) array
+                ax.data = selected
             return ax
 
     def __getitem__(self, item):
@@ -750,7 +808,16 @@ class Axis(ExtraAttributesMixin, SerializableBase):
             return getattr(self, item)
 
     def __repr__(self):
-        return f'{self.__class__.__name__}: <label: {self.label}> - <units: {self.units}> - <index: {self.index}>'
+        from pymodaq_data.summary import axis_one_line
+        return axis_one_line(self)
+
+    def __str__(self):
+        from pymodaq_data.summary import axis_text
+        return axis_text(self)
+
+    def _repr_html_(self):
+        from pymodaq_data.summary import axis_html
+        return axis_html(self)
 
     def __mul__(self, scale: numbers.Real):
         if isinstance(scale, numbers.Real):
@@ -1198,8 +1265,31 @@ class DataBase(ExtraAttributesMixin, DataLowLevel, NDArrayOperatorsMixin):
     def __getitem__(self, item) -> np.ndarray:
         if (isinstance(item, int) and item < len(self)) or isinstance(item, slice):
             return self.data[item]  # type: ignore[return-value]  # a list for a slice
+        elif isinstance(item, str):
+            if item in self.labels:
+                return self.data[self.labels.index(item)]
+            raise DataKeyError(f"No channel labelled '{item}', the channels are: {self.labels}")
         else:
-            raise IndexError(f'The index should be an integer lower than the data length')
+            raise IndexError(f'The index should be an integer lower than the data length or the label of a channel')
+
+    @property
+    def array(self) -> np.ndarray:
+        """The numpy array of the data when it holds a single one (``dwa.data[0]``)
+
+        Raises
+        ------
+        ValueError
+            If there are several arrays (channels): use ``dwa['label']`` or ``dwa.data``
+        """
+        if len(self.data) != 1:
+            raise ValueError(f'{self.name} holds {len(self.data)} arrays, get one with dwa[label] '
+                             f'(labels: {self.labels}) or dwa.data[index]')
+        return self.data[0]
+
+    @property
+    def quantity(self) -> Any:
+        """The single array of the data with its units, as a pint quantity (see :attr:`array`)"""
+        return Q_(self.array, self.units)
 
     def __setitem__(self, key, value):
         if isinstance(key, int) and key < len(self) and isinstance(value, np.ndarray) and value.shape == self.shape:
@@ -1739,7 +1829,7 @@ class AxesManagerBase:
     @nav_indexes.setter
     def nav_indexes(self, nav_indexes: IterableType[int]):
         if isinstance(nav_indexes, Iterable):
-            nav_indexes = tuple(nav_indexes)
+            nav_indexes = tuple(_check_indexes(nav_indexes))
             valid = True
             for index in nav_indexes:
                 if index not in self.get_axes_index():
@@ -2185,9 +2275,18 @@ class DataWithAxes(DataBase, SerializableBase):
                  errors: Optional[Iterable[np.ndarray]] = None,
                  **kwargs):
 
+        nav_labels = kwargs.pop('nav_labels', None)
         if 'nav_axes' in kwargs:
             deprecation_msg('nav_axes parameter should not be used anymore, use nav_indexes')
             nav_indexes = kwargs.pop('nav_axes')
+
+        axes = _infer_axes_indexes(axes, distribution, data)
+        if nav_labels is not None:
+            if nav_indexes is not None and not (isinstance(nav_indexes, Iterable) and len(tuple(nav_indexes)) == 0):
+                raise ValueError('Give either nav_indexes or nav_labels, not both')
+            nav_indexes = _labels_to_indexes(nav_labels, axes)
+        else:
+            nav_indexes = _check_indexes(nav_indexes)
 
         x_axis = kwargs.pop('x_axis') if 'x_axis' in kwargs else None
         y_axis = kwargs.pop('y_axis') if 'y_axis' in kwargs else None
@@ -2436,10 +2535,31 @@ class DataWithAxes(DataBase, SerializableBase):
                         return False
         return is_equal
 
+    def summary(self) -> DataSummary:
+        """The readable description of this data: one-line text (``repr``), multi-line text (``print``), HTML
+
+        See Also
+        --------
+        pymodaq_data.summary.DataSummary
+        """
+        return DataSummary.from_data(self)
+
     def __repr__(self):
-        return (f'<{self.__class__.__name__}: {self.name} '
-                f'<u: {self.units}> '
-                f'<len:{self.length}> {self._am}>')
+        """One line naming the axes: ``<DataRaw 'spectro' [V] (pos: 5 | wl: 10, t: 20)>``"""
+        try:
+            return self.summary().one_line()
+        except Exception:  # a repr must never fail, even on a data being built
+            return f'<{self.__class__.__name__}: {self.name}>'
+
+    def __str__(self):
+        """Several lines: name, origin, units, channels, and each axis with its size, range and units"""
+        try:
+            return self.summary().to_text()
+        except Exception:
+            return repr(self)
+
+    def _repr_html_(self):  # displayed by Jupyter when the data is the last expression of a cell
+        return self.summary().to_html()
 
     def sort_data(self, axis_index: int = 0, spread_index=0, inplace=False) -> DataWithAxes:
         """ Sort data along a given axis, default is 0
@@ -2985,12 +3105,34 @@ class DataWithAxes(DataBase, SerializableBase):
 
     @nav_indexes.setter
     def nav_indexes(self, indexes: IterableType[IndexType]):
-        """create new axis manager with new navigation indexes"""
+        """create new axis manager with new navigation indexes (indexes of dimensions, see `nav_labels` for labels)"""
+        indexes = _check_indexes(indexes)
         self.set_axes_manager(self.shape, axes=self.axes, nav_indexes=indexes)
         self.get_dim_from_data_axes()
 
     def get_nav_axes(self) -> List[Axis]:
         return self._am.get_nav_axes()
+
+    def get_sig_axes(self) -> List[Axis]:
+        """All the signal axes (the ones that are not navigation axes, whatever their size), counterpart of `get_nav_axes`"""
+        axes = []
+        for index in self.sig_indexes:
+            axes.extend(self._am.get_axis_from_index(index, create=True))
+        return [copy.copy(axis) for axis in axes if axis is not None]
+
+    @property
+    def nav_labels(self) -> List[str]:
+        """Labels of the navigation axes, they can be set (the labels only, see `nav_indexes` for indexes)"""
+        return [axis.label for axis in self.get_nav_axes()]
+
+    @nav_labels.setter
+    def nav_labels(self, labels: Union[str, IterableType[str]]):
+        self.nav_indexes = _labels_to_indexes(labels, self.axes)
+
+    @property
+    def sig_labels(self) -> List[str]:
+        """Labels of the signal axes"""
+        return [axis.label for axis in self.get_sig_axes()]
 
     def get_sig_index(self) -> List[Axis]:
         return self._am.get_signal_axes()
@@ -3012,6 +3154,41 @@ class DataWithAxes(DataBase, SerializableBase):
 
     def get_axis_from_index_spread(self, index: int, spread: int):
         return self._am.get_axis_from_index_spread(index, spread)
+
+    @property
+    def axis(self) -> AxisAccessor:
+        """Get an axis by label or by index: ``dwa.axis['wl']``, ``dwa.axis[1]`` or ``dwa.axis('wl')``
+
+        Not to be mixed with :attr:`axes`, the plain list of the axes, in the order they were given, that is
+        indexed by *position* in that list. Here:
+
+        * a string is the *label* of the axis (``dwa.axis['wl']``);
+        * an integer is the ``index`` attribute of the axis, that is the dimension of the data it describes, which
+          is not always its position in ``dwa.axes`` (axes given in another order, spread data);
+        * a missing axis raises a ``KeyError`` listing the axes, instead of an ``IndexError`` or a ``None``.
+
+        For uniform data with its axes in order, ``dwa.axis[1] is dwa.axes[1]``.
+
+        See Also
+        --------
+        pymodaq_data.slicing.AxisAccessor
+        """
+        return AxisAccessor(self)
+
+    @property
+    def sel(self) -> LabelSlicers:
+        """Select by the value of the axes, given by label: ``dwa.sel(pos=2, wl=(512, 535))``, ``dwa.sel.wl[512:535]``
+
+        See Also
+        --------
+        pymodaq_data.slicing.LabelSlicers
+        """
+        return LabelSlicers(self, is_index=False)
+
+    @property
+    def isel(self) -> LabelSlicers:
+        """Select by the index along the axes, given by label: ``dwa.isel(pos=2)``, ``dwa.isel.pos[1:3]``"""
+        return LabelSlicers(self, is_index=True)
 
     def get_axis_from_label(self, label: str) -> Optional[Axis]:
         """Get the axis referred by a given label
@@ -3078,7 +3255,7 @@ class DataWithAxes(DataBase, SerializableBase):
         list(slice): a version as index of the input argument
         """
         _slices_as_index = []
-        if isinstance(slices, (numbers.Number, Q_, slice)):
+        if isinstance(slices, (numbers.Number, Q_, str, slice)):
             slices = [slices]
         if is_navigation:
             indexes = self._am.nav_indexes
@@ -3140,7 +3317,11 @@ class DataWithAxes(DataBase, SerializableBase):
             Object of the same type as the initial data, derived from DataWithAxes. But with lower
             data size due to the slicing and with eventually less axes.
         """
-        if isinstance(slices, (numbers.Number, slice)):
+        if isinstance(slices, (list, np.ndarray)):  # one selection per dimension is given as a tuple, not as a list
+            raise NotImplementedError(LIST_OF_POINTS_MESSAGE)
+        if isinstance(slices, tuple) and any(isinstance(_slice, (list, np.ndarray)) for _slice in slices):
+            raise NotImplementedError(LIST_OF_POINTS_MESSAGE)
+        if isinstance(slices, (numbers.Number, Q_, str, slice)):
             slices = [slices]
 
         total_slices, slices = self._compute_slices(slices, is_navigation, is_index=is_index)
@@ -3199,15 +3380,56 @@ class DataWithAxes(DataBase, SerializableBase):
         else:
             distribution = DataDistribution.uniform
 
-        data = DataWithAxes(self.name,
-                            data=new_arrays_data,
-                            errors=new_errors_data,
-                            nav_indexes=tuple(nav_indexes),
-                            axes=axes,
-                            source=DataSource.calculated, origin=self.origin,
-                            labels=self.labels[:],
-                            distribution=distribution)
+        return self._derived_from_slicing(new_arrays_data, new_errors_data, axes, tuple(nav_indexes), distribution)
+
+    def _derived_from_slicing(self, arrays, errors, axes, nav_indexes, distribution) -> 'DataWithAxes':
+        """The data obtained by slicing this one. It is derived from the data, not an acquisition: whatever the kind
+        of this data (``DataRaw``, ``DataFromPlugins``, ``DataFromRoi``...), the result is a ``DataCalculated``. It
+        keeps what describes the data: name, origin, units, labels, timestamp, averaging and the extra attributes.
+
+        The extra attributes controlling the plotting and the saving by the modules (do_plot, do_save) are not
+        propagated.
+        """
+        data = DataCalculated(self.name,
+                              data=arrays,
+                              errors=errors,
+                              nav_indexes=tuple(nav_indexes),
+                              axes=axes,
+                              origin=self.origin,
+                              labels=self.labels[:],
+                              units=self.units,
+                              distribution=distribution)
+        data.timestamp = self.timestamp
+        data.averaged = self.averaged
+        data.n_averaged = self.n_averaged
+        data.add_extra_attribute(**{name: copy.deepcopy(getattr(self, name))
+                                    for name in self.extra_attributes
+                                    if hasattr(self, name) and name not in NOT_PROPAGATED_EXTRAS})
         return data
+
+    def _select_indexes(self, selections: Dict[int, Union[int, slice]]) -> 'DataWithAxes':
+        """Select along some dimensions of the data at once: ``selections`` maps the index of an axis (the dimension
+        of the data it describes) to an int (the dimension is removed) or a slice (the dimension is kept)"""
+        index = tuple(selections.get(dim, slice(None)) for dim in range(len(self.shape)))
+        removed = sorted(dim for dim, selection in selections.items() if not isinstance(selection, slice))
+
+        def new_index(dim: int) -> int:
+            return dim - sum(1 for other in removed if other < dim)
+
+        arrays = [np.atleast_1d(np.asarray(array[index])) for array in self.data]
+        errors = ([np.atleast_1d(np.asarray(array[index])) for array in self.errors]
+                  if self.errors is not None else None)
+        axes = []
+        for axis in self.axes:
+            if axis.index in removed:
+                continue
+            selection = selections.get(axis.index)
+            new_axis = axis.iaxis[selection] if isinstance(selection, slice) else copy.deepcopy(axis)
+            new_axis.index = new_index(axis.index)
+            axes.append(new_axis)
+        nav_indexes = tuple(new_index(i) for i in self.nav_indexes if i not in removed)
+        distribution = self.distribution if nav_indexes else DataDistribution.uniform
+        return self._derived_from_slicing(arrays, errors, axes, nav_indexes, distribution)
 
     def deepcopy_with_new_data(self,  # type: ignore[return]  # None if an exception occurs
                                data: List[np.ndarray] = None,  # type: ignore[assignment]  # required
@@ -3605,6 +3827,7 @@ class DataFromRoi(DataCalculated):
                  nav_indexes: Tuple[int, ...] = (),
                  errors: Optional[Iterable[np.ndarray]] = None,
                  **kwargs):
+        kwargs.pop('source', None)  # always calculated
 
         super().__init__(name, source=DataSource.calculated,
                          dim=dim,
@@ -3896,10 +4119,14 @@ class DataToExport(ExtraAttributesMixin, DataLowLevel, SerializableBase):
         return None
 
     def __repr__(self):
-        repr = f'{self.__class__.__name__}: {self.name} <len:{len(self)}>\n'
-        for dwa in self:
-            repr += f'    * {str(dwa)}\n'
-        return repr
+        """The data grouped by origin, one line each: name, dim, named shape and units"""
+        try:
+            return dte_text(self.name, [dwa.summary() for dwa in self.data])
+        except Exception:
+            return f'DataToExport: {self.name} <len:{len(self)}>'
+
+    def _repr_html_(self):  # displayed by Jupyter when the object is the last expression of a cell
+        return dte_html(self.name, [dwa.summary() for dwa in self.data])
 
     def __len__(self):
         return len(self.data)
@@ -3916,12 +4143,39 @@ class DataToExport(ExtraAttributesMixin, DataLowLevel, SerializableBase):
             raise StopIteration
 
     def __getitem__(self, item) -> Union[DataWithAxes, DataToExport]:
+        if isinstance(item, str):
+            return self._get_by_name(item)
         if isinstance(item, int) and 0 <= item < len(self):
             return self.data[item]
         elif isinstance(item, slice):
             return DataToExport(self.name, data=[self[ind] for ind in list(range(len(self))[item])])
         else:
             raise IndexError(f'The index should be a positive integer lower than the data length')
+
+    def _get_by_name(self, key: str) -> DataWithAxes:
+        """The data of the given name (``'spectro'``) or full name (``'Spectrometer/spectro'``), found with
+        :meth:`get_data_from_name` and :meth:`get_data_from_full_name`
+
+        Raises
+        ------
+        KeyError
+            If there is none, or if several data have this name (then give the full name): the message lists the
+            full names
+        """
+        names = [dwa.get_full_name() for dwa in self.data]
+        if key in names:
+            if names.count(key) > 1:
+                raise DataKeyError(f"Several data have the full name '{key}' in {self.name}")
+            return self.data[names.index(key)]  # the member itself: the origin may contain '/' itself
+        # matches are collected directly in self.data: get_data_from_names would build a DataToExport (changing the
+        # origin of members without one) and would reset the container's iterator
+        matches = [dwa for dwa in self.data if dwa.name == key]
+        if len(matches) > 1:
+            raise DataKeyError(f"Several data are named '{key}' in {self.name}, use the full name: "
+                               f"{[dwa.get_full_name() for dwa in matches]}")
+        if not matches:
+            raise DataKeyError(f"No data named '{key}' in {self.name}, the data are: {names}")
+        return matches[0]
 
     def __setitem__(self, key, value: DataWithAxes):
         if isinstance(key, int) and 0 <= key < len(self) and isinstance(value, DataWithAxes):

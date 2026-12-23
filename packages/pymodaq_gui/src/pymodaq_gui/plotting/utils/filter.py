@@ -272,16 +272,19 @@ class Filter1DFromRois(FilterFromRois):
             if data is not None:
                 for roi_meta in self._ROIs:
                     if roi_meta.roi.compute:
-                        sub_data = data.deepcopy()
-                        labels = roi_meta.param['use_channel']['selected']
-                        if labels:
-                            sub_data.data = [sub_data[sub_data.labels.index(label)] for label in labels]
-                            sub_data.labels = [label for label in labels]
-                        dte_tmp = self.get_data_from_roi(
-                            roi_meta.roi,
-                            roi_meta.param,
-                            sub_data)
-                        dte.append(dte_tmp)
+                        try:  # an ROI selecting no point must not prevent the other ones from being computed
+                            sub_data = data.deepcopy()
+                            labels = roi_meta.param['use_channel']['selected']
+                            if labels:
+                                sub_data.data = [sub_data[sub_data.labels.index(label)] for label in labels]
+                                sub_data.labels = [label for label in labels]
+                            dte_tmp = self.get_data_from_roi(
+                                roi_meta.roi,
+                                roi_meta.param,
+                                sub_data)
+                            dte.append(dte_tmp)
+                        except Exception as e:
+                            logger.warning(f'Issue with the ROI {roi_meta.param.name()}: {str(e)}')
         except Exception as e:
             logger.warning(f'Issue with the ROI: {str(e)}')
         return dte

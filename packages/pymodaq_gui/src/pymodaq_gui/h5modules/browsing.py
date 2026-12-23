@@ -38,6 +38,7 @@ from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.messenger import messagebox
 from pymodaq_gui.utils.custom_app import CustomApp
+from pymodaq_gui.utils.widgets.search_lineedit import SearchLineEdit
 from pymodaq_gui.utils.enums import MenuToolbarNames
 
 config = Config()
@@ -52,13 +53,46 @@ MAX_ONTOLOGY_FILES = 10
 
 def rep_item_to_qtree(item: representations.RepItem) -> QtWidgets.QTreeWidgetItem:
     """Convert a RepItem tree into a QTreeWidgetItem tree with the same columns as h5tree_to_QTree:
-    [name, '', h5 path], the path being empty for items that do not stand for a node."""
-    qitem = QtWidgets.QTreeWidgetItem([item.label, '', item.path or ''])
-    if item.tooltip:
-        qitem.setToolTip(0, item.tooltip)
+    [name, summary, h5 path], the path being empty for items that do not stand for a node."""
+    qitem = QtWidgets.QTreeWidgetItem([item.label, item.summary, item.path or ''])
+    qitem.setData(0, Qt.UserRole, item.group_path)  # the group of the module, where its settings are saved
+    tooltip = '\n'.join(t for t in (item.tooltip, item.summary) if t)  # the summary is not displayed in the tree
+    if tooltip:
+        qitem.setToolTip(0, tooltip)
     for child in item.children:
         qitem.addChild(rep_item_to_qtree(child))
     return qitem
+
+
+def filter_tree_items(item: QtWidgets.QTreeWidgetItem, search_text: str = '') -> bool:
+    """Show only the items of a tree matching a text, with the rule of the settings trees
+    (:func:`pymodaq_gui.parameter.utils.filter_parameter_tree`): case insensitive; an item is shown if it matches or if one
+    of its descendants does (its parents are then expanded); all the descendants of a matching item are shown.
+    An item matches if the text is in its name, its summary or its tooltip (full name when the label is shortened, origin). Returns True if the item is shown."""
+    def matches(it):
+        # the tooltip holds the full name (the label can be shortened) and the origin
+        return search_text.lower() in f'{it.text(0)}\n{it.text(1)}\n{it.toolTip(0)}'.lower()
+
+    def show_all(it, expand):
+        it.setHidden(False)
+        if expand and it.childCount():
+            it.setExpanded(True)
+        for index in range(it.childCount()):
+            show_all(it.child(index), expand)
+
+    if not search_text:
+        show_all(item, expand=False)
+        return True
+    if matches(item):
+        show_all(item, expand=True)
+        return True
+    any_child = False
+    for index in range(item.childCount()):
+        any_child = filter_tree_items(item.child(index), search_text) or any_child
+    item.setHidden(not any_child)
+    if any_child:
+        item.setExpanded(True)
+    return any_child
 
 
 class View(QObject):
@@ -87,8 +121,9 @@ class View(QObject):
 
         widget = QtWidgets.QWidget()
         # self.ui.h5file_tree = TreeLayout(Form,col_counts=2,labels=["Node",'Pixmap'])
-        self.h5file_tree = TreeLayout(widget, col_counts=1, labels=["Node"])
+        self.h5file_tree = TreeLayout(widget, col_counts=2, labels=["Node", "Summary"])
         self.h5file_tree.tree.setMinimumWidth(300)
+        self.h5file_tree.tree.setColumnHidden(1, True)  # the summary is in the tooltip and the summary panel
 
         self.h5file_tree.item_clicked_sig.connect(self.item_clicked_sig.emit)
         self.h5file_tree.item_double_clicked_sig.connect(self.item_double_clicked_sig.emit)
@@ -107,7 +142,19 @@ class View(QObject):
         self.semantics_combo.activated.connect(
             lambda _: self.semantics_changed_sig.emit(self.semantics_combo.currentData()))
         tree_layout.addWidget(self.semantics_combo)
+        self.search_edit = SearchLineEdit(debounce_ms=200)  # the same search box as the settings trees
+        self.search_edit.setPlaceholderText('Filter the tree...')
+        self.search_edit.setToolTip('Show only the nodes whose name, summary or origin contains the text')
+        self.search_edit.searchTextChanged.connect(self.filter_tree)
+        tree_layout.addWidget(self.search_edit)
         tree_layout.addWidget(widget)
+        # what the selected data holds, read from its attributes (nothing is loaded)
+        self.summary_label = QtWidgets.QLabel()
+        self.summary_label.setWordWrap(True)
+        self.summary_label.setTextFormat(Qt.RichText)
+        self.summary_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.summary_label.setVisible(False)
+        tree_layout.addWidget(self.summary_label)
         tree_container.setLayout(tree_layout)
 
         v_splitter.addWidget(tree_container)
@@ -130,6 +177,11 @@ class View(QObject):
 
     def current_node_path(self):
         return self.h5file_tree.current_node_path()
+
+    def current_group_path(self) -> str:
+        """Path of the group of the module that saved the selected item (where its settings are), '' if unknown"""
+        item = self.h5file_tree.tree.currentItem()
+        return str(item.data(0, Qt.UserRole) or '') if item is not None else ''
 
     def add_actions(self, actions: List[QtWidgets.QAction]):
         for action in actions:
@@ -170,6 +222,14 @@ class View(QObject):
 
     def add_base_item(self, base_tree_item):
         self.h5file_tree.tree.addTopLevelItem(base_tree_item)
+        if self.search_edit.text().strip():  # a new tree (other mode, file refreshed) keeps the filter
+            self.filter_tree(self.search_edit.text())
+
+    def filter_tree(self, text: str):
+        """Show only the nodes matching the text (all of them if empty)"""
+        tree = self.h5file_tree.tree
+        for index in range(tree.topLevelItemCount()):
+            filter_tree_items(tree.topLevelItem(index), text.strip())
 
     def add_widget_to_tree(self, pixmap_items):
         for item in pixmap_items:
@@ -300,13 +360,17 @@ class H5Browser(CustomApp):
                                                                                    ' substraction if possible',
                         auto_toolbar=False)
 
+        self.add_action('copy_snippet', 'Copy Python snippet', 'file_copy',
+                        tip='Copy the Python code loading this data (by name and origin) to the clipboard',
+                        auto_toolbar=False)
         self.add_action('copy_path', 'Copy node path', 'file_copy', tip='Copy the full h5 path of the node to the clipboard',
                         auto_toolbar=False)
 
         self.view.add_actions([self.get_action('export'), self.get_action('comment'),
                                self.get_action('plot_node'), self.get_action('plot_nodes'),
                                self.get_action('plot_node_with_bkg'),
-                               self.get_action('plot_nodes_with_bkg'), self.get_action('copy_path')])
+                               self.get_action('plot_nodes_with_bkg'), self.get_action('copy_path'),
+                               self.get_action('copy_snippet')])
 
         self.add_action('load', 'Load File', 'file_open', tip='Open a new file', menu=MenuToolbarNames.FILE)
         self.add_action('save', 'Save File as', 'file_save', tip='Save as another file', menu=MenuToolbarNames.FILE)
@@ -321,6 +385,7 @@ class H5Browser(CustomApp):
         self.connect_action('save', self.save_file)
         self.connect_action('refresh', self.refresh_file)
         self.connect_action('copy_path', self.copy_node_path)
+        self.connect_action('copy_snippet', self.copy_python_snippet)
         self.view.h5file_tree.tree.currentItemChanged.connect(lambda *_: self._update_copy_path_action())
 
         self.connect_action('plot_node', lambda: self.get_node_and_plot(False))
@@ -498,9 +563,44 @@ class H5Browser(CustomApp):
         if path:
             QtWidgets.QApplication.clipboard().setText(path)
 
+    def copy_python_snippet(self):
+        """Copy to the clipboard the Python code loading the selected data by its name and origin"""
+        node = self._selected_data_node()
+        file = getattr(self.h5utils.h5file, 'filename', None) if self.h5utils.h5file is not None else None
+        if node is not None and file:
+            attrs = node.attrs
+            origin = str(attrs['origin']) if 'origin' in attrs.attrs_name else ''
+            QtWidgets.QApplication.clipboard().setText(
+                representations.python_snippet(file, str(attrs['title']), origin, node.parent_node.path))
+
+    def _selected_data_node(self):
+        """The selected node if it is a data node, else None"""
+        path = self.get_tree_node_path()
+        if not path:
+            return None
+        node = self.h5utils.get_node(path)
+        if node.attrs['CLASS'] == 'GROUP' or 'data_type' not in node.attrs.attrs_name \
+                or str(node.attrs['data_type']) != 'data':
+            return None
+        return node
+
+    def show_summary(self):
+        """Tell what the selected data holds above the tree, without loading it"""
+        try:
+            node = self._selected_data_node()
+            summary = representations.node_summary(node) if node is not None else None
+        except Exception as e:
+            logger.debug(str(e))
+            summary = None
+        self.view.summary_label.setVisible(summary is not None)
+        if summary is not None:
+            self.view.summary_label.setText(summary.to_html())
+
     def _update_copy_path_action(self):
         # items that only group (a concept, a unit...) do not point to a node
         self.get_action('copy_path').setEnabled(bool(self.get_tree_node_path()))
+        self.get_action('copy_snippet').setEnabled(self._selected_data_node() is not None)
+        self.show_summary()
 
     def get_tree_node_path(self):
         """Get the node path of the currently selected node in the UI"""
@@ -552,6 +652,10 @@ class H5Browser(CustomApp):
                 return
 
             attr_dict, settings, scan_settings, pixmaps = self.h5utils.get_h5_attributes(self.current_node_path)
+            group_path = self.view.current_group_path()
+            if not settings and scan_settings is None and group_path and group_path != self.current_node_path:
+                # a data (or a representation not showing groups): the settings are those of its module
+                _, settings, scan_settings, _ = self.h5utils.get_h5_attributes(group_path)
 
             for child in self.settings_attributes.settings.children():
                 child.remove()
@@ -561,12 +665,11 @@ class H5Browser(CustomApp):
                                'readonly': True})
             self.settings_attributes.settings.addChildren(params)
 
-            if len(settings) > 0:
-                for child in self.settings.children():
-                    child.remove()
-                for setting in settings:
-                    param = ioxml.xml_string_to_parameter_dict(setting)
-                    self.settings.addChild(param)
+            for child in self.settings.children():  # those of the previous selection are not the ones of this one
+                child.remove()
+            for setting in settings:
+                param = ioxml.xml_string_to_parameter_dict(setting)
+                self.settings.addChild(param)
 
             if scan_settings is not None:
                 params = ioxml.XML_string_to_parameter(scan_settings)
@@ -727,22 +830,24 @@ class H5Browser(CustomApp):
             if self.h5utils.h5file is not None:
                 self.view.clear()
                 base_node = self.h5utils.root()
+                infos = representations.data_infos(base_node, Path(self.h5utils.h5_file_name or '').stem)
+                modes = representations.mode_names(infos)  # no ontology mode if nothing is annotated
                 self.view.set_modes([(HIERARCHY_MODE, 'HDF5 hierarchy')] +
-                                    [(name, representations.mode_title(name)) for name in representations.mode_names()],
-                                    self.mode)
+                                    [(name, representations.mode_title(name)) for name in modes], self.mode)
                 known = [(name, name) for name in representations.semantics_names()]
                 files = self._ontology_files()
                 if self.semantics_key not in [NO_SEMANTICS] + [name for name, _ in known] + files:
                     files.append(self.semantics_key)  # current choice, even if not stored
                 known += [(file, Path(file).name) for file in files]
                 self.view.set_semantics_choices([(NO_SEMANTICS, 'No ontology')] + known, self.semantics_key)
-                self.view.semantics_combo.setEnabled(self.mode != HIERARCHY_MODE)
-                if self.mode == HIERARCHY_MODE or self.mode not in representations.mode_names():
+                self.view.semantics_combo.setEnabled(  # only the ontology modes use it
+                    self.mode in modes and getattr(representations.RepresentationModeFactory.create(self.mode),
+                                                   'needs_annotations', False))
+                if self.mode == HIERARCHY_MODE or self.mode not in modes:
                     base_tree_item, pixmap_items = h5tree_to_QTree(base_node)
                     self.view.add_base_item(base_tree_item)
                     self.view.add_widget_to_tree(pixmap_items)
                 else:
-                    infos = representations.data_infos(base_node, Path(self.h5utils.h5_file_name or '').stem)
                     embedded = representations.embedded_semantics(base_node, self._embedded_error)  # saved in the file
                     semantics = (representations.CompositeSemantics([p for p in (self._semantics, embedded) if p])
                                  if embedded else self._semantics)

@@ -1090,6 +1090,52 @@ class TestDataLoader:
                         name='aunknown name', origin='and_origin',
                     )
 
+    def test_load_data_from_name_origin_optional_and_all_matches(self, h5saver_lowlevel, init_data_to_export, caplog):
+        h5saver = h5saver_lowlevel
+        dte = init_data_to_export
+
+        with DataToExportSaver(h5saver) as data_saver:
+            det_group = h5saver.get_set_group(h5saver.raw_group, 'MyDet')
+            data_saver.add_data(det_group, dte)
+
+            with DataLoader(h5saver) as data_loader:
+                # name only, origin only
+                dwa = data_loader.load_data_from_name_origin(name='mydata1D')
+                assert dwa.name == 'mydata1D'
+
+                # origin only: all the data of the origin, each loaded once with all its channels
+                loaded = data_loader.load_data_from_name_origin(origin=dte[0].origin, all_matches=True)
+                assert isinstance(loaded, DataToExport)
+                assert sorted(d.name for d in loaded) == sorted(d.name for d in dte)
+                for d in loaded:
+                    assert d == dte.get_data_from_name(d.name)
+
+                # several matches without all_matches: the search stops at the first one (no warning, it is expected)
+                first = data_loader.load_data_from_name_origin(origin=dte[0].origin)
+                assert isinstance(first, DataWithAxes)
+                assert data_loader._find_data_nodes(None, dte[0].origin, '/', first_only=True) == \
+                    data_loader._find_data_nodes(None, dte[0].origin)[:1]
+
+                # an empty origin is kept (not replaced by the name of the container)
+                for d in loaded:
+                    assert d.origin == dte[0].origin
+                # nothing matching
+                assert len(data_loader.load_data_from_name_origin('nope', all_matches=True)) == 0
+                with pytest.raises(NameError):
+                    data_loader.load_data_from_name_origin('nope')
+
+                # the explicit functions: one DataWithAxes, or always a DataToExport (empty if nothing matches)
+                dwa = data_loader.load_dwa_from_name_origin('mydata1D', dte[0].origin)
+                assert isinstance(dwa, DataWithAxes) and dwa.name == 'mydata1D'
+                with pytest.raises(NameError):
+                    data_loader.load_dwa_from_name_origin('nope')
+                every = data_loader.load_dte_from_name_origin()  # the whole file by default
+                assert sorted(d.name for d in every) == sorted(d.name for d in dte)
+                one = data_loader.load_dte_from_name_origin('mydata1D')
+                assert isinstance(one, DataToExport) and len(one) == 1
+                none = data_loader.load_dte_from_name_origin('nope')
+                assert isinstance(none, DataToExport) and len(none) == 0
+
 
 @pytest.mark.skipif('h5py' not in backends.backends_available,
                     reason='SWMR is only supported with the h5py backend')
@@ -1139,3 +1185,28 @@ class TestSWMRActivation:
         data_saver.add_data(det_group, init_data_to_export, axis_value=1.)
 
         assert not h5saver.is_swmr_active
+
+class TestLoaderOpensTheFileGiven:
+    def test_missing_file_is_not_created(self, tmp_path):
+        missing = tmp_path / 'missing.h5'
+        with pytest.raises(FileNotFoundError):
+            DataLoader(missing)
+        assert not missing.exists()
+        with pytest.raises(FileNotFoundError):
+            DataLoader(str(tmp_path / 'missing.hdf5'))
+        assert list(tmp_path.iterdir()) == []
+
+    def test_file_with_another_extension_is_not_replaced_by_its_h5_sibling(self, tmp_path):
+        data = DataRaw('spec', data=[np.arange(4.)], axes=[Axis('x', data=np.arange(4.))])
+        for name, value in (('run.h5', 1.), ('other.h5', 2.)):
+            saver = saving.H5SaverLowLevel(backend='h5py')
+            saver.init_file(file_name=tmp_path / name, new_file=True)
+            dwa = data.deepcopy()
+            dwa.data = [np.full(4, value)]
+            DataSaverLoader(saver).add_data(saver.raw_group, dwa)
+            saver.close_file()
+        (tmp_path / 'other.h5').rename(tmp_path / 'run.hdf5')  # next to run.h5, with other data
+        with DataLoader(tmp_path / 'run.hdf5') as loader:
+            assert loader.load_dwa_from_name_origin('spec').data[0][0] == 2.
+        with DataLoader(tmp_path / 'run.h5') as loader:
+            assert loader.load_dwa_from_name_origin('spec').data[0][0] == 1.
