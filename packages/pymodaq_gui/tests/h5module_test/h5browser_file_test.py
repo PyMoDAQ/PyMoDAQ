@@ -141,3 +141,162 @@ def test_refresh_reopens_a_reader_lost_after_a_comment(browser, monkeypatch):
     assert browser._lost_reader_path is None
     assert browser.h5utils.h5file.mode == 'r'
     assert browser.h5utils.get_node('/RawData').attrs['comments'] == 'first saved'
+
+
+def _file_with_notes(path, notes=(), logs=()):
+    from pymodaq_data.h5modules.note_events import NoteInfo
+    saver = H5SaverLowLevel(backend='h5py')
+    saver.init_file(file_name=path, new_file=True)
+    for text in logs:
+        saver.add_log(text)
+    for text in notes:
+        saver.add_note(NoteInfo(text=text, tag='check', groups=['Scan000'], author='me',
+                                time='2026-12-22T10:00:00+00:00'))
+    saver.close_file()
+
+
+def test_read_logger_entries_separates_notes_from_logs(tmp_path):
+    from pymodaq_gui.h5modules.logger_entries import read_logger_entries, notes_of
+    path = tmp_path / 'notes.h5'
+    _file_with_notes(path, notes=['first note'], logs=['plain log'])
+    reader = H5BrowserUtil(backend='h5py')
+    reader.open_file(path, 'r')
+    try:
+        entries = read_logger_entries(reader)
+    finally:
+        reader.close_file()
+    assert [e.text for e in entries][0] == 'plain log'
+    assert entries[0].note is None
+    assert [n.text for n in notes_of(entries)] == ['first note']
+    assert entries[1].time == pytest.approx(entries[1].note.epoch)
+
+
+def test_file_without_logger_has_no_entry(tmp_path):
+    from pymodaq_gui.h5modules.logger_entries import read_logger_entries
+    path = tmp_path / 'empty.h5'
+    saver = H5SaverLowLevel(backend='h5py')
+    saver.init_file(file_name=path, new_file=True)
+    saver.close_file()
+    reader = H5BrowserUtil(backend='h5py')
+    reader.open_file(path, 'r')
+    try:
+        assert read_logger_entries(reader) == []
+    finally:
+        reader.close_file()
+
+
+def _open_browser(qtbot, path, monkeypatch):
+    # the version check needs the pymodaq package, not installed when only the gui tests run
+    monkeypatch.setattr(H5Browser, 'check_version', lambda self: None)
+    window = QtWidgets.QMainWindow()
+    qtbot.addWidget(window)
+    return window, H5Browser(window, h5file_path=path)
+
+
+def test_journal_dock_shows_the_entries_as_a_journal(tmp_path, qtbot, monkeypatch):
+    with_notes = tmp_path / 'with.h5'
+    without = tmp_path / 'without.h5'
+    _file_with_notes(with_notes, notes=['a note **bold**'], logs=['plain log'])
+    _file_with_notes(without)
+    window, browser = _open_browser(qtbot, with_notes, monkeypatch)
+    try:
+        assert browser.journal_dock.isHidden()  # closed by default
+        action = browser.get_action('show_notes')
+        assert action.text() == 'Journal/Notes' and action.shortcut().toString() == 'Ctrl+J'
+        tools = [m for m in window.menuBar().findChildren(QtWidgets.QMenu) if m.title() == 'Tools']
+        assert [a.text() for menu in tools for a in menu.actions()].count('Journal/Notes') == 1  # no second entry
+        action.trigger()
+        assert not browser.journal_dock.isHidden() and action.isChecked()
+        text = browser.journal_view.toPlainText()
+        assert 'a note' in text and 'plain log' in text
+        assert '{' not in text  # no raw JSON
+        browser.load_file(h5file_path=without)  # the entries of the previous file never stay
+        assert browser.journal_view.toPlainText() == ''
+        action.trigger()
+        assert browser.journal_dock.isHidden() and not action.isChecked()
+    finally:
+        browser.h5utils.close_file()
+
+
+def test_selecting_the_logger_node_opens_the_journal(tmp_path, qtbot, monkeypatch):
+    path = tmp_path / 'logger.h5'
+    _file_with_notes(path, notes=['a note to read'], logs=['plain log'])
+    window, browser = _open_browser(qtbot, path, monkeypatch)
+    try:
+        browser.current_node_path = '/RawData/Logger'
+        browser.get_tree_node_path = lambda: '/RawData/Logger'
+        browser.show_h5_data(None)
+        assert not browser.journal_dock.isHidden()
+        assert browser.view.text_list.count() == 0  # not the raw JSON lines
+        assert 'a note to read' in browser.journal_view.toPlainText()
+    finally:
+        browser.h5utils.close_file()
+
+
+def test_json_log_lines_that_are_not_notes_stay_log_lines():
+    from pymodaq_gui.h5modules.logger_entries import parse_entry
+    assert parse_entry('{"text": "status"}').note is None
+    assert parse_entry('{"text": "x", "tag": "", "groups": [1], "author": "", "time": "2026-12-22T10:00:00+00:00"}'
+                       ).note is None
+    entry = parse_entry('{"text": "x", "tag": "", "groups": [], "author": "", "time": null}')
+    assert entry.note is None
+
+
+def test_a_note_written_by_an_older_version_is_still_a_note():
+    from pymodaq_gui.h5modules.logger_entries import parse_entry
+    entry = parse_entry('{"text": "old", "time": "2026-12-22T10:00:00+00:00"}')
+    assert entry.note is not None and entry.note.text == 'old'
+
+
+def test_raw_text_list_only_shows_for_other_string_nodes(tmp_path, qtbot, monkeypatch):
+    path = tmp_path / 'strings.h5'
+    saver = H5SaverLowLevel(backend='h5py')
+    saver.init_file(file_name=path, new_file=True)
+    array = saver.add_string_array(saver.raw_group, 'Names')
+    array.append('first')
+    array.append('second')
+    saver.close_file()
+    window, browser = _open_browser(qtbot, path, monkeypatch)
+    try:
+        assert browser.view.text_list.isHidden()  # the settings tree has the full height
+        browser.current_node_path = '/RawData/Names'
+        browser.get_tree_node_path = lambda: '/RawData/Names'
+        browser.show_h5_data(None)
+        assert not browser.view.text_list.isHidden() and browser.view.text_list.count() == 2
+        browser.current_node_path = '/RawData'
+        browser.get_tree_node_path = lambda: '/RawData'
+        browser.show_h5_data(None)
+        assert browser.view.text_list.isHidden()
+    finally:
+        browser.h5utils.close_file()
+
+
+def test_malformed_notes_and_log_text_are_not_misread():
+    from pymodaq_gui.h5modules.logger_entries import parse_entry, entries_markdown
+    assert parse_entry('{"text": "x", "tag": "", "groups": "Scan000", "author": "", "time": "2026-12-22T10:00:00+00:00"}'
+                       ).note is None  # a string would be split in characters
+    markdown = entries_markdown([parse_entry('# not a title\n*kept* ```inside```')])
+    assert '````\n# not a title' in markdown  # fenced, with a longer fence than the backticks of the text
+
+
+def test_a_logger_of_pickled_objects_is_never_read(tmp_path, monkeypatch):
+    tables = pytest.importorskip('tables')
+    from pymodaq_gui.h5modules.logger_entries import read_logger_entries, epoch_to_text
+    path = tmp_path / 'objects.h5'
+    with tables.open_file(str(path), 'w') as file:
+        group = file.create_group('/', 'RawData')
+        array = file.create_vlarray(group, 'Logger', tables.ObjectAtom())
+        array.append({'text': 'pickled'})
+    from pymodaq_data.h5modules import backends
+
+    def must_not_read(self, *args, **kwargs):
+        raise AssertionError('the pickled objects were read')
+    monkeypatch.setattr(backends.EARRAY, 'read', must_not_read)
+    monkeypatch.setattr(backends.VLARRAY, 'read', must_not_read)
+    reader = H5BrowserUtil(backend='tables')
+    reader.open_file(path, 'r')
+    try:
+        assert read_logger_entries(reader) == []
+    finally:
+        reader.close_file()
+    assert epoch_to_text(float('inf')) == ''

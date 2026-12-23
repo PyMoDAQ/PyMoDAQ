@@ -37,8 +37,10 @@ from pymodaq_gui.plotting.data_viewers.viewerND import ViewerND
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.messenger import messagebox
-from pymodaq_gui.utils.custom_app import CustomApp
+from pymodaq_data.h5modules.saving import LOGGER_NAME
+from pymodaq_gui.utils.custom_app import CustomApp, JOURNAL_ACTION_NAME
 from pymodaq_gui.utils.widgets.search_lineedit import SearchLineEdit
+from pymodaq_gui.h5modules.logger_entries import read_logger_entries, entries_markdown, RAW_GROUP_PATH
 from pymodaq_gui.utils.enums import MenuToolbarNames
 
 config = Config()
@@ -167,6 +169,7 @@ class View(QObject):
 
         v_splitter2.addWidget(settings_tree)
         self._text_list = QtWidgets.QListWidget()
+        self._text_list.setVisible(False)  # only for the string nodes, so the settings tree has the full height
 
         v_splitter2.addWidget(self._text_list)
         h_splitter.addWidget(v_splitter2)
@@ -715,8 +718,13 @@ class H5Browser(CustomApp):
             node = self.h5utils.get_node(self.current_node_path)
             self.data_node_signal.emit(self.current_node_path)
 
-            if 'data_type' in node.attrs and node.attrs['data_type'] == 'strings':
-                self.view.text_list.clear()
+            is_strings = 'data_type' in node.attrs and node.attrs['data_type'] == 'strings'
+            is_logger = is_strings and self.current_node_path.rstrip('/') == f'{RAW_GROUP_PATH}/{LOGGER_NAME}'  # the one the journal reads
+            self.view.text_list.clear()
+            self.view.text_list.setVisible(is_strings and not is_logger)  # the raw lines of the other string nodes
+            if is_logger:
+                self.journal_dock.show()  # the logger is read as a journal in its dock
+            elif is_strings:
                 for txt in node.read():
                     self.view.text_list.addItem(txt)
             elif 'data_type' in node.attrs:
@@ -818,6 +826,40 @@ class H5Browser(CustomApp):
             self.populate_tree()
             self.view.h5file_tree.expand_all()
 
+    def do_things_after_ui_setup(self):
+        self._setup_journal_dock()
+
+    def _setup_journal_dock(self):
+        """The Journal/Notes dock: the ``Logger`` of the open file read as a journal"""
+        self.journal_view = QtWidgets.QTextBrowser()
+        self.journal_view.setPlaceholderText('No entry in the journal of this file')
+        self.journal_dock = QtWidgets.QDockWidget(JOURNAL_ACTION_NAME, self.mainwindow)
+        self.journal_dock.setWidget(self.journal_view)
+        self.mainwindow.addDockWidget(QtCore.Qt.DockWidgetArea.LeftDockWidgetArea, self.journal_dock)
+        self.journal_dock.hide()
+        self.journal_dock.visibilityChanged.connect(self._sync_notes_action)
+
+    def show_notes(self, show: bool = True) -> None:
+        """The Journal/Notes action of every CustomApp (``Tools > Journal/Notes``, ``Ctrl+J``) shows here, read only,
+        the Logger of the open file instead of the notes of the session"""
+        self.journal_dock.setVisible(show)
+
+    def _sync_notes_action(self, visible: bool) -> None:
+        if self.has_action('show_notes'):
+            self.get_action('show_notes').setChecked(visible)
+
+    def show_journal(self):
+        """Fill the Journal/Notes dock with the entries of the open file: notes as notes, ordinary log lines with their time
+
+        The same rendering as the journal of the Journal/Notes window. A failure leaves the dock empty, never the
+        entries of the previous file.
+        """
+        self.journal_view.clear()
+        try:
+            self.journal_view.setMarkdown(entries_markdown(read_logger_entries(self.h5utils)))
+        except Exception as e:
+            logger.exception(str(e))
+
     def populate_tree(self):
         """
             | Init the ui-tree and store data into calling the h5_tree_to_Qtree convertor method
@@ -829,6 +871,7 @@ class H5Browser(CustomApp):
         try:
             if self.h5utils.h5file is not None:
                 self.view.clear()
+                self.show_journal()  # first, so that a failure of the tree never leaves the journal of another file
                 base_node = self.h5utils.root()
                 infos = representations.data_infos(base_node, Path(self.h5utils.h5_file_name or '').stem)
                 modes = representations.mode_names(infos)  # no ontology mode if nothing is annotated
