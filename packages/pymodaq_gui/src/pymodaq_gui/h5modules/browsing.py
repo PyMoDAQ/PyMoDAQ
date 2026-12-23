@@ -720,7 +720,7 @@ class H5Browser(CustomApp):
             if 'data_type' in node.attrs and node.attrs['data_type'] == 'strings':
                 self.view.text_list.clear()
                 if self.current_node_path.rstrip('/').endswith('/' + LOGGER_NAME):
-                    self.logger_dock.show()  # the logger is read as a journal in its dock
+                    self.journal_dock.show()  # the logger is read as a journal in its dock
                 else:
                     for txt in node.read():
                         self.view.text_list.addItem(txt)
@@ -824,36 +824,36 @@ class H5Browser(CustomApp):
             self.view.h5file_tree.expand_all()
 
     def do_things_after_ui_setup(self):
-        self._setup_logger_dock()
+        self._setup_journal_dock()
 
-    def _setup_logger_dock(self):
-        """The dock showing the ``Logger`` of the open file as a journal, and its action in the Tools menu"""
-        self.logger_view = QtWidgets.QTextBrowser()
-        self.logger_view.setPlaceholderText('No entry in the Logger of this file')
-        self.logger_dock = QtWidgets.QDockWidget(JOURNAL_ACTION_NAME, self.mainwindow)
-        self.logger_dock.setWidget(self.logger_view)
-        self.mainwindow.addDockWidget(QtCore.Qt.DockWidgetArea.LeftDockWidgetArea, self.logger_dock)
-        self.logger_dock.hide()
-        self.logger_dock.visibilityChanged.connect(self._sync_notes_action)
+    def _setup_journal_dock(self):
+        """The Journal/Notes dock: the ``Logger`` of the open file read as a journal"""
+        self.journal_view = QtWidgets.QTextBrowser()
+        self.journal_view.setPlaceholderText('No entry in the journal of this file')
+        self.journal_dock = QtWidgets.QDockWidget(JOURNAL_ACTION_NAME, self.mainwindow)
+        self.journal_dock.setWidget(self.journal_view)
+        self.mainwindow.addDockWidget(QtCore.Qt.DockWidgetArea.LeftDockWidgetArea, self.journal_dock)
+        self.journal_dock.hide()
+        self.journal_dock.visibilityChanged.connect(self._sync_notes_action)
 
     def show_notes(self, show: bool = True) -> None:
         """The Journal/Notes action of every CustomApp (``Tools > Journal/Notes``, ``Ctrl+J``) shows here, read only,
         the Logger of the open file instead of the notes of the session"""
-        self.logger_dock.setVisible(show)
+        self.journal_dock.setVisible(show)
 
     def _sync_notes_action(self, visible: bool) -> None:
         if self.has_action('show_notes'):
             self.get_action('show_notes').setChecked(visible)
 
-    def show_logger(self):
-        """Fill the Logger dock with the entries of the open file: notes as notes, ordinary log lines with their time
+    def show_journal(self):
+        """Fill the Journal/Notes dock with the entries of the open file: notes as notes, ordinary log lines with their time
 
         The same rendering as the journal of the Journal/Notes window. A failure leaves the dock empty, never the
         entries of the previous file.
         """
-        self.logger_view.clear()
+        self.journal_view.clear()
         try:
-            self.logger_view.setMarkdown(entries_markdown(read_logger_entries(self.h5utils)))
+            self.journal_view.setMarkdown(entries_markdown(read_logger_entries(self.h5utils)))
         except Exception as e:
             logger.exception(str(e))
 
@@ -891,7 +891,7 @@ class H5Browser(CustomApp):
                     semantics = (representations.CompositeSemantics([p for p in (self._semantics, embedded) if p])
                                  if embedded else self._semantics)
                     self.view.add_base_item(rep_item_to_qtree(representations.build_mode(self.mode, infos, semantics)))
-                self.show_logger()
+                self.show_journal()
 
         except Exception as e:
             logger.exception(str(e))

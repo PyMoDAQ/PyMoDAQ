@@ -193,32 +193,32 @@ def _open_browser(qtbot, path, monkeypatch):
     return window, H5Browser(window, h5file_path=path)
 
 
-def test_logger_dock_shows_the_entries_as_a_journal(tmp_path, qtbot, monkeypatch):
+def test_journal_dock_shows_the_entries_as_a_journal(tmp_path, qtbot, monkeypatch):
     with_notes = tmp_path / 'with.h5'
     without = tmp_path / 'without.h5'
     _file_with_notes(with_notes, notes=['a note **bold**'], logs=['plain log'])
     _file_with_notes(without)
     window, browser = _open_browser(qtbot, with_notes, monkeypatch)
     try:
-        assert browser.logger_dock.isHidden()  # closed by default
+        assert browser.journal_dock.isHidden()  # closed by default
         action = browser.get_action('show_notes')
         assert action.text() == 'Journal/Notes' and action.shortcut().toString() == 'Ctrl+J'
         tools = [m for m in window.menuBar().findChildren(QtWidgets.QMenu) if m.title() == 'Tools']
         assert [a.text() for menu in tools for a in menu.actions()].count('Journal/Notes') == 1  # no second entry
         action.trigger()
-        assert not browser.logger_dock.isHidden() and action.isChecked()
-        text = browser.logger_view.toPlainText()
+        assert not browser.journal_dock.isHidden() and action.isChecked()
+        text = browser.journal_view.toPlainText()
         assert 'a note' in text and 'plain log' in text
         assert '{' not in text  # no raw JSON
         browser.load_file(h5file_path=without)  # the entries of the previous file never stay
-        assert browser.logger_view.toPlainText() == ''
+        assert browser.journal_view.toPlainText() == ''
         action.trigger()
-        assert browser.logger_dock.isHidden() and not action.isChecked()
+        assert browser.journal_dock.isHidden() and not action.isChecked()
     finally:
         browser.h5utils.close_file()
 
 
-def test_selecting_the_logger_node_opens_the_dock(tmp_path, qtbot, monkeypatch):
+def test_selecting_the_logger_node_opens_the_journal(tmp_path, qtbot, monkeypatch):
     path = tmp_path / 'logger.h5'
     _file_with_notes(path, notes=['a note to read'], logs=['plain log'])
     window, browser = _open_browser(qtbot, path, monkeypatch)
@@ -226,9 +226,9 @@ def test_selecting_the_logger_node_opens_the_dock(tmp_path, qtbot, monkeypatch):
         browser.current_node_path = '/RawData/Logger'
         browser.get_tree_node_path = lambda: '/RawData/Logger'
         browser.show_h5_data(None)
-        assert not browser.logger_dock.isHidden()
+        assert not browser.journal_dock.isHidden()
         assert browser.view.text_list.count() == 0  # not the raw JSON lines
-        assert 'a note to read' in browser.logger_view.toPlainText()
+        assert 'a note to read' in browser.journal_view.toPlainText()
     finally:
         browser.h5utils.close_file()
 
