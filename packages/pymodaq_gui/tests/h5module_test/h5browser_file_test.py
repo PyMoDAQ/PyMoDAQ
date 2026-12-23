@@ -269,3 +269,11 @@ def test_raw_text_list_only_shows_for_other_string_nodes(tmp_path, qtbot, monkey
         assert browser.view.text_list.isHidden()
     finally:
         browser.h5utils.close_file()
+
+
+def test_malformed_notes_and_log_text_are_not_misread():
+    from pymodaq_gui.h5modules.logger_entries import parse_entry, entries_markdown
+    assert parse_entry('{"text": "x", "tag": "", "groups": "Scan000", "author": "", "time": "2026-12-22T10:00:00+00:00"}'
+                       ).note is None  # a string would be split in characters
+    markdown = entries_markdown([parse_entry('# not a title\n*kept* ```inside```')])
+    assert '````\n# not a title' in markdown  # fenced, with a longer fence than the backticks of the text

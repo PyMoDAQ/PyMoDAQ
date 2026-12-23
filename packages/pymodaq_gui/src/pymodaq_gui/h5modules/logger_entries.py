@@ -6,6 +6,7 @@ import datetime
 import json
 import logging
 import math
+import re
 from typing import List, Optional
 
 from pymodaq_data.h5modules.note_events import NoteInfo
@@ -44,11 +45,12 @@ def _note_from_text(text: str) -> Optional[NoteInfo]:
         fields = {field.name for field in dataclasses.fields(NoteInfo)}
         if not isinstance(data, dict) or not {'text', 'time'} <= set(data) <= fields:
             return None  # an ordinary log line that happens to be JSON (a saved note has at least text and time)
+        if not isinstance(data['text'], str) or not isinstance(data['time'], str) \
+                or not isinstance(data.get('groups', []), list) \
+                or not all(isinstance(group, str) for group in data.get('groups', [])):
+            return None  # checked on the JSON itself, a string of groups would be split in characters later
         note = NoteInfo(**data)
     except (ValueError, TypeError):
-        return None
-    if not (isinstance(note.text, str) and isinstance(note.time, str) and isinstance(note.groups, (list, tuple))
-            and all(isinstance(group, str) for group in note.groups)):
         return None
     return note
 
@@ -79,12 +81,15 @@ def read_logger_entries(h5utils, raw_group_path: str = RAW_GROUP_PATH) -> List[L
         if LOGGER_NAME not in names:
             return []
         texts = list(h5utils.get_node(raw_group_path, name=LOGGER_NAME).read())
-        times = []
-        if LOGGER_TIME_NAME in names:
-            times = [float(value) for value in h5utils.get_node(raw_group_path, name=LOGGER_TIME_NAME).read()]
     except Exception as e:
         logger.debug(f'The logger of the file could not be read: {e}')
         return []
+    times = []
+    try:
+        if LOGGER_TIME_NAME in names:
+            times = [float(value) for value in h5utils.get_node(raw_group_path, name=LOGGER_TIME_NAME).read()]
+    except Exception as e:  # the texts are still worth showing without their time axis
+        logger.debug(f'The time axis of the logger could not be read: {e}')
     return [parse_entry(text, times[ind] if ind < len(times) else None) for ind, text in enumerate(texts)]
 
 
@@ -100,6 +105,10 @@ def epoch_to_text(epoch: Optional[float]) -> str:
     return datetime.datetime.fromtimestamp(epoch).astimezone().isoformat(timespec='seconds')
 
 
+def longest_backtick_run(text: str) -> int:
+    return max((len(run) for run in re.findall('`+', text)), default=0)
+
+
 def entries_markdown(entries: List[LogEntry]) -> str:
     """The entries as one Markdown text: a note as in the notes history, an ordinary log line with its time"""
     from pymodaq_gui.utils.widgets.notes_widget import NotesWidget
@@ -109,5 +118,7 @@ def entries_markdown(entries: List[LogEntry]) -> str:
             parts.append(NotesWidget.note_markdown(entry.note))
         else:
             when = epoch_to_text(entry.time)
-            parts.append(f'{when} `log`\n\n{entry.text}' if when else f'`log`\n\n{entry.text}')
+            fence = '`' * max(3, longest_backtick_run(entry.text) + 1)  # the text is shown as it is, not as Markdown
+            head = f'{when} `log`' if when else '`log`'
+            parts.append(f'{head}\n\n{fence}\n{entry.text}\n{fence}')
     return '\n\n---\n\n'.join(parts)

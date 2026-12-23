@@ -40,7 +40,7 @@ from pymodaq_gui.messenger import messagebox
 from pymodaq_data.h5modules.saving import LOGGER_NAME
 from pymodaq_gui.utils.custom_app import CustomApp, JOURNAL_ACTION_NAME
 from pymodaq_gui.utils.widgets.search_lineedit import SearchLineEdit
-from pymodaq_gui.h5modules.logger_entries import read_logger_entries, entries_markdown
+from pymodaq_gui.h5modules.logger_entries import read_logger_entries, entries_markdown, RAW_GROUP_PATH
 from pymodaq_gui.utils.enums import MenuToolbarNames
 
 config = Config()
@@ -719,7 +719,7 @@ class H5Browser(CustomApp):
             self.data_node_signal.emit(self.current_node_path)
 
             is_strings = 'data_type' in node.attrs and node.attrs['data_type'] == 'strings'
-            is_logger = is_strings and self.current_node_path.rstrip('/').endswith('/' + LOGGER_NAME)
+            is_logger = is_strings and self.current_node_path.rstrip('/') == f'{RAW_GROUP_PATH}/{LOGGER_NAME}'  # the one the journal reads
             self.view.text_list.clear()
             self.view.text_list.setVisible(is_strings and not is_logger)  # the raw lines of the other string nodes
             if is_logger:
@@ -871,6 +871,7 @@ class H5Browser(CustomApp):
         try:
             if self.h5utils.h5file is not None:
                 self.view.clear()
+                self.show_journal()  # first, so that a failure of the tree never leaves the journal of another file
                 base_node = self.h5utils.root()
                 infos = representations.data_infos(base_node, Path(self.h5utils.h5_file_name or '').stem)
                 modes = representations.mode_names(infos)  # no ontology mode if nothing is annotated
@@ -894,7 +895,6 @@ class H5Browser(CustomApp):
                     semantics = (representations.CompositeSemantics([p for p in (self._semantics, embedded) if p])
                                  if embedded else self._semantics)
                     self.view.add_base_item(rep_item_to_qtree(representations.build_mode(self.mode, infos, semantics)))
-                self.show_journal()
 
         except Exception as e:
             logger.exception(str(e))
