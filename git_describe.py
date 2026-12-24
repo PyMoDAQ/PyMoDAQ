@@ -179,8 +179,9 @@ def find_base_tag(commits: list[str]) -> str | None:
                   if parse_semver_tuple(t.strip()) is not None]
         if not merged:
             return None
-        # every commit the release tags of this branch hold
-        released = set(run_git("rev-list", *merged).splitlines())
+        # every commit the release tags of this branch hold (refs/tags/ and '--': a file named like a tag is no
+        # revision)
+        released = set(run_git("rev-list", *(f"refs/tags/{t}" for t in merged), "--").splitlines())
         newest_released = next((c.strip() for c in commits if c.strip() in released), None)
         if newest_released is None:
             return None
@@ -190,7 +191,7 @@ def find_base_tag(commits: list[str]) -> str | None:
 
         # Take the smallest candidates of the form ((x.y.z.pre.n), "x.y.z.pre.n")
         # by comparing the first part and returning the second
-        return min(candidates, key=lambda x: x[0])[1]
+        return min(candidates, key=lambda x: x[0])[1] if candidates else None
     except subprocess.CalledProcessError:
         return None
 
