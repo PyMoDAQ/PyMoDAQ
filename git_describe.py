@@ -156,36 +156,41 @@ def dev_base(tag: str, branch: str) -> str:
     return bump_minor(tag)
 
 
-def get_tag_containing(commit_hash: str) -> str | None:
-    """Find the earliest release that included a given commit.
+def find_base_tag(commits: list[str]) -> str | None:
+    """Find the last release of a package: the earliest release that included the newest of its *commits*.
 
-    Because tags in this repo are placed on merge commits (not directly on
-    file-changing commits), a single file-changing commit may be reachable
-    from several tags (e.g. 5.1.9, 5.1.10, 5.1.11 all 'contain' the same
-    underlying commit). We want the *lowest* (earliest) such tag — the first
-    release that actually shipped that commit.
+    *commits* are the commits that touched the package, newest first (``git rev-list HEAD -- <package>``). The
+    newest one held by a release tag of this branch is the last change released. Because tags in this repo are
+    placed on merge commits (not directly on file-changing commits), it may be reachable from several tags (e.g.
+    5.1.9, 5.1.10, 5.1.11 all 'contain' the same underlying commit): we want the *lowest* (earliest) such tag, the
+    first release that actually shipped it.
 
-    We also intersect with '--merged HEAD' to exclude tags that exist in the
-    repo but are not yet reachable from the current branch (e.g. a future tag
-    created on a different branch that happens to share ancestor commits).
+    Only tags reachable from HEAD count ('--merged HEAD'): a tag that exists in the repo but is not on this branch
+    yet (e.g. a future tag created on a different branch that happens to share ancestor commits) does not.
 
-    Returns None if no valid semver tag contains this commit on this branch.
+    A fixed number of git calls, however many commits came since the last release: the tags of the branch once,
+    every commit they hold once, then the tags holding the one commit found.
+
+    Returns None if no valid semver tag of this branch holds any of the commits, or if git fails (as before: the
+    caller then counts from FALLBACK_VERSION).
     """
     try:
-        # Tags whose ancestry includes commit_hash (commit is reachable from tag)
-        containing = set(run_git("tag", "--contains", commit_hash).splitlines())
-        # Tags that are ancestors of HEAD (already released on this branch)
-        merged = set(run_git("tag", "--merged", "HEAD").splitlines())
+        merged = [t for t in run_git("tag", "--merged", "HEAD").splitlines()
+                  if parse_semver_tuple(t.strip()) is not None]
+        if not merged:
+            return None
+        # every commit the release tags of this branch hold (refs/tags/ and '--': a file named like a tag is no
+        # revision)
+        released = set(run_git("rev-list", *(f"refs/tags/{t}" for t in merged), "--").splitlines())
+        newest_released = next((c.strip() for c in commits if c.strip() in released), None)
+        if newest_released is None:
+            return None
+        # Candidates are valid tags of this branch holding it
+        containing = set(run_git("tag", "--contains", newest_released).splitlines())
+        candidates = [(parse_semver_tuple(t), t) for t in containing & set(merged)]
 
-        #Candidates are valid tags that are both contained and merged.
-        candidates = [
-            (parse_semver_tuple(t), t)
-            for t in (containing & merged)
-            if parse_semver_tuple(t.strip()) is not None
-        ]
-
-        #Take the smallest candidates of the form ((x.y.z.pre.n), "x.y.z.pre.n")
-        #by comparing the first part and returning the second
+        # Take the smallest candidates of the form ((x.y.z.pre.n), "x.y.z.pre.n")
+        # by comparing the first part and returning the second
         return min(candidates, key=lambda x: x[0])[1] if candidates else None
     except subprocess.CalledProcessError:
         return None
@@ -197,16 +202,15 @@ def compute_version(package_path: Path) -> str:
       Algorithm:
       1. Get the current branch name.
       2. Retrieve the commits that touched package_path (newest first).
-      3. Walk those commits until we find one that is contained by a tag on this
-         branch — that tag is the last released version of this package.
+      3. Find the newest of them held by a tag on this branch, and the earliest tag holding it: that tag is the
+         last released version of this package (see find_base_tag).
       4. Count how many commits have touched this package since that tag.
       5. If distance is 0, the package is exactly at the tagged version.
          Otherwise, append a .dev<N> suffix with the appropriate version bump.
 
-      The commit-walking approach (step 3) is necessary because tags sit on merge
-      commits, not on the file-changing commits returned by rev-list. Walking back
-      through the package's own commit history ensures we find the correct
-      per-package tag regardless of unrelated commits on the branch.
+      Step 3 goes through the package's own commits because tags sit on merge commits, not on the file-changing
+      commits returned by rev-list: this finds the correct per-package tag regardless of unrelated commits on the
+      branch.
       """
     branch = run_git("rev-parse", "--abbrev-ref", "HEAD")
 
@@ -215,14 +219,8 @@ def compute_version(package_path: Path) -> str:
     if not commits:
         return FALLBACK_VERSION
 
-    # Walk commits newest-to-oldest, stop at the first one covered by a tag.
-    # This is the most recent release that included a change to this package.
-    base_tag = FALLBACK_VERSION
-    for c in commits:
-        tag = get_tag_containing(c.strip())
-        if tag:
-            base_tag = tag
-            break
+    # The most recent release that included a change to this package.
+    base_tag = find_base_tag(commits) or FALLBACK_VERSION
     # Count commits touching this package that came after the base tag.
     # This is the .dev<N> distance and determines whether we're on a clean release.
     distance = int(run_git("rev-list", "--count", f"{base_tag}..HEAD", "--", str(package_path)) or 0)
