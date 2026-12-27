@@ -185,12 +185,29 @@ def test_file_without_logger_has_no_entry(tmp_path):
         reader.close_file()
 
 
+_opened = []
+
+
+@pytest.fixture(autouse=True)
+def quit_browsers():
+    """Each browser a test opens is quit at its end, as the application quits it (the Quit action)
+
+    Left to the test's variables, a browser was collected at any time after the test, even during the next one,
+    while Qt was still deleting its window: pyqtgraph then used a deleted line or handle and crashed.
+    """
+    yield
+    while _opened:
+        _opened.pop().quit_fun()
+
+
 def _open_browser(qtbot, path, monkeypatch):
     # the version check needs the pymodaq package, not installed when only the gui tests run
     monkeypatch.setattr(H5Browser, 'check_version', lambda self: None)
     window = QtWidgets.QMainWindow()
     qtbot.addWidget(window)
-    return window, H5Browser(window, h5file_path=path)
+    browser = H5Browser(window, h5file_path=path)
+    _opened.append(browser)
+    return window, browser
 
 
 def test_journal_dock_shows_the_entries_as_a_journal(tmp_path, qtbot, monkeypatch):
