@@ -4,7 +4,7 @@ Created the 15/11/2022
 
 @author: Sebastien Weber
 """
-from typing import Tuple
+from typing import Tuple, Optional
 import os
 from collections import OrderedDict
 from typing import List
@@ -38,6 +38,7 @@ from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.messenger import messagebox
 from pymodaq_data.h5modules.saving import LOGGER_NAME
+from pymodaq_gui.utils.dock import Dock, DockArea
 from pymodaq_gui.utils.custom_app import CustomApp, JOURNAL_ACTION_NAME
 from pymodaq_gui.utils.widgets.search_lineedit import SearchLineEdit
 from pymodaq_gui.h5modules.logger_entries import read_logger_entries, entries_markdown, RAW_GROUP_PATH
@@ -331,7 +332,13 @@ class H5Browser(CustomApp):
 
     def setup_docks_and_widgets(self):
         self.parent_widget = QtWidgets.QWidget()
-        self.mainwindow.setCentralWidget(self.parent_widget)
+        if self.dockarea is None:  # the browser is laid out in docks like the other apps (the journal is one of them)
+            self.dockarea = DockArea()
+            self.mainwindow.setCentralWidget(self.dockarea)
+        self.docks['browser'] = Dock('H5Browser')
+        self.docks['browser'].label.setDim(True)  # the main dock has no title bar to show
+        self.docks['browser'].addWidget(self.parent_widget)
+        self.dockarea.addDock(self.docks['browser'])
 
         # construct the UI interface
         self.view = View(self.parent_widget, settings_tree=self.settings_tree,
@@ -723,7 +730,7 @@ class H5Browser(CustomApp):
             self.view.text_list.clear()
             self.view.text_list.setVisible(is_strings and not is_logger)  # the raw lines of the other string nodes
             if is_logger:
-                self.journal_dock.show()  # the logger is read as a journal in its dock
+                self.show_notes(True)  # the logger is read as a journal in its dock
             elif is_strings:
                 for txt in node.read():
                     self.view.text_list.addItem(txt)
@@ -830,19 +837,28 @@ class H5Browser(CustomApp):
         self._setup_journal_dock()
 
     def _setup_journal_dock(self):
-        """The Journal/Notes dock: the ``Logger`` of the open file read as a journal"""
+        """The Journal/Notes view: the ``Logger`` of the open file read as a journal, shown in a dock on demand"""
         self.journal_view = QtWidgets.QTextBrowser()
         self.journal_view.setPlaceholderText('No entry in the journal of this file')
-        self.journal_dock = QtWidgets.QDockWidget(JOURNAL_ACTION_NAME, self.mainwindow)
-        self.journal_dock.setWidget(self.journal_view)
-        self.mainwindow.addDockWidget(QtCore.Qt.DockWidgetArea.LeftDockWidgetArea, self.journal_dock)
-        self.journal_dock.hide()
-        self.journal_dock.visibilityChanged.connect(self._sync_notes_action)
+        self.journal_dock: Optional[Dock] = None
 
     def show_notes(self, show: bool = True) -> None:
         """The Journal/Notes action of every CustomApp (``Tools > Journal/Notes``, ``Ctrl+J``) shows here, read only,
         the Logger of the open file instead of the notes of the session"""
-        self.journal_dock.setVisible(show)
+        if show and self.journal_dock is None:
+            self.journal_dock = Dock(JOURNAL_ACTION_NAME, size=(350, 400), closable=True)
+            self.journal_dock.addWidget(self.journal_view)
+            self.journal_dock.sigClosed.connect(self._journal_dock_closed)
+            self.dockarea.addDock(self.journal_dock, 'left', self.docks['browser'])
+        elif not show and self.journal_dock is not None:
+            self.journal_dock.close()  # sigClosed does the rest
+        self._sync_notes_action(self.journal_dock is not None)
+
+    def _journal_dock_closed(self, *_) -> None:
+        if self.journal_dock is not None:
+            self.dockarea.docks.pop(self.journal_dock.name(), None)
+        self.journal_dock = None
+        self._sync_notes_action(False)
 
     def _sync_notes_action(self, visible: bool) -> None:
         if self.has_action('show_notes'):
