@@ -33,6 +33,16 @@ node
 .. :download:`png <h5browser.png>`
 
 
+Logger and notes of the experimenter
+++++++++++++++++++++++++++++++++++++
+
+The ``Logger`` array of a file holds the notes of the experimenter (see :ref:`experiment_notes`) and the ordinary
+log lines. The action ``Tools > Journal/Notes`` (``Ctrl+J``, as in the other apps, but read only here) shows them in a dock, closed
+by default, in the same format as the journal of the *Journal/Notes* window: a note with its time, tag, author and the savings that were running, then the ordinary log
+lines with their time. Double clicking the ``Logger`` node opens the dock too, instead of listing the raw JSON lines.
+The dock follows the open file and is only read, the browser never writes in it.
+
+
 Some options are available when right clicking on a node, see :numref:`figure_h5browser_options`.
 
 

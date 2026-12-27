@@ -4,7 +4,7 @@ Created the 15/11/2022
 
 @author: Sebastien Weber
 """
-from typing import Tuple
+from typing import Tuple, Optional
 import os
 from collections import OrderedDict
 from typing import List
@@ -37,8 +37,13 @@ from pymodaq_gui.plotting.data_viewers.viewerND import ViewerND
 from pymodaq_gui.managers.action_manager import ActionManager
 from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.messenger import messagebox
-from pymodaq_gui.utils.custom_app import CustomApp
+from pymodaq_data.h5modules.saving import LOGGER_NAME
+from pymodaq_gui.utils.dock import Dock, DockArea
+from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
+from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
+from pymodaq_gui.utils.custom_app import CustomApp, JOURNAL_ACTION_NAME
 from pymodaq_gui.utils.widgets.search_lineedit import SearchLineEdit
+from pymodaq_gui.h5modules.logger_entries import read_logger_entries, entries_markdown, RAW_GROUP_PATH
 from pymodaq_gui.utils.enums import MenuToolbarNames
 
 config = Config()
@@ -167,6 +172,7 @@ class View(QObject):
 
         v_splitter2.addWidget(settings_tree)
         self._text_list = QtWidgets.QListWidget()
+        self._text_list.setVisible(False)  # only for the string nodes, so the settings tree has the full height
 
         v_splitter2.addWidget(self._text_list)
         h_splitter.addWidget(v_splitter2)
@@ -328,7 +334,13 @@ class H5Browser(CustomApp):
 
     def setup_docks_and_widgets(self):
         self.parent_widget = QtWidgets.QWidget()
-        self.mainwindow.setCentralWidget(self.parent_widget)
+        if self.dockarea is None:  # the browser is laid out in docks like the other apps (the journal is one of them)
+            self.dockarea = DockArea()
+            self.mainwindow.setCentralWidget(self.dockarea)
+        self.docks['browser'] = Dock('H5Browser')
+        self.docks['browser'].label.setDim(True)  # the main dock has no title bar to show
+        self.docks['browser'].addWidget(self.parent_widget)
+        self.dockarea.addDock(self.docks['browser'])
 
         # construct the UI interface
         self.view = View(self.parent_widget, settings_tree=self.settings_tree,
@@ -715,8 +727,13 @@ class H5Browser(CustomApp):
             node = self.h5utils.get_node(self.current_node_path)
             self.data_node_signal.emit(self.current_node_path)
 
-            if 'data_type' in node.attrs and node.attrs['data_type'] == 'strings':
-                self.view.text_list.clear()
+            is_strings = 'data_type' in node.attrs and node.attrs['data_type'] == 'strings'
+            is_logger = is_strings and self.current_node_path.rstrip('/') == f'{RAW_GROUP_PATH}/{LOGGER_NAME}'  # the one the journal reads
+            self.view.text_list.clear()
+            self.view.text_list.setVisible(is_strings and not is_logger)  # the raw lines of the other string nodes
+            if is_logger:
+                self.show_notes(True)  # the logger is read as a journal in its dock
+            elif is_strings:
                 for txt in node.read():
                     self.view.text_list.addItem(txt)
             elif 'data_type' in node.attrs:
@@ -818,6 +835,62 @@ class H5Browser(CustomApp):
             self.populate_tree()
             self.view.h5file_tree.expand_all()
 
+    def do_things_after_ui_setup(self):
+        self._setup_journal_dock()
+
+    def _setup_journal_dock(self):
+        """The Journal/Notes panel: the ``Logger`` of the open file read as a journal
+
+        Built like the panels of the other apps (a title with the detach and close buttons, a dock that can float), so
+        it is detached or closed in the same way. It is hidden until the user asks for it.
+        """
+        self.journal_view = QtWidgets.QTextBrowser()
+        self.journal_view.setPlaceholderText('No entry in the journal of this file')
+        self.journal_open = False
+        self.journal_dock = Dock(JOURNAL_ACTION_NAME, size=(350, 400))
+        self.journal_dock.label.setDim(True)
+        self.dockarea.addDock(self.journal_dock, 'left', self.docks['browser'])
+        self.journal_dock.setVisible(False)
+        self.journal_widget = WidgetWithLabelTitle(JOURNAL_ACTION_NAME, self.journal_view, closable=True,
+                                                   attachable=True, expand_subwidget=True)
+        self.journal_widget.sig_close.connect(lambda: self.show_notes(False))
+        self.journal_widget.closeEvent = lambda event: self.show_notes(False)  # closing the floating window
+        self.journal_panel = DetachablePanel(self.journal_widget, self.journal_dock, JOURNAL_ACTION_NAME,
+                                             detached=False, is_shown=lambda: self.journal_open,
+                                             owner=self.journal_dock)
+        self.journal_widget.sig_attach_detach.connect(lambda detached: self._show_journal_panel())
+
+    def show_notes(self, show: bool = True) -> None:
+        """The Journal/Notes action of every CustomApp (``Tools > Journal/Notes``, ``Ctrl+J``) shows here, read only,
+        the Logger of the open file instead of the notes of the session"""
+        self.journal_open = bool(show)
+        self._show_journal_panel()
+        container = self.journal_dock.container()
+        if show and not self.journal_panel.detached and container is not None and container.type() == 'tab':
+            self.journal_dock.raiseDock()  # tabbed behind the browser
+        self._sync_notes_action(self.journal_open)
+
+    def _show_journal_panel(self) -> None:
+        self.journal_panel.show(self.journal_open)
+        if not self.journal_panel.detached:
+            self.journal_dock.setVisible(self.journal_open)
+
+    def _sync_notes_action(self, visible: bool) -> None:
+        if self.has_action('show_notes'):
+            self.get_action('show_notes').setChecked(visible)
+
+    def show_journal(self):
+        """Fill the Journal/Notes dock with the entries of the open file: notes as notes, ordinary log lines with their time
+
+        The same rendering as the journal of the Journal/Notes window. A failure leaves the dock empty, never the
+        entries of the previous file.
+        """
+        self.journal_view.clear()
+        try:
+            self.journal_view.setMarkdown(entries_markdown(read_logger_entries(self.h5utils)))
+        except Exception as e:
+            logger.exception(str(e))
+
     def populate_tree(self):
         """
             | Init the ui-tree and store data into calling the h5_tree_to_Qtree convertor method
@@ -829,6 +902,7 @@ class H5Browser(CustomApp):
         try:
             if self.h5utils.h5file is not None:
                 self.view.clear()
+                self.show_journal()  # first, so that a failure of the tree never leaves the journal of another file
                 base_node = self.h5utils.root()
                 infos = representations.data_infos(base_node, Path(self.h5utils.h5_file_name or '').stem)
                 modes = representations.mode_names(infos)  # no ontology mode if nothing is annotated
