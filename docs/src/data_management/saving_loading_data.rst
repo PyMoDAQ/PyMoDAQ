@@ -30,6 +30,52 @@ interface related to saving in PyMoDAQ all use the ``H5Saver`` ParameterTree and
 what/where/how to save data, see :ref:`h5saver_module`.
 
 
+.. _data_file_layout:
+
+Folders and names of the data files
+-----------------------------------
+
+The files saved automatically (by the extensions, the continuous saving of the control modules, and the notes file of
+the dashboard) go in one folder per experiment and per day, and their name repeats what they are, so that a file
+copied elsewhere (a NAS, an electronic lab notebook) still says where it comes from:
+
+.. code-block:: text
+
+   <base path>/<experiment>/<yyyymmdd>/<experiment>_<module>_<yyyymmdd>_<nnn>.h5
+   <base path>/<experiment>/<yyyymmdd>/<experiment>_notes_<yyyymmdd>.jsonl
+
+* ``<experiment>``: the experiment loaded in the dashboard, ``noexperiment`` when none is loaded (a DAQ_Viewer used
+  alone for instance)
+* ``<module>``: what saves. For an extension, its name as shown in the list of the extensions of the dashboard (the
+  ``EXTENSION_NAME`` of its module, or the name of an internal extension: ``scanner``, ``logger``, ``ramping``...). For
+  the continuous saving of a control module, ``viewer-<plugin>`` or ``move-<plugin>``, where ``<plugin>`` is the suffix
+  of the class of the plugin (``mock`` for ``DAQ_Move_Mock``): the title is not used, a module used alone has none
+* ``<yyyymmdd>``: the day the file is created. A file already open keeps being used after midnight. The notes file
+  uses the day the experiment was loaded, so that the notes of a night stay in one file
+* ``<nnn>``: one more than the largest number already used by the files of the same experiment, module and day
+
+When another experiment is loaded in the dashboard, the next data of an extension go to a new file, in the folder of
+that experiment, even if the previous file is still open. Each line of the notes file also holds the name of the
+experiment as typed (key ``experiment``).
+
+The names are cleaned to be safe in a file name (:func:`~pymodaq_data.h5modules.file_naming.clean_name`): spaces
+removed, lowercase, accents and characters forbidden by Windows removed, and the underscores replaced by hyphens,
+because the underscore separates the fields of the name. The experiment ``MOKE bench_2`` and the extension
+``Data Mixer`` give ``mokebench-2/20261217/mokebench-2_datamixer_20261217_000.h5``. The names as they were typed are
+written in the attributes ``experiment`` and ``module`` of the root of the h5 file.
+
+The folder and the name are set by two templates of the ``data_saving.h5file`` section of the ``pymodaq_data``
+configuration, using the fields ``{experiment}``, ``{module}``, ``{date}``, ``{year}`` and ``{index}``:
+
+.. code-block:: toml
+
+   folder_template = "{experiment}/{date}"
+   file_template = "{experiment}_{module}_{date}_{index}"
+   no_experiment_name = "noexperiment"
+
+The layout used before PyMoDAQ 5.4 is ``folder_template = "{year}/{date}"`` and
+``file_template = "Dataset_{date}_{index}"``. The code is in :mod:`pymodaq_data.h5modules.file_naming`.
+
 .. _copy_closed_files:
 
 Copy of the closed files
@@ -48,8 +94,9 @@ it is closed. The copy is set in the ``Copy of the closed files`` group of the `
 * ``delay``: seconds to wait after the last close of a file before copying it
 
 For example, with a ``destination_path`` of ``/mnt/nas/data`` and a ``url_prefix`` of ``smb://nas/data``, a file saved
-as ``<base path>/20261126/Dataset_000.h5`` is copied to ``/mnt/nas/data/20261126/Dataset_000.h5`` and its address is
-``smb://nas/data/20261126/Dataset_000.h5``. Both point to the same place, ``destination_path`` as the computer sees it,
+as ``<base path>/moke/20261126/moke_scanner_20261126_000.h5`` is copied to
+``/mnt/nas/data/moke/20261126/moke_scanner_20261126_000.h5`` and its address is
+``smb://nas/data/moke/20261126/moke_scanner_20261126_000.h5``. Both point to the same place, ``destination_path`` as the computer sees it,
 ``url_prefix`` as everybody else does.
 
 ``url_prefix`` is a free text, PyMoDAQ does not check it. Write the address your colleagues use to reach the same folder.

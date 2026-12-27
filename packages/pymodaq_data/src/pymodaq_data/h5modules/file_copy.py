@@ -31,8 +31,9 @@ Where the copies go
 not used to copy: it only builds the web or network address of a copy for other people and programs
 (an electronic lab notebook for instance), by being put before the path of the copy relative to the base path
 of the ``H5Saver``. For a ``destination`` of ``/mnt/nas/data`` and a ``url_prefix`` of ``smb://nas/data``, the
-file ``<base path>/20261126/Dataset_000.h5`` is written to ``/mnt/nas/data/20261126/Dataset_000.h5`` and its url is
-``smb://nas/data/20261126/Dataset_000.h5``.
+file ``<base path>/moke/20261126/moke_scanner_20261126_000.h5`` is written to
+``/mnt/nas/data/moke/20261126/moke_scanner_20261126_000.h5`` and its url is
+``smb://nas/data/moke/20261126/moke_scanner_20261126_000.h5``.
 """
 import atexit
 import dataclasses

@@ -193,7 +193,8 @@ class H5Manager(QtCore.QObject, ActionManager):
 
     def _init_h5_saver(self) -> H5Saver:
         if self._h5saver is None:
-            self._h5saver = H5Saver(emit_file_events=getattr(self._app, 'emit_file_events', True))
+            self._h5saver = H5Saver(module_name=getattr(self._app, 'extension_name', None),
+                                    emit_file_events=getattr(self._app, 'emit_file_events', True))
             self._h5saver.settings.child('do_save').hide()
             self._h5saver.settings.child('custom_name').hide()
             self._h5saver.settings['base_name'] = self._h5_base_group_name
@@ -201,9 +202,17 @@ class H5Manager(QtCore.QObject, ActionManager):
             self._h5saver.file_changed_sig.connect(self.update_file_status_led)
         return self._h5saver
 
+    def _new_file_if_experiment_changed(self):
+        """Another experiment loaded in the dashboard: the next data go to a new file, in its folder"""
+        experiment_changed = getattr(self._h5saver, 'experiment_changed', None)  # a low level saver has no experiment
+        if experiment_changed is not None and experiment_changed():
+            logger.info('The experiment changed since the h5 file was opened, creating a new file')
+            self.create_new_file()
+
     @property
     def h5saver(self) -> H5Saver:
         self._init_h5_saver()
+        self._new_file_if_experiment_changed()
         if not self._h5saver.isopen():
             status = self.open_file()
             if status == FileStatus.NO_FILE:
@@ -223,6 +232,7 @@ class H5Manager(QtCore.QObject, ActionManager):
         """ Return a H5Saver instance with more control than when using the h5saver property, in particular,
         the property will attempt to create a new file if it doesn't exist."""
         self._init_h5_saver()
+        self._new_file_if_experiment_changed()
         status = self.open_file(mode=mode)
 
         if status == FileStatus.NO_FILE and create_new_file:

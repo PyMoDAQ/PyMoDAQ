@@ -231,6 +231,9 @@ class DAQ_Move(ParameterControlModule):
         self.settings.child("main_settings", "ui_type").setOpts(readonly=True)
         self.ui.set_ui_type(ui_identifier)
 
+    def _plugin_suffix(self) -> str:
+        return getattr(self, '_actuator_type', None) or ''
+
     @property
     def actuators(self) -> List[str]:
         """Get the list of possible actuators"""

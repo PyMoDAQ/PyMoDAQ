@@ -28,15 +28,17 @@ The H5Manager uses an :ref:`H5Saver <h5saver_module>` to write in the h5 file. W
 (to save or log data) and no file is open yet:
 
 * if a file was already used by this application and it still exists, it is reopened, in append mode
-* otherwise, a **new file** is automatically created following the standard naming convention:
+* otherwise, a **new file** is automatically created following the standard naming convention (see
+  :ref:`data_file_layout`):
 
   .. code-block:: text
 
-     <base path>/<year>/<yyyymmdd>/Dataset_<yyyymmdd>_<nnn>.h5
+     <base path>/<experiment>/<yyyymmdd>/<experiment>_<extension>_<yyyymmdd>_<nnn>.h5
 
   where ``<base path>`` is the *Base path* setting of the H5Saver (by default the ``data_saving / h5file /
-  save_path`` entry of the :ref:`configuration <section_configuration>`), the year and day folders are created if
-  needed, and ``<nnn>`` is incremented so that an existing file is never overwritten
+  save_path`` entry of the :ref:`configuration <section_configuration>`), ``<experiment>`` the experiment loaded in
+  the dashboard, ``<extension>`` the name of the application (the name of the extension shown in the dashboard), the
+  folders are created if needed, and ``<nnn>`` is incremented so that an existing file is never overwritten
 
 You can choose another file at any time using the file actions described below: new data will then be written to the
 file you selected.
