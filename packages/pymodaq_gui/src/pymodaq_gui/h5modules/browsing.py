@@ -309,6 +309,7 @@ class H5Browser(CustomApp):
         self._file_is_external = False  # True when h5file was passed by caller (shared handle)
         self._lost_reader_path = None  # file whose read handle could not be restored after adding a comment
         self.current_node_path = None
+        self._shown_attributes_key = None  # (file, node, group) of the trees on display
         self.semantics_key = NO_SEMANTICS  # selected ontology: '' (none), a registered name or a file path
         self._semantics = None  # the corresponding provider (None: default behaviour)
         self._embedded_error_file = None  # file for which an unreadable embedded ontology was reported
@@ -506,6 +507,7 @@ class H5Browser(CustomApp):
         --------
         current_node_path
         """
+        self._shown_attributes_key = None  # the attributes on display are about to change
         try:
             self.current_node_path = self.get_tree_node_path()
             node = self.h5utils.get_node(self.current_node_path)
@@ -645,14 +647,27 @@ class H5Browser(CustomApp):
     def add_log(txt):
         logger.info(txt)
 
+    @staticmethod
+    def _collapsed(param: dict, depth: int = 0) -> dict:
+        """The groups below the first level start collapsed: a tree item and its widget are built for every parameter,
+        shown or not, and a scan holds hundreds of them"""
+        if depth > 0 and param.get('type') == 'group':
+            param['expanded'] = False
+        for child in param.get('children', []):
+            H5Browser._collapsed(child, depth + 1)
+        return param
+
     def show_h5_attributes(self, item=None):
         try:
             self.current_node_path = self.get_tree_node_path()
             if not self.current_node_path:  # item not standing for a node (a concept, a unit...)
                 return
 
-            attr_dict, settings, scan_settings, pixmaps = self.h5utils.get_h5_attributes(self.current_node_path)
             group_path = self.view.current_group_path()
+            key = (self.h5utils.h5_file_name, self.current_node_path, group_path)
+            if key == self._shown_attributes_key:
+                return  # a double click selects the node already shown: its trees are not built a second time
+            attr_dict, settings, scan_settings, pixmaps = self.h5utils.get_h5_attributes(self.current_node_path)
             if not settings and scan_settings is None and group_path and group_path != self.current_node_path:
                 # a data (or a representation not showing groups): the settings are those of its module
                 _, settings, scan_settings, _ = self.h5utils.get_h5_attributes(group_path)
@@ -668,13 +683,12 @@ class H5Browser(CustomApp):
             for child in self.settings.children():  # those of the previous selection are not the ones of this one
                 child.remove()
             for setting in settings:
-                param = ioxml.xml_string_to_parameter_dict(setting)
-                self.settings.addChild(param)
+                self.settings.addChild(self._collapsed(ioxml.xml_string_to_parameter_dict(setting)))
 
             if scan_settings is not None:
-                params = ioxml.XML_string_to_parameter(scan_settings)
-                self.settings.addChildren(params)
+                self.settings.addChildren([self._collapsed(param) for param in ioxml.XML_string_to_parameter(scan_settings)])
 
+            self._shown_attributes_key = key
             if len(pixmaps) == 0:
                 self.view.pixmap_widget.setVisible(False)
             else:
@@ -827,6 +841,7 @@ class H5Browser(CustomApp):
             h5tree_to_QTree, update_status
         """
         try:
+            self._shown_attributes_key = None  # a new tree: whatever is selected next is shown again
             if self.h5utils.h5file is not None:
                 self.view.clear()
                 base_node = self.h5utils.root()
