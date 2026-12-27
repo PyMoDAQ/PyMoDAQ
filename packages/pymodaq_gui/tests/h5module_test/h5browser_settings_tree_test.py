@@ -26,7 +26,8 @@ def browser(tmp_path, qtbot):
         browser = browsing.H5Browser(window, h5file_path=path)
     qtbot.addWidget(window)
     yield browser
-    browser.h5utils.close_file()
+    browser.quit_fun()  # as the application quits it: left to garbage collection, the window of a browser was
+    # deleted during the next test and pyqtgraph crashed on a deleted line
 
 
 def _select(browser, node_path):
