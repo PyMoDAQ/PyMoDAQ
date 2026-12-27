@@ -284,6 +284,11 @@ def test_malformed_notes_and_log_text_are_not_misread():
     assert '````\n# not a title' in markdown  # fenced, with a longer fence than the backticks of the text
 
 
+def test_deeply_nested_json_log_line_stays_a_log_line(tmp_path):
+    from pymodaq_gui.h5modules.logger_entries import parse_entry
+    assert parse_entry('{"text": ' + '[' * 100000 + ']' * 100000 + '}', float('nan')).note is None
+
+
 def test_a_logger_of_pickled_objects_is_never_read():
     """The guard is for a PyTables array of pickled objects (an ObjectAtom): the test uses a stand-in for the node, no
     PyTables file, the default backend of the tests is h5py"""
@@ -295,7 +300,10 @@ def test_a_logger_of_pickled_objects_is_never_read():
     class Node:
         array = SimpleNamespace(atom=ObjectAtom())
 
+        reads = []
+
         def read(self):
+            Node.reads.append(1)
             raise AssertionError('the pickled objects were read')
 
     class Utils:
@@ -306,4 +314,5 @@ def test_a_logger_of_pickled_objects_is_never_read():
             return ['Logger', 'Logger_time']
 
     assert read_logger_entries(Utils()) == []
+    assert Node.reads == []  # never even tried
     assert epoch_to_text(float('inf')) == ''

@@ -50,7 +50,7 @@ def _note_from_text(text: str) -> Optional[NoteInfo]:
                 or not all(isinstance(group, str) for group in data.get('groups', [])):
             return None  # checked on the JSON itself, a string of groups would be split in characters later
         note = NoteInfo(**data)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):  # RecursionError: JSON nested too deeply, still a plain log line
         return None
     return note
 

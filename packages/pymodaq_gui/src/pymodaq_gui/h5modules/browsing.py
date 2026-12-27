@@ -845,7 +845,9 @@ class H5Browser(CustomApp):
     def show_notes(self, show: bool = True) -> None:
         """The Journal/Notes action of every CustomApp (``Tools > Journal/Notes``, ``Ctrl+J``) shows here, read only,
         the Logger of the open file instead of the notes of the session"""
-        if show and self.journal_dock is None:
+        if show and self.journal_dock is not None:
+            self.journal_dock.raiseDock()  # it may be tabbed behind the browser
+        elif show:
             self.journal_dock = Dock(JOURNAL_ACTION_NAME, size=(350, 400), closable=True)
             self.journal_dock.addWidget(self.journal_view)
             self.journal_dock.sigClosed.connect(self._journal_dock_closed)
@@ -856,6 +858,7 @@ class H5Browser(CustomApp):
 
     def _journal_dock_closed(self, *_) -> None:
         if self.journal_dock is not None:
+            self.journal_dock.removeWidget(self.journal_view, close=False)  # the view outlives its dock
             self.dockarea.docks.pop(self.journal_dock.name(), None)
         self.journal_dock = None
         self._sync_notes_action(False)
