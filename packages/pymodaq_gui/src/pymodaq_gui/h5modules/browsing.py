@@ -39,6 +39,8 @@ from pymodaq_gui.managers.parameter_manager import ParameterManager
 from pymodaq_gui.messenger import messagebox
 from pymodaq_data.h5modules.saving import LOGGER_NAME
 from pymodaq_gui.utils.dock import Dock, DockArea
+from pymodaq_gui.plotting.utils.plot_utils import DetachablePanel
+from pymodaq_gui.utils.widgets.widget_with_label_title import WidgetWithLabelTitle
 from pymodaq_gui.utils.custom_app import CustomApp, JOURNAL_ACTION_NAME
 from pymodaq_gui.utils.widgets.search_lineedit import SearchLineEdit
 from pymodaq_gui.h5modules.logger_entries import read_logger_entries, entries_markdown, RAW_GROUP_PATH
@@ -837,31 +839,41 @@ class H5Browser(CustomApp):
         self._setup_journal_dock()
 
     def _setup_journal_dock(self):
-        """The Journal/Notes view: the ``Logger`` of the open file read as a journal, shown in a dock on demand"""
+        """The Journal/Notes panel: the ``Logger`` of the open file read as a journal
+
+        Built like the panels of the other apps (a title with the detach and close buttons, a dock that can float), so
+        it is detached or closed in the same way. It is hidden until the user asks for it.
+        """
         self.journal_view = QtWidgets.QTextBrowser()
         self.journal_view.setPlaceholderText('No entry in the journal of this file')
-        self.journal_dock: Optional[Dock] = None
+        self.journal_open = False
+        self.journal_dock = Dock(JOURNAL_ACTION_NAME, size=(350, 400))
+        self.journal_dock.label.setDim(True)
+        self.dockarea.addDock(self.journal_dock, 'left', self.docks['browser'])
+        self.journal_dock.setVisible(False)
+        self.journal_widget = WidgetWithLabelTitle(JOURNAL_ACTION_NAME, self.journal_view, closable=True,
+                                                   attachable=True, expand_subwidget=True)
+        self.journal_widget.sig_close.connect(lambda: self.show_notes(False))
+        self.journal_widget.closeEvent = lambda event: self.show_notes(False)  # closing the floating window
+        self.journal_panel = DetachablePanel(self.journal_widget, self.journal_dock, JOURNAL_ACTION_NAME,
+                                             detached=False, is_shown=lambda: self.journal_open,
+                                             owner=self.journal_dock)
+        self.journal_widget.sig_attach_detach.connect(lambda detached: self._show_journal_panel())
 
     def show_notes(self, show: bool = True) -> None:
         """The Journal/Notes action of every CustomApp (``Tools > Journal/Notes``, ``Ctrl+J``) shows here, read only,
         the Logger of the open file instead of the notes of the session"""
-        if show and self.journal_dock is not None:
-            self.journal_dock.raiseDock()  # it may be tabbed behind the browser
-        elif show:
-            self.journal_dock = Dock(JOURNAL_ACTION_NAME, size=(350, 400), closable=True)
-            self.journal_dock.addWidget(self.journal_view)
-            self.journal_dock.sigClosed.connect(self._journal_dock_closed)
-            self.dockarea.addDock(self.journal_dock, 'left', self.docks['browser'])
-        elif not show and self.journal_dock is not None:
-            self.journal_dock.close()  # sigClosed does the rest
-        self._sync_notes_action(self.journal_dock is not None)
+        self.journal_open = bool(show)
+        self._show_journal_panel()
+        container = self.journal_dock.container()
+        if show and not self.journal_panel.detached and container is not None and container.type() == 'tab':
+            self.journal_dock.raiseDock()  # tabbed behind the browser
+        self._sync_notes_action(self.journal_open)
 
-    def _journal_dock_closed(self, *_) -> None:
-        if self.journal_dock is not None:
-            self.journal_dock.removeWidget(self.journal_view, close=False)  # the view outlives its dock
-            self.dockarea.docks.pop(self.journal_dock.name(), None)
-        self.journal_dock = None
-        self._sync_notes_action(False)
+    def _show_journal_panel(self) -> None:
+        self.journal_panel.show(self.journal_open)
+        if not self.journal_panel.detached:
+            self.journal_dock.setVisible(self.journal_open)
 
     def _sync_notes_action(self, visible: bool) -> None:
         if self.has_action('show_notes'):

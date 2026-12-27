@@ -200,25 +200,30 @@ def test_journal_dock_shows_the_entries_as_a_journal(tmp_path, qtbot, monkeypatc
     _file_with_notes(without)
     window, browser = _open_browser(qtbot, with_notes, monkeypatch)
     try:
-        assert browser.journal_dock is None  # closed by default
+        assert not browser.journal_open and not browser.journal_dock.isVisible()  # closed by default
         action = browser.get_action('show_notes')
         assert action.text() == 'Journal/Notes' and action.shortcut().toString() == 'Ctrl+J'
         tools = [m for m in window.menuBar().findChildren(QtWidgets.QMenu) if m.title() == 'Tools']
         assert [a.text() for menu in tools for a in menu.actions()].count('Journal/Notes') == 1  # no second entry
         action.trigger()
-        assert browser.journal_dock is not None and action.isChecked()
-        assert browser.journal_dock.parent() is not None and browser.journal_dock in browser.dockarea.docks.values()
+        assert browser.journal_open and action.isChecked()
+        assert not browser.journal_dock.isHidden() and browser.journal_widget.parent() is not None
         text = browser.journal_view.toPlainText()
         assert 'a note' in text and 'plain log' in text
         assert '{' not in text  # no raw JSON
         browser.load_file(h5file_path=without)  # the entries of the previous file never stay
         assert browser.journal_view.toPlainText() == ''
         action.trigger()
-        assert browser.journal_dock is None and not action.isChecked()
+        assert not browser.journal_open and browser.journal_dock.isHidden() and not action.isChecked()
         action.trigger()  # it can be shown again after it was closed
-        assert browser.journal_dock is not None and 'a note' not in browser.journal_view.toPlainText()
-        browser.journal_dock.close()  # the close button of the dock
-        assert browser.journal_dock is None and not action.isChecked()
+        assert browser.journal_open and 'a note' not in browser.journal_view.toPlainText()
+        browser.journal_widget.close_pb.click()  # the close button of the panel, as in the other apps
+        assert not browser.journal_open and not action.isChecked()
+        action.trigger()
+        browser.journal_widget.attach_pb.click()  # detach: a floating window
+        assert browser.journal_panel.detached and browser.journal_widget.isVisible() and action.isChecked()
+        browser.journal_widget.attach_pb.click()  # attach again
+        assert not browser.journal_panel.detached and not browser.journal_dock.isHidden()
     finally:
         browser.h5utils.close_file()
 
@@ -231,7 +236,7 @@ def test_selecting_the_logger_node_opens_the_journal(tmp_path, qtbot, monkeypatc
         browser.current_node_path = '/RawData/Logger'
         browser.get_tree_node_path = lambda: '/RawData/Logger'
         browser.show_h5_data(None)
-        assert browser.journal_dock is not None
+        assert browser.journal_open
         assert browser.view.text_list.count() == 0  # not the raw JSON lines
         assert 'a note to read' in browser.journal_view.toPlainText()
     finally:
