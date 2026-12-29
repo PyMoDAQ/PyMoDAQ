@@ -6,6 +6,7 @@ Created the 07/11/2023
 """
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 import qt_themes
@@ -279,6 +280,39 @@ class TestSaveAs:
         assert manager.entry_path_from_name(self.TARGET).read_bytes() == before
         assert get_set_state_path(self.TARGET).joinpath('a.state').read_text() == 'former'
         assert get_set_layout_path().joinpath(f'{self.TARGET}.dock').read_text() == 'former'
+        assert self.left_beside() == []
+
+    @staticmethod
+    def left_beside():
+        """What a copy makes for a while beside the files it replaces"""
+        return [path.name for folder in (get_set_state_path(), get_set_overshoot_path(), get_set_roi_manager_path(),
+                                         get_set_layout_path())
+                for path in folder.iterdir() if path.name.endswith(('.new', '.replaced'))]
+
+    @pytest.mark.parametrize('restored', [True, False])
+    def test_a_replacement_that_fails_halfway_loses_nothing(self, manager, monkeypatch, restored):
+        """A file held open by another program (Windows) cannot be renamed; the worst is that the former ones cannot
+        be put back either"""
+        for name, text in ((self.TARGET, 'former'), (self.SOURCE, 'new')):
+            get_set_state_path(name).joinpath('a.state').write_text(text)
+            get_set_layout_path().joinpath(f'{name}.dock').write_text(text)
+        monkeypatch.setattr(manager, 'tell_not_saved', lambda text: None)
+        rename = Path.rename
+
+        def refuse(path, target):
+            if path.name == f'{self.TARGET}.dock' or (not restored and path.name.endswith('.replaced')):
+                raise PermissionError('in use')
+            return rename(path, target)
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, 'rename', refuse)
+            assert manager.save_as(self.TARGET, bypass_dialog=True) is False
+        states = get_set_state_path().joinpath(self.TARGET if restored else f'{self.TARGET}.replaced')
+        assert states.joinpath('a.state').read_text() == 'former'
+        assert get_set_layout_path().joinpath(f'{self.TARGET}.dock').read_text() == 'former'
+
+        assert manager.save_as(self.TARGET, bypass_dialog=True)  # once it can
+        assert get_set_state_path(self.TARGET).joinpath('a.state').read_text() == 'new'
+        assert self.left_beside() == []
 
     def test_cancelled(self, manager, monkeypatch):
         monkeypatch.setattr(QtWidgets.QInputDialog, 'getText', lambda *args, **kwargs: ('', False))

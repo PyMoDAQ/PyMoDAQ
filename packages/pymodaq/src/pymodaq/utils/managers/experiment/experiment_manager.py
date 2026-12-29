@@ -5,7 +5,6 @@ from pymodaq.control_modules.enums import DAQTypesEnum
 from pathlib import Path
 import shutil
 import sys
-import tempfile
 
 from qtpy import QtWidgets
 
@@ -216,25 +215,39 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         OSError
             when something cannot be copied: *target* then has what it had
         """
+        def beside(path: Path, what: str) -> Path:
+            return path.with_name(f'{path.name}.{what}')
+
+        paths = list(zip(ExperimentManager._related_paths(source), ExperimentManager._related_paths(target)))
+        try:  # everything is copied beside what it replaces, still untouched
+            for origin, path in paths:
+                ExperimentManager._remove(beside(path, 'new'))
+                if origin.exists():
+                    (shutil.copytree if origin.is_dir() else shutil.copy2)(origin, beside(path, 'new'))
+        except OSError:
+            for _origin, path in paths:
+                ExperimentManager._remove(beside(path, 'new'))
+            raise
+
         placed: list[Path] = []
-        set_aside: list[tuple[Path, Path]] = []  # (where it was, where it is meanwhile)
-        with tempfile.TemporaryDirectory() as folder:
-            try:
-                for index, (origin, path) in enumerate(zip(ExperimentManager._related_paths(source),
-                                                           ExperimentManager._related_paths(target))):
-                    if path.exists():
-                        aside = Path(folder).joinpath(str(index))
-                        shutil.move(path, aside)
-                        set_aside.append((path, aside))
-                    if origin.exists():
-                        placed.append(path)
-                        (shutil.copytree if origin.is_dir() else shutil.copy2)(origin, path)
-            except OSError:
-                for path in placed:
-                    ExperimentManager._remove(path)
-                for path, aside in set_aside:
-                    shutil.move(aside, path)
-                raise
+        try:  # then only names change
+            for _origin, path in paths:
+                if path.exists():
+                    ExperimentManager._remove(beside(path, 'replaced'))
+                    path.rename(beside(path, 'replaced'))
+                if beside(path, 'new').exists():
+                    beside(path, 'new').rename(path)
+                    placed.append(path)
+        except OSError:
+            for path in placed:
+                ExperimentManager._remove(path)
+            for _origin, path in paths:
+                ExperimentManager._remove(beside(path, 'new'))
+                if beside(path, 'replaced').exists() and not path.exists():
+                    beside(path, 'replaced').rename(path)  # if even this fails, it is still there under that name
+            raise
+        for _origin, path in paths:
+            ExperimentManager._remove(beside(path, 'replaced'))
 
     @staticmethod
     def _remove(path: Path) -> None:
