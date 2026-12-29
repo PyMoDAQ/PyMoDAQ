@@ -19,7 +19,15 @@ allows a unified framework to deal with entry creation, deletion, copy, reloadin
 .. figure:: /image/dashboard/manager_toolbar.png
    :alt: toolbar
 
-   A toolbar to browse, duplicate, create, delete, save, reload and execute a given entry managed by the manager.
+   A toolbar to browse, create, delete, save, reload and execute a given entry managed by the manager.
+
+The arrow of the *Save* button offers two other ways to save:
+
+* **Save as...** saves the current settings under a new name and goes on with that entry. The former one keeps its file
+  as it was last saved.
+* **Save a copy as...** saves them under a new name too, but stays on the current entry.
+
+For an *Experiment*, what is stored under its name (its States, Overshoots, ROIs and dock layout) is copied with it.
 
 Browsing and executing the entries is also possible from the Dashboard toolbar (see :numref:`dashboard`
  and :numref:`dashboard_manager_toolbar` below)

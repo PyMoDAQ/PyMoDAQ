@@ -1,10 +1,12 @@
-from typing import Union, TYPE_CHECKING
+from contextlib import contextmanager
+from typing import Iterable, Iterator, Union, TYPE_CHECKING
 
 from pymodaq.control_modules.enums import DAQTypesEnum
 
 from pathlib import Path
 import shutil
 import sys
+import tempfile
 
 from qtpy import QtWidgets
 
@@ -37,6 +39,56 @@ logger = set_logger(get_module_name(__file__))
 
 # check if experiment directory exists on the drive
 experiment_path = get_set_experiment_path()
+
+
+def _remove(path: Path) -> None:
+    if path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
+
+
+@contextmanager
+def replaced_by_copies(pairs: Iterable[tuple[Path, Path]]) -> Iterator[None]:
+    """All or nothing: the second path of each pair (a file or a folder) replaced by a copy of the first, or removed if
+    the first does not exist
+
+    The former ones are given back if a copy, a replacement or what is done in the context fails. Meanwhile they wait
+    in a folder made for this beside them, so that only names change; if one cannot be given back, it is left there, and
+    the log says where.
+    """
+    steps: list[tuple[Path, Path]] = []  # (path, the folder where its replacement and the former one wait)
+    placed: list[Path] = []
+    done = False
+    try:
+        for origin, path in pairs:
+            if origin.exists() and path.exists() and origin.samefile(path):
+                continue  # 'foo' and 'Foo' where the file system ignores the case: its own copy
+            waiting = Path(tempfile.mkdtemp(prefix=f'.replacing_{path.name}_', dir=path.parent))
+            steps.append((path, waiting))
+            if origin.exists():
+                (shutil.copytree if origin.is_dir() else shutil.copy2)(origin, waiting.joinpath('new'))
+        for path, waiting in steps:  # nothing was touched so far
+            if path.exists():
+                path.rename(waiting.joinpath('former'))
+            if waiting.joinpath('new').exists():
+                waiting.joinpath('new').rename(path)
+                placed.append(path)
+        yield
+        done = True
+    finally:
+        for path, waiting in steps:
+            former = waiting.joinpath('former')
+            if not done:
+                try:
+                    if path in placed:  # aside, not removed: what cannot be removed does not stop the former one
+                        path.rename(waiting.joinpath('new'))
+                    if former.exists() or former.is_symlink():  # a relative link points nowhere from there
+                        former.rename(path)
+                except OSError:
+                    logger.exception(f'{path} could not be given back: it is in {former}')
+                    continue
+            _remove(waiting)
 
 
 class ExperimentManager(DashboardMixin, ManagerBase):
@@ -188,17 +240,28 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         pass
 
     def connect_things(self):
-        self.new_entry.connect(self.remove_experiment_related_files)
         self.deleted_entry.connect(self.remove_experiment_related_files)
+
+    def clear_related_files(self, entry: str) -> None:
+        self.remove_experiment_related_files(entry)
+
+    def related_files_copied(self, entry: str, source: str):
+        return replaced_by_copies(zip(self._related_paths(source), self._related_paths(entry)))
+
+    @staticmethod
+    def _related_paths(experiment_name: str) -> list[Path]:
+        """The folders and files of the other managers (and the dock layout) attached to an experiment, existing or
+        not"""
+        return [get_set_state_path().joinpath(experiment_name), get_set_overshoot_path().joinpath(experiment_name),
+                get_set_roi_manager_path().joinpath(f'{experiment_name}.rois'),
+                get_set_layout_path().joinpath(f'{experiment_name}.dock'),
+                get_set_remote_path().joinpath(experiment_name)]
 
     @staticmethod
     def remove_experiment_related_files(experiment_name: str):
         """Remove the entries of the other managers (and the dock layout) attached to an experiment"""
-        for folder in (get_set_state_path(experiment_name), get_set_overshoot_path(experiment_name)):
-            shutil.rmtree(folder, ignore_errors=True)
-        get_set_roi_manager_path().joinpath(f'{experiment_name}.rois').unlink(missing_ok=True)
-        get_set_layout_path().joinpath(f'{experiment_name}.dock').unlink(missing_ok=True)
-        get_set_remote_path().joinpath(experiment_name).unlink(missing_ok=True)
+        for path in ExperimentManager._related_paths(experiment_name):
+            _remove(path)
 
     @staticmethod
     def remove_preset_related_files(preset_name: str):
