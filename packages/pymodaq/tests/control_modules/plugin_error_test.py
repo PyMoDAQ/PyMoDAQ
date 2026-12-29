@@ -10,7 +10,10 @@ from pymodaq_utils.config import GlobalConfig
 from pymodaq_utils.utils import ThreadCommand
 
 from pymodaq.control_modules.daq_move import DAQ_Move, ActuatorWorker
+from pymodaq.control_modules.daq_viewer_ui.viewer_selector import SelectedModule
+from pymodaq.control_modules.enums import DAQTypesEnum
 from pymodaq.control_modules.ui_utils import LedState
+from pymodaq.control_modules.utils import HardwareWorkerBase
 from pymodaq_gui.utils.widgets import StatusPalette, Status
 from pymodaq.control_modules.daq_viewer import DAQ_Viewer, DetectorWorker
 from pymodaq.control_modules.thread_commands import (ThreadStatus, ThreadStatusMove, ThreadStatusViewer, ControlToHardwareMove,
@@ -186,6 +189,51 @@ class TestPolling:
         assert [status.command for status in plugin.calls.statuses] == [ThreadStatus.ERROR]
         assert 'encoder lost' in plugin.calls.statuses[0].attribute
         assert not plugin.calls.values  # no value is emitted after the failure
+
+
+@pytest.mark.parametrize('module_class', [DAQ_Move, DAQ_Viewer])
+def test_what_a_module_announces_is_its_state_already(qtbot, theme, module_class):
+    """Whoever is told by its status LED or its init_signal reads the module's new state, for both kinds of module"""
+    widget = QtWidgets.QWidget()
+    qtbot.addWidget(widget)
+    module = module_class(widget)
+    states = []
+    module.ui.status_led.state_changed.connect(lambda _state: states.append(('led', module.initialized_state)))
+    module.init_signal.connect(lambda _done: states.append(('signal', module.initialized_state)))
+
+    module.thread_status(ThreadCommand(ThreadStatus.INI_HARDWARE, dict(initialized=True, info='', controller=None)))
+    assert states and set(states) == {('led', True), ('signal', True)}
+    states.clear()
+    module.thread_status(ThreadCommand(ThreadStatus.CLOSE, ['Hardware closed']))
+    assert states and set(states) == {('led', False), ('signal', False)}
+
+    module.quit_fun()
+    widget.close()
+
+
+@pytest.mark.parametrize('module_class', [DAQ_Move, DAQ_Viewer])
+def test_a_module_is_closed_even_when_its_hardware_answers_too_late(qtbot, theme, monkeypatch, module_class):
+    """The worker's CLOSE used to be lost when it came after the events were processed: the module stayed initialized"""
+    widget = QtWidgets.QWidget()
+    qtbot.addWidget(widget)
+    module = module_class(widget)
+    if module_class is DAQ_Move:
+        module.actuator = 'Mock'
+    else:
+        module.detector = SelectedModule(DAQTypesEnum.DAQ0D, 'Mock')
+    module.init_hardware_ui(True)
+    qtbot.waitUntil(lambda: module.initialized_state, timeout=10000)
+    monkeypatch.setattr(HardwareWorkerBase, 'close_hardware', lambda self: None)  # its CLOSE never comes
+    done = []
+    module.init_signal.connect(done.append)
+
+    module.init_hardware_ui(False)
+    assert not module.initialized_state
+    assert done == [False]
+    assert module.ui.status_led.get_state() == LedState.UNINITIALIZED
+
+    module.quit_fun()
+    widget.close()
 
 
 def test_viewer_init_button_colours(qtbot, theme):

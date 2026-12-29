@@ -118,6 +118,8 @@ class DAQ_Viewer(ParameterControlModule):
     _continuous_save_type = 'detector'
     _continuous_saver_class = module_saving.DetectorTimeSaver
     _ini_hw_cmd = ControlToHardware.INI_HARDWARE
+    _ini_label = 'Viewer'
+    _ini_status_alias = ThreadStatusViewer.INI_DETECTOR
     custom_sig = Signal(ThreadCommand)  # particular case where DAQ_Viewer is used for a custom module
 
     grab_done_signal = Signal(DataToExport)
@@ -939,23 +941,7 @@ class DAQ_Viewer(ParameterControlModule):
         """
         super().thread_status(status)
 
-        if status.command == ThreadStatus.INI_HARDWARE or status.command == ThreadStatusViewer.INI_DETECTOR:
-            self.update_status("Viewer initialized: " + str(status.attribute['initialized']))
-            if self.ui is not None:
-                self.ui.detector_init = status.attribute['initialized']
-                if not status.attribute['initialized'] and not status.attribute.get('closed', False):
-                    self.ui.update_init_icon(False, 'ini_detector', failed=True)  # failed initialization
-                    self._set_in_error(True, str(status.attribute.get('info', '')) or 'initialization failed')
-            if status.attribute['initialized']:
-                self._controller_and_thread.controller = status.attribute["controller"]
-
-            self._controller_and_thread.initialized = status.attribute["initialized"]
-            self.init_signal.emit(self._controller_and_thread.initialized)
-
-            if self.ui is not None:
-                self.ui.set_init_color(self.get_color_from_status())
-
-        elif status.command == ThreadStatusViewer.GRAB:
+        if status.command == ThreadStatusViewer.GRAB:
             self.grab_status.emit(True)
 
         elif status.command == ThreadStatusViewer.GRAB_STOPPED:

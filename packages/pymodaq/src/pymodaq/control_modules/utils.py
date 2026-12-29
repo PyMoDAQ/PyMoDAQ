@@ -389,6 +389,12 @@ class ControlModule(QObject):
         self.update_status("Timeout occurred")
         self.timeout_signal.emit(self.title)
 
+    def _announce_closed(self) -> None:
+        """The hardware is closed: a deinitialization, not a failed initialization"""
+        self.thread_status(ThreadCommand(ThreadStatus.INI_HARDWARE,
+                                         attribute={'initialized': False, 'info': 'Hardware has been closed',
+                                                    'closed': True}))
+
     def thread_status(self, status: ThreadCommand):
         """Get back info (using the ThreadCommand object) from the hardware
 
@@ -438,12 +444,7 @@ class ControlModule(QObject):
             except Exception as e:
                 self.logger.exception(f'Wrong call to the "close" command: \n{str(e)}')
 
-            self.thread_status(
-                ThreadCommand(
-                    ThreadStatus.INI_HARDWARE,
-                    attribute={'initialized': False,
-                               'info': 'Hardware has been closed',
-                               'closed': True}))  # a deinitialization, not a failed initialization
+            self._announce_closed()
 
         elif status.command == ThreadStatus.UPDATE_UI:
             try:
@@ -586,6 +587,9 @@ class ParameterControlModule(ParameterManager, LECOComponentMixin, ControlModule
     _hidden_saver_params = ('do_save', 'new_file', 'show_file', 'custom_name',
                             'current_scan_name', 'current_scan_path', 'base_name')
 
+    _ini_label: str = 'Hardware'  # in the status message of an initialization
+    _ini_status_alias: str = ''  # the deprecated name of ThreadStatus.INI_HARDWARE for this kind of module
+
     @property
     def _hw_settings_name(self) -> str:
         return f"{self._hw_kind}_settings"
@@ -676,6 +680,43 @@ class ParameterControlModule(ParameterManager, LECOComponentMixin, ControlModule
 
         else:
             super().thread_status(status)
+            if status.command in (ThreadStatus.INI_HARDWARE, self._ini_status_alias):
+                self._on_hardware_initialized(status.attribute)
+
+    def _on_hardware_initialized(self, answer: dict) -> None:
+        """The hardware answered an initialization or was closed: the same steps for an actuator and a detector
+
+        The module's own state is set first: its UI and :attr:`init_signal` tell others, which then read
+        :attr:`initialized_state`.
+
+        Parameters
+        ----------
+        answer: dict
+            ``initialized`` (bool), ``info`` (str), ``controller`` when initialized and ``closed`` (True) for a
+            deinitialization, which is not a failed initialization
+        """
+        initialized = bool(answer['initialized'])
+        info = str(answer.get('info', '') or '')
+        failed = not initialized and not answer.get('closed', False)
+        if initialized:
+            self._controller_and_thread.controller = answer['controller']
+        self._controller_and_thread.initialized = initialized
+
+        self.update_status(f'{self._ini_label} initialized: {initialized}' + (f' info: {info}' if info else ''))
+        if self.ui is not None:
+            setattr(self.ui, self._ui_init_attr, initialized)
+            if failed:
+                self.ui.update_init_icon(False, f'ini_{self._hw_kind}', failed=True)
+        if failed:
+            self._set_in_error(True, info or 'initialization failed')
+        if initialized:
+            self._post_initialized()
+        self.init_signal.emit(initialized)
+        if self.ui is not None:
+            self.ui.set_init_color(self.get_color_from_status())
+
+    def _post_initialized(self) -> None:
+        """Called once the hardware is initialized, before :attr:`init_signal` (to be overridden)"""
 
     def apply_controller_parameters(self, controller_param: Parameter):
         """Apply controller parameters (Master/Slave, ID, eventually axes) to the ControlModule instance
@@ -941,7 +982,11 @@ class ParameterControlModule(ParameterManager, LECOComponentMixin, ControlModule
                     self.logger.warning('Hardware thread did not stop cleanly; terminated.')
                 self.controller_and_thread.thread = None
 
-            if self.ui is not None and self._ui_init_attr:
+            if self.initialized_state:
+                # the worker's CLOSE did not come before its signal was disconnected above: without this, the module
+                # stayed initialized for the others (the Instruments panel...), its own toolbar alone showing it closed
+                self._announce_closed()
+            elif self.ui is not None and self._ui_init_attr:  # an initialization still ongoing, or failed
                 setattr(self.ui, self._ui_init_attr, False)
                 self.ui.set_init_color(get_theme().text)
         except Exception as e:
