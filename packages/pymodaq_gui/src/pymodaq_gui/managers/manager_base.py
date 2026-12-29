@@ -509,8 +509,12 @@ class ManagerBase(CustomApp):
         if not self._confirm_overwrite(entry_path, bypass_dialog):
             return False
         try:
-            with self.related_files_copied(entry, self.entry):
-                self.save_entries(entry_path)
+            # written aside, then put in place at once: a write that fails halfway leaves the former file whole
+            with (tempfile.TemporaryDirectory(prefix='.replacing_', dir=entry_path.parent) as folder,
+                  self.related_files_copied(entry, self.entry)):
+                written = Path(folder).joinpath(entry_path.name)
+                self.save_entries(written)
+                written.replace(entry_path)
         except OSError as error:
             logger.exception(f'{self.entry} was not saved as {entry}')
             self.tell_problem('Not saved', f'{self.entry} was not saved as {entry}.\n{error}')

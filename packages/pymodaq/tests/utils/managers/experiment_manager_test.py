@@ -13,7 +13,8 @@ import qt_themes
 from qtpy import QtWidgets
 from pymodaq.utils.managers.experiment import experiment_manager as experiment_manager_module
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
-from pymodaq.utils.config import get_set_overshoot_path, get_set_roi_manager_path, get_set_state_path
+from pymodaq.utils.config import (get_set_experiment_path, get_set_overshoot_path, get_set_roi_manager_path,
+                                  get_set_state_path)
 from pymodaq_gui.config import get_set_layout_path
 from pymodaq_gui.managers.manager_base import ManagerActions
 from pymodaq_gui.parameter import Parameter
@@ -285,7 +286,7 @@ class TestSaveAs:
     @staticmethod
     def left_beside():
         """What a copy makes for a while beside the files it replaces"""
-        return [path for folder in (get_set_state_path(), get_set_overshoot_path(), get_set_roi_manager_path(),
+        return [path for folder in (get_set_experiment_path(), get_set_state_path(), get_set_overshoot_path(), get_set_roi_manager_path(),
                                     get_set_layout_path())
                 for path in folder.iterdir() if path.name.startswith('.replacing_')]
 
@@ -333,6 +334,21 @@ class TestSaveAs:
             assert manager.save_as(self.TARGET, bypass_dialog=True) is False
         assert self.related_of(self.TARGET) == ('former', 'former') and self.left_beside() == []
         assert manager.entry == self.SOURCE and 'read-only' in told[0]
+
+    def test_a_write_that_fails_halfway_leaves_the_former_experiment_whole(self, manager, monkeypatch):
+        manager.save_copy_as(self.TARGET, bypass_dialog=True)
+        self.write_related()
+        former = manager.entry_path_from_name(self.TARGET).read_bytes()
+        monkeypatch.setattr(manager, 'tell_problem', lambda title, text: None)
+
+        def cut_short(path):
+            Path(path).write_text('<Preset')
+            raise OSError('disk full')
+        with monkeypatch.context() as patch:
+            patch.setattr(manager, 'save_entries', cut_short)
+            assert manager.save_as(self.TARGET, bypass_dialog=True) is False
+        assert manager.entry_path_from_name(self.TARGET).read_bytes() == former
+        assert self.related_of(self.TARGET) == ('former', 'former') and self.left_beside() == []
 
     @pytest.mark.parametrize('suffix', ['.new', '.former', '.replaced', '.dock', '.rois'])
     def test_no_name_of_an_experiment_is_mistaken_for_a_copy_under_way(self, manager, suffix):
