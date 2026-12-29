@@ -14,6 +14,7 @@ from qtpy import QtWidgets, QtCore
 from qtpy.QtCore import Qt, Signal
 from pymodaq_gui.utils import Dock, DockArea
 from pymodaq_gui.managers.action_manager import ActionManager
+from pymodaq_gui.qt_utils import follow_toolbar_style
 from pymodaq_gui.utils.styling import create_icon
 from pymodaq_gui.utils.widgets.collapsible_widget import CollapsibleWidget
 from pymodaq_gui.plotting.utils.plot_utils import get_dock_layout_menu
@@ -156,6 +157,7 @@ class CompactDockManager(QtCore.QObject, ActionManager):
 
         # ── Control toolbar (collective actions, pinned to the collapsible panel)
         self.control_toolbar = QtWidgets.QToolBar("Controls")
+        follow_toolbar_style(self.control_toolbar)
         self.control_toolbar.setFloatable(False)
         self.control_toolbar.setMovable(False)
 

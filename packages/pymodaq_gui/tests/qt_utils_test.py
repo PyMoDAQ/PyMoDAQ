@@ -1,8 +1,10 @@
 import gc
 import weakref
+from pathlib import Path
 
 import qt_themes
 import qtpy
+import toml
 from qtpy import QtCore, QtWidgets
 
 from pymodaq_gui import qt_utils
@@ -44,7 +46,16 @@ class TestToolbarStyle:
 
     @staticmethod
     def _targets():
-        return ActionManager().add_toolbar('tools', 'Tools'), ToolButtonIcon(follow_toolbar_style=True)
+        by_hand = QtWidgets.QToolBar(), QtWidgets.QToolButton()
+        for target in by_hand:
+            qt_utils.follow_toolbar_style(target)
+        return ActionManager().add_toolbar('tools', 'Tools'), ToolButtonIcon(follow_toolbar_style=True), *by_hand
+
+    def test_the_template_gives_a_default_style(self):
+        """It was under [style.icons], where nothing reads it"""
+        template = toml.load(Path(qt_utils.__file__).parent.joinpath('resources', 'config_template.toml'))
+        assert template['style']['toolbar_button_style'][0] == 'icon_only'
+        assert 'toolbar_button_style' not in template['style']['icons']
 
     def test_the_global_style_reaches_them(self, qtbot):
         targets = self._targets()
