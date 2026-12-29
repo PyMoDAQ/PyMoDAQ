@@ -5,6 +5,7 @@ Created the 07/11/2023
 @author: Sebastien Weber
 """
 import os
+import shutil
 
 import pytest
 import qt_themes
@@ -237,8 +238,13 @@ class TestSaveAs:
         state = get_set_state_path(self.SOURCE).joinpath('a.state')
         state.write_text('')
         alias = manager.entry_path_from_name(self.TARGET)
-        alias.symlink_to(manager.entry_path_from_name(self.SOURCE))
-        get_set_state_path().joinpath(self.TARGET).symlink_to(state.parent)
+        try:
+            alias.symlink_to(manager.entry_path_from_name(self.SOURCE))
+            get_set_state_path().joinpath(self.TARGET).symlink_to(state.parent)
+        except OSError as error:
+            if getattr(error, 'winerror', None) != 1314:
+                raise
+            pytest.skip('this Windows account cannot make symbolic links')
         try:
             assert getattr(manager, method)(self.TARGET, bypass_dialog=True)
             assert state.exists() and self.is_edited(manager, self.SOURCE)
@@ -246,18 +252,33 @@ class TestSaveAs:
         finally:
             get_set_state_path().joinpath(self.TARGET).unlink(missing_ok=True)
 
-    def test_a_copy_that_fails_leaves_what_the_replaced_one_had(self, manager, monkeypatch, caplog):
+    @pytest.mark.parametrize('failing', ['.state', '.dock'])  # the first thing copied, a later one
+    def test_a_copy_that_fails_changes_nothing_and_is_told(self, manager, monkeypatch, failing):
         manager.save_copy_as(self.TARGET, bypass_dialog=True)
-        former = get_set_state_path(self.TARGET).joinpath('of_the_former_one.state')
-        former.write_text('')
-        get_set_state_path(self.SOURCE).joinpath('a.state').write_text('')
+        before = manager.entry_path_from_name(self.TARGET).read_bytes()
+        for name, text in ((self.TARGET, 'former'), (self.SOURCE, 'new')):
+            get_set_state_path(name).joinpath('a.state').write_text(text)
+            get_set_layout_path().joinpath(f'{name}.dock').write_text(text)
+        manager.settings.child('actuator').addChild({'name': 'edited_again', 'type': 'int', 'value': 1})
+        told, copy2 = [], shutil.copy2
 
-        def fail(*args, **kwargs):
-            raise OSError('disk full')
-        monkeypatch.setattr(experiment_manager_module.shutil, 'copytree', fail)
-        manager.save_copy_as(self.TARGET, bypass_dialog=True)
-        assert former.exists()
-        assert 'disk full' in caplog.text
+        def fail(origin, *args, **kwargs):
+            if os.fspath(origin).endswith(failing):
+                raise OSError('disk full')
+            return copy2(origin, *args, **kwargs)
+        monkeypatch.setattr(manager, 'tell_not_saved', told.append)
+        # copytree took copy2 as a default when it was defined
+        copytree = shutil.copytree
+        monkeypatch.setattr(experiment_manager_module.shutil, 'copy2', fail)
+        monkeypatch.setattr(experiment_manager_module.shutil, 'copytree',
+                            lambda origin, path: copytree(origin, path, copy_function=fail))
+
+        assert manager.save_as(self.TARGET, bypass_dialog=True) is False
+        assert len(told) == 1 and 'disk full' in told[0]
+        assert manager.entry == self.SOURCE
+        assert manager.entry_path_from_name(self.TARGET).read_bytes() == before
+        assert get_set_state_path(self.TARGET).joinpath('a.state').read_text() == 'former'
+        assert get_set_layout_path().joinpath(f'{self.TARGET}.dock').read_text() == 'former'
 
     def test_cancelled(self, manager, monkeypatch):
         monkeypatch.setattr(QtWidgets.QInputDialog, 'getText', lambda *args, **kwargs: ('', False))

@@ -16,7 +16,7 @@ from pymodaq_gui.utils.custom_app import CustomApp
 from pymodaq_utils.enums import StrEnum
 from pymodaq_utils.config import GlobalConfig as Config
 
-from pymodaq_gui.messenger import dialog
+from pymodaq_gui.messenger import dialog, messagebox
 from pymodaq_gui.qt_utils import center_widget_on_screen_and_show, mkQApp
 from pymodaq_gui.utils.splash import get_pymodaq_pixmap
 from pymodaq_gui.utils.widgets.combo import ComboBox
@@ -414,11 +414,11 @@ class ManagerBase(CustomApp):
                 f'{self.entry_type.capitalize()} name:', QtWidgets.QLineEdit.Normal)
         self.do_things_for_new_creation()
         if ok and entry != '' and self.save_check(entry, bypass_dialog=bypass_dialog):
-            self._add_entry(entry, source=None, select=True)
+            self.set_related_files(entry, None)  # before the selection: whoever follows it looks for these files
+            self._add_entry(entry, select=True)
 
-    def _add_entry(self, entry: str, source: str | None, select: bool) -> None:
-        """ List the entry whose file has just been written, a copy of *source* or a new one (None), and select it """
-        self.set_related_files(entry, source)  # before the selection: whoever follows it looks for these files
+    def _add_entry(self, entry: str, select: bool) -> None:
+        """ List the entry whose file has just been written, and select it """
         if entry not in self.entries_sync.value['items']:
             # listing it is not a selection: the current entry is not read again, its unsaved changes stay
             updating, self._updating_entry = self._updating_entry, True
@@ -434,7 +434,8 @@ class ManagerBase(CustomApp):
     def set_related_files(self, entry: str, source: str | None) -> None:
         """ To be reimplemented if other files go with an entry, stored under its name
 
-        Called once the file of a new *entry* is written and before it is selected.
+        Called before a new *entry* is selected, and before its file is written for a copy: raising an OSError cancels
+        the copy, so *entry*, if it is replaced, must then keep the files it had.
 
         Parameters
         ----------
@@ -454,15 +455,17 @@ class ManagerBase(CustomApp):
             entry_path = self.get_entry_folder().joinpath(entry+self.entry_extension)
         else:
             entry_path = self.entry_filepath
-        if entry_path.exists() and not bypass_dialog:
-                user_agreed = dialog(
-                    title='Overwrite confirmation',
-                    message='File exist do you want to overwrite it ?',
-                )
-                if not user_agreed:
-                    return False
+        if not self._confirm_overwrite(entry_path, bypass_dialog):
+            return False
         self.save_entries(entry_path)
         return True
+
+    def _confirm_overwrite(self, entry_path: Path, bypass_dialog: bool) -> bool:
+        """ Whether the file can be written: it does not exist, or the user agrees to replace it """
+        return bypass_dialog or not entry_path.exists() or bool(dialog(
+            title='Overwrite confirmation',
+            message='File exist do you want to overwrite it ?',
+        ))
 
     def save_entries(self, entry_path: Path = None):
         """ Particular implementation to save entries for this inherited Manager """
@@ -495,11 +498,25 @@ class ManagerBase(CustomApp):
                 f'{self.entry_type.capitalize()} name:', QtWidgets.QLineEdit.EchoMode.Normal, self.entry)
             if not ok or entry == '':
                 return False
-        if not self.save_check(entry, bypass_dialog=bypass_dialog):
+        if self._is_same_file(entry, self.entry):  # under its own name: a mere save
+            return self.save_check(entry, bypass_dialog=bypass_dialog)
+        entry_path = self.entry_path_from_name(entry)
+        if not self._confirm_overwrite(entry_path, bypass_dialog):
             return False
-        if not self._is_same_file(entry, self.entry):  # under its own name: a mere save
-            self._add_entry(entry, source=self.entry, select=select)
+        try:  # first: when it fails, nothing has changed
+            self.set_related_files(entry, self.entry)
+        except OSError as error:
+            logger.exception(f'{self.entry} was not saved as {entry}')
+            self.tell_not_saved(f'{self.entry} was not saved as {entry}: what goes with it could not be copied.\n'
+                                f'{error}')
+            return False
+        self.save_entries(entry_path)
+        self._add_entry(entry, select=select)
         return True
+
+    @staticmethod
+    def tell_not_saved(text: str) -> None:
+        messagebox(severity='warning', title='Not saved', text=text)
 
     def _is_same_file(self, entry: str, other: str) -> bool:
         """ Whether two names are the same entry: 'foo' and 'Foo' are where the file system ignores the case """
