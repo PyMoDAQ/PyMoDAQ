@@ -63,6 +63,18 @@ class ToolbarStyleSignaller(QtCore.QObject):
 toolbar_style_signaller = ToolbarStyleSignaller()
 
 
+def follow_toolbar_style(widget: QtWidgets.QToolBar | QtWidgets.QToolButton) -> None:
+    """Draw the buttons of a toolbar, or a single one, in the global toolbar style, now and each time it changes
+
+    For what :meth:`~pymodaq_gui.managers.action_manager.ActionManager.add_toolbar` did not make: a toolbar made by
+    hand, or a button added to a toolbar as a widget, which does not take the style of that toolbar.
+    """
+    style = get_toolbar_button_style()
+    if style is not None:
+        widget.setToolButtonStyle(style)
+    toolbar_style_signaller.style_changed.connect(widget.setToolButtonStyle)
+
+
 class ToolbarStyleChecks(QtCore.QObject):
     """Keeps the checkable toolbar style actions in sync, lives as long as the menu it is parented to"""
 
