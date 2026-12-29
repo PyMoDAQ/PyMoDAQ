@@ -283,12 +283,11 @@ class TestSaveAs:
         assert get_set_layout_path().joinpath(f'{self.TARGET}.dock').read_text() == 'former'
         assert self.left_beside() == []
 
-    @staticmethod
-    def left_beside():
-        """What a copy makes for a while beside the files it replaces"""
+    def left_beside(self):
+        """What a copy makes for a while beside the files it replaces (of this test only: others may run at once)"""
         return [path for folder in (get_set_experiment_path(), get_set_state_path(), get_set_overshoot_path(), get_set_roi_manager_path(),
                                     get_set_layout_path())
-                for path in folder.iterdir() if path.name.startswith('.replacing_')]
+                for path in folder.iterdir() if path.name.startswith('.replacing_') and self.TARGET in path.name]
 
     def write_related(self):
         """States and a layout for both, saying whose they are"""
@@ -349,6 +348,31 @@ class TestSaveAs:
             assert manager.save_as(self.TARGET, bypass_dialog=True) is False
         assert manager.entry_path_from_name(self.TARGET).read_bytes() == former
         assert self.related_of(self.TARGET) == ('former', 'former') and self.left_beside() == []
+
+    def test_a_link_replaced_is_given_back(self, manager, monkeypatch):
+        """The states of the former one kept elsewhere, behind a relative link"""
+        self.write_related()
+        states, elsewhere = get_set_state_path(self.TARGET), get_set_state_path().joinpath(f'{self.TARGET}_archive')
+        states.rename(elsewhere)
+        try:
+            states.symlink_to(elsewhere.name, target_is_directory=True)
+        except OSError as error:
+            shutil.rmtree(elsewhere)
+            if getattr(error, 'winerror', None) != 1314:
+                raise
+            pytest.skip('this Windows account cannot make symbolic links')
+        monkeypatch.setattr(manager, 'tell_problem', lambda title, text: None)
+
+        def refuse(*args, **kwargs):
+            raise PermissionError('read-only')
+        try:
+            with monkeypatch.context() as patch:
+                patch.setattr(manager, 'save_entries', refuse)
+                assert manager.save_as(self.TARGET, bypass_dialog=True) is False
+            assert states.is_symlink() and self.related_of(self.TARGET) == ('former', 'former')
+        finally:
+            states.unlink(missing_ok=True)
+            shutil.rmtree(elsewhere)
 
     @pytest.mark.parametrize('suffix', ['.new', '.former', '.replaced', '.dock', '.rois'])
     def test_no_name_of_an_experiment_is_mistaken_for_a_copy_under_way(self, manager, suffix):

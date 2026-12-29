@@ -510,7 +510,7 @@ class ManagerBase(CustomApp):
             return False
         try:
             # written aside, then put in place at once: a write that fails halfway leaves the former file whole
-            with (tempfile.TemporaryDirectory(prefix='.replacing_', dir=entry_path.parent) as folder,
+            with (tempfile.TemporaryDirectory(prefix=f'.replacing_{entry}_', dir=entry_path.parent) as folder,
                   self.related_files_copied(entry, self.entry)):
                 written = Path(folder).joinpath(entry_path.name)
                 self.save_entries(written)

@@ -64,7 +64,7 @@ def replaced_by_copies(pairs: Iterable[tuple[Path, Path]]) -> Iterator[None]:
         for origin, path in pairs:
             if origin.exists() and path.exists() and origin.samefile(path):
                 continue  # 'foo' and 'Foo' where the file system ignores the case: its own copy
-            waiting = Path(tempfile.mkdtemp(prefix='.replacing_', dir=path.parent))
+            waiting = Path(tempfile.mkdtemp(prefix=f'.replacing_{path.name}_', dir=path.parent))
             steps.append((path, waiting))
             if origin.exists():
                 (shutil.copytree if origin.is_dir() else shutil.copy2)(origin, waiting.joinpath('new'))
@@ -81,9 +81,9 @@ def replaced_by_copies(pairs: Iterable[tuple[Path, Path]]) -> Iterator[None]:
             former = waiting.joinpath('former')
             if not done:
                 try:
-                    if path in placed:
-                        _remove(path)
-                    if former.exists():
+                    if path in placed:  # aside, not removed: what cannot be removed does not stop the former one
+                        path.rename(waiting.joinpath('new'))
+                    if former.exists() or former.is_symlink():  # a relative link points nowhere from there
                         former.rename(path)
                 except OSError:
                     logger.exception(f'{path} could not be given back: it is in {former}')
