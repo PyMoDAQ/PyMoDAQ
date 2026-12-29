@@ -29,10 +29,12 @@ logger = set_logger(get_module_name(__file__))
 
 class ManagerActions(StrEnum):
     OPEN = 'open_manager'
-    COPY = 'copy_entry'
     NEW = 'create_new_entry'
     DELETE = 'delete_entry'
     SAVE = 'save_entry'
+    SAVE_AS = 'save_entry_as'
+    COPY = 'save_entry_as'  # former name of SAVE_AS
+    SAVE_COPY_AS = 'save_entry_copy_as'
     RELOAD = 'reload_entry'
     EXECUTE = 'execute_entry'
     LIST = 'list_entries'
@@ -292,8 +294,6 @@ class ManagerBase(CustomApp):
                         kwargs={'setReadOnly': True})
         self.get_action_list().addItems(self.entries)
 
-        self.add_action(ManagerActions.COPY, f'Copy {self.entry_type.capitalize()}',
-                        'file_copy')
         self.add_action(ManagerActions.NEW,
                         f'New {self.entry_type.capitalize()}', 'add_circle',
                         tip=f'Create a new {self.entry_type} file ("Ctrl+N")',
@@ -304,11 +304,17 @@ class ManagerBase(CustomApp):
                         icon_color=ThemeColor.RED,
                         tip=f'Delete the current {self.entry_type.capitalize()} ("Ctrl+Delete")',
                         shortcut=QKeySequence(Qt.Modifier.CTRL | Qt.Key.Key_Delete))
-        self.add_action(ManagerActions.SAVE,
-                        f'Save {self.entry_type.capitalize()}', 'save_as',
-                        icon_color=ThemeColor.BLUE,
-                        tip=f'Save/Update the current {self.entry_type.capitalize()} ("Ctrl+S")',
-                        shortcut=QKeySequence(Qt.Modifier.CTRL | Qt.Key.Key_S))
+        self.add_action_group(
+            ManagerActions.SAVE, f'Save {self.entry_type.capitalize()}', 'save', icon_color=ThemeColor.BLUE,
+            tip=f'Save the current {self.entry_type} in its file ("Ctrl+S")',
+            secondary_actions=[
+                {'short_name': ManagerActions.SAVE_AS, 'name': 'Save as...', 'icon_name': 'save_as',
+                 'icon_color': ThemeColor.BLUE,
+                 'tip': f'Save the current {self.entry_type} under a new name, and go on with that one'},
+                {'short_name': ManagerActions.SAVE_COPY_AS, 'name': 'Save a copy as...', 'icon_name': 'file_copy',
+                 'icon_color': ThemeColor.BLUE,
+                 'tip': f'Save a copy of the current {self.entry_type} under a new name, and stay on this one'}])
+        self.get_action(ManagerActions.SAVE).setShortcut(QKeySequence(Qt.Modifier.CTRL | Qt.Key.Key_S))
         self.add_action(ManagerActions.RELOAD,
                         f'Reload {self.entry_type.capitalize()}', 'refresh',
                         tip=f'Reload the current {self.entry_type} file ("Ctrl+Shift+R")',
@@ -355,10 +361,11 @@ class ManagerBase(CustomApp):
         return combo
 
     def connect_things_base(self):
-        self.connect_action(ManagerActions.COPY, lambda: self.copy_entry())
         self.connect_action(ManagerActions.NEW, lambda: self.create_entry())
         self.connect_action(ManagerActions.DELETE, lambda: self.delete_entry())
         self.connect_action(ManagerActions.SAVE, lambda: self.save_check())
+        self.connect_action(ManagerActions.SAVE_AS, lambda: self.save_as())
+        self.connect_action(ManagerActions.SAVE_COPY_AS, lambda: self.save_copy_as())
         self.connect_action(ManagerActions.RELOAD, lambda: self.update_entry())
         self.connect_action(ManagerActions.EXECUTE, lambda: self.execute_current_entry())
 
@@ -407,10 +414,36 @@ class ManagerBase(CustomApp):
                 f'{self.entry_type.capitalize()} name:', QtWidgets.QLineEdit.Normal)
         self.do_things_for_new_creation()
         if ok and entry != '' and self.save_check(entry, bypass_dialog=bypass_dialog):
-            self.entries_sync.append_to_list('items', entry)
+            self._add_entry(entry, source=None, select=True)
+
+    def _add_entry(self, entry: str, source: str | None, select: bool) -> None:
+        """ List the entry whose file has just been written, a copy of *source* or a new one (None), and select it """
+        self.set_related_files(entry, source)  # before the selection: whoever follows it looks for these files
+        if entry not in self.entries_sync.value['items']:
+            # listing it is not a selection: the current entry is not read again, its unsaved changes stay
+            updating, self._updating_entry = self._updating_entry, True
+            try:
+                self.entries_sync.append_to_list('items', entry)
+            finally:
+                self._updating_entry = updating
+        if select:
             self.entries_sync.update_key('current', entry)
-            self.update_action_list()
-            self.new_entry.emit(entry)
+        self.update_action_list()
+        self.new_entry.emit(entry)
+
+    def set_related_files(self, entry: str, source: str | None) -> None:
+        """ To be reimplemented if other files go with an entry, stored under its name
+
+        Called once the file of a new *entry* is written and before it is selected.
+
+        Parameters
+        ----------
+        entry: str
+            The new entry. Files of a former entry of that name may still be there.
+        source: str or None
+            The entry it is a copy of, whose files are to be copied, or None for an empty one
+        """
+        pass
 
     def do_things_for_new_creation(self):
         """ To be reimplemented if needed """
@@ -435,19 +468,42 @@ class ManagerBase(CustomApp):
         """ Particular implementation to save entries for this inherited Manager """
         raise NotImplementedError
 
-    def copy_entry(self, entry: str = None, bypass_dialog=False):
+    def save_as(self, entry: str = None, bypass_dialog=False) -> bool:
+        """ Save the current settings as another entry, and select it: the current one keeps its file as it is
+
+        Parameters
+        ----------
+        entry: str
+            The name of the other entry, asked if None
+        bypass_dialog: bool
+            If True, an existing entry is replaced without asking
+
+        Returns
+        -------
+        bool: False if it was cancelled
+        """
+        return self._save_under(entry, bypass_dialog, select=True)
+
+    def save_copy_as(self, entry: str = None, bypass_dialog=False) -> bool:
+        """ As :meth:`save_as`, but the current entry stays selected, with its unsaved changes """
+        return self._save_under(entry, bypass_dialog, select=False)
+
+    def _save_under(self, entry: str | None, bypass_dialog: bool, select: bool) -> bool:
         if entry is None:
             entry, ok = QtWidgets.QInputDialog.getText(
                 None, f'Enter a NEW {self.entry_type.capitalize()} name',
-                f'{self.entry_type.capitalize()} name:', QtWidgets.QLineEdit.Normal)
+                f'{self.entry_type.capitalize()} name:', QtWidgets.QLineEdit.EchoMode.Normal, self.entry)
             if not ok or entry == '':
-                return
+                return False
+        if not self.save_check(entry, bypass_dialog=bypass_dialog):
+            return False
+        if entry != self.entry:  # under its own name: a mere save
+            self._add_entry(entry, source=self.entry, select=select)
+        return True
 
-        if self.save_check(entry, bypass_dialog=bypass_dialog):
-            self.entries_sync.append_to_list('items', entry)
-            self.entries_sync.update_key('current', entry)
-            self.update_action_list()
-            self.new_entry.emit(entry)
+    def copy_entry(self, entry: str = None, bypass_dialog=False):
+        """ Former name of :meth:`save_as` """
+        self.save_as(entry, bypass_dialog=bypass_dialog)
 
     def delete_entry(self, entry: str = None, bypass_dialog=False):
         if entry is None:

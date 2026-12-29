@@ -188,8 +188,23 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         pass
 
     def connect_things(self):
-        self.new_entry.connect(self.remove_experiment_related_files)
         self.deleted_entry.connect(self.remove_experiment_related_files)
+
+    def set_related_files(self, entry: str, source: str | None) -> None:
+        self.remove_experiment_related_files(entry)
+        if source is not None:
+            self.copy_experiment_related_files(source, entry)
+
+    @staticmethod
+    def copy_experiment_related_files(source: str, target: str):
+        """Copy the entries of the other managers (and the dock layout) attached to the experiment *source* for the
+        experiment *target*"""
+        for folder in (get_set_state_path, get_set_overshoot_path):
+            shutil.copytree(folder(source), folder(target), dirs_exist_ok=True)
+        for folder, extension in ((get_set_roi_manager_path(), '.rois'), (get_set_layout_path(), '.dock'),
+                                  (get_set_remote_path(), '')):
+            if (file := folder.joinpath(source + extension)).is_file():
+                shutil.copy2(file, folder.joinpath(target + extension))
 
     @staticmethod
     def remove_experiment_related_files(experiment_name: str):

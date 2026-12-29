@@ -4,10 +4,15 @@ Created the 07/11/2023
 
 @author: Sebastien Weber
 """
+import os
+
 import pytest
 import qt_themes
 from qtpy import QtWidgets
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
+from pymodaq.utils.config import get_set_overshoot_path, get_set_roi_manager_path, get_set_state_path
+from pymodaq_gui.config import get_set_layout_path
+from pymodaq_gui.managers.manager_base import ManagerActions
 from pymodaq_gui.parameter import Parameter
 from pymodaq_gui.parameter import utils as putils
 from pymodaq_gui.parameter import ioxml
@@ -162,3 +167,81 @@ def test_preset_names_still_work_and_warn():
 
     assert not get_set_state_path().joinpath(name).exists()
     assert hasattr(ExperimentManager, 'list_control_modules_from_experiment')
+
+
+class TestSaveAs:
+    """Save, Save as... and Save a copy as... under one button"""
+
+    SOURCE = f'save_as_test_source_{os.getpid()}'  # test workers running in parallel share the experiment folder
+    TARGET = f'save_as_test_target_{os.getpid()}'
+
+    @pytest.fixture
+    def manager(self, ini_experiment):
+        manager, qtbot = ini_experiment
+        manager.enable_actions(True)
+        manager.create_entry(self.SOURCE, bypass_dialog=True)
+        manager.settings.child('actuator').addChild({'name': 'edited', 'type': 'int', 'value': 1})  # not saved
+        yield manager
+        for name in (self.SOURCE, self.TARGET):
+            manager.entry_path_from_name(name).unlink(missing_ok=True)
+            manager.remove_experiment_related_files(name)
+
+    @staticmethod
+    def is_edited(manager, name):
+        settings = manager.create_parameter(manager.entry_path_from_name(name))
+        return 'edited' in [child.name() for child in settings.child('actuator').children()]
+
+    def test_save_as_goes_on_with_the_new_one(self, manager):
+        assert manager.save_as(self.TARGET, bypass_dialog=True)
+        assert manager.entry == self.TARGET
+        assert self.is_edited(manager, self.TARGET) and not self.is_edited(manager, self.SOURCE)
+
+    def test_save_a_copy_stays_on_the_current_one(self, manager):
+        assert manager.save_copy_as(self.TARGET, bypass_dialog=True)
+        assert manager.entry == self.SOURCE and self.TARGET in manager.entries
+        assert 'edited' in [child.name() for child in manager.settings.child('actuator').children()]
+        assert self.is_edited(manager, self.TARGET) and not self.is_edited(manager, self.SOURCE)
+
+    @pytest.mark.parametrize('method', ['save_as', 'save_copy_as'])
+    def test_what_goes_with_the_experiment_is_copied(self, manager, method):
+        files = [lambda name: get_set_state_path(name).joinpath('a.state'),
+                 lambda name: get_set_overshoot_path(name).joinpath('an.overshoot'),
+                 lambda name: get_set_roi_manager_path().joinpath(f'{name}.rois'),
+                 lambda name: get_set_layout_path().joinpath(f'{name}.dock')]
+        for file in files:
+            file(self.SOURCE).write_text('of the source')
+        stale = get_set_state_path(self.TARGET).joinpath('of_a_former_one.state')
+        stale.write_text('')
+        seen = []  # by whoever follows the selection
+        manager.updated_entry.connect(lambda name: seen.append(files[0](name).is_file()))
+
+        getattr(manager, method)(self.TARGET, bypass_dialog=True)
+        assert [file(self.TARGET).read_text() for file in files] == ['of the source'] * 4
+        assert [file(self.SOURCE).read_text() for file in files] == ['of the source'] * 4
+        assert not stale.exists()
+        assert all(seen)
+
+    def test_under_its_own_name_it_is_a_save(self, manager):
+        state = get_set_state_path(self.SOURCE).joinpath('a.state')
+        state.write_text('')
+        manager.save_as(self.SOURCE, bypass_dialog=True)
+        assert self.is_edited(manager, self.SOURCE)
+        assert state.exists()  # was removed, with everything stored under this name
+        assert manager.entries.count(self.SOURCE) == 1
+
+    def test_cancelled(self, manager, monkeypatch):
+        monkeypatch.setattr(QtWidgets.QInputDialog, 'getText', lambda *args, **kwargs: ('', False))
+        manager.get_action(ManagerActions.SAVE_AS).trigger()
+        assert manager.entry == self.SOURCE
+
+    def test_the_actions_are_under_the_save_button(self, manager, monkeypatch):
+        group = manager.get_action_group(ManagerActions.SAVE)
+        assert group.face is manager.get_action(ManagerActions.SAVE)
+        assert manager.get_action(ManagerActions.COPY) is manager.get_action(ManagerActions.SAVE_AS)  # its former name
+        monkeypatch.setattr(QtWidgets.QInputDialog, 'getText', lambda *args, **kwargs: (self.TARGET, True))
+        manager.get_action(ManagerActions.SAVE_COPY_AS).trigger()
+        assert manager.entry == self.SOURCE and self.TARGET in manager.entries
+        manager.delete_entry(self.TARGET, bypass_dialog=True)
+        manager.entry = self.SOURCE
+        manager.get_action(ManagerActions.SAVE_AS).trigger()
+        assert manager.entry == self.TARGET

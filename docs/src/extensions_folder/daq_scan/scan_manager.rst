@@ -66,4 +66,4 @@ The Scan Manager window is divided in numbered steps:
 #. **Start Scan... or not**: the *Start Scan* button of the toolbar below the table defines if the scan should be started
    when the entry is executed.
 
-Then save the scan with the *Save* button of the manager toolbar, after having created it with *New* (or *Copy*).
+Then save the scan with the *Save* button of the manager toolbar, after having created it with *New* (or with *Save as...*, under its arrow, from another one).
