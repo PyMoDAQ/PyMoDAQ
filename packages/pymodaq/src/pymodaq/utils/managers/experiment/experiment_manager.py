@@ -5,6 +5,7 @@ from pymodaq.control_modules.enums import DAQTypesEnum
 from pathlib import Path
 import shutil
 import sys
+import tempfile
 
 from qtpy import QtWidgets
 
@@ -191,20 +192,41 @@ class ExperimentManager(DashboardMixin, ManagerBase):
         self.deleted_entry.connect(self.remove_experiment_related_files)
 
     def set_related_files(self, entry: str, source: str | None) -> None:
-        self.remove_experiment_related_files(entry)
-        if source is not None:
+        if source is None:
+            self.remove_experiment_related_files(entry)
+            return
+        try:
             self.copy_experiment_related_files(source, entry)
+        except OSError as error:
+            logger.exception(f'What goes with the experiment {source} (states, ROIs...) could not be copied for '
+                             f'{entry}: {error}')
 
     @staticmethod
     def copy_experiment_related_files(source: str, target: str):
         """Copy the entries of the other managers (and the dock layout) attached to the experiment *source* for the
-        experiment *target*"""
-        for folder in (get_set_state_path, get_set_overshoot_path):
-            shutil.copytree(folder(source), folder(target), dirs_exist_ok=True)
-        for folder, extension in ((get_set_roi_manager_path(), '.rois'), (get_set_layout_path(), '.dock'),
-                                  (get_set_remote_path(), '')):
-            if (file := folder.joinpath(source + extension)).is_file():
-                shutil.copy2(file, folder.joinpath(target + extension))
+        experiment *target*, in place of its own
+
+        All is copied aside first: when it fails, *target* keeps what it had.
+        """
+        with tempfile.TemporaryDirectory() as aside:
+            folders = []
+            for index, folder in enumerate((get_set_state_path, get_set_overshoot_path)):
+                copy = Path(aside).joinpath(str(index))
+                shutil.copytree(folder(source), copy)
+                folders.append((copy, folder))
+            files = []
+            for folder, extension in ((get_set_roi_manager_path(), '.rois'), (get_set_layout_path(), '.dock'),
+                                      (get_set_remote_path(), '')):
+                if (file := folder.joinpath(source + extension)).is_file():
+                    copy = Path(aside).joinpath(f'file{extension}')
+                    shutil.copy2(file, copy)
+                    files.append((copy, folder.joinpath(target + extension)))
+
+            ExperimentManager.remove_experiment_related_files(target)
+            for copy, folder in folders:
+                shutil.copytree(copy, folder(target), dirs_exist_ok=True)
+            for copy, file in files:
+                shutil.copy2(copy, file)
 
     @staticmethod
     def remove_experiment_related_files(experiment_name: str):

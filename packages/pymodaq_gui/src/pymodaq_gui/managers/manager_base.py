@@ -497,9 +497,14 @@ class ManagerBase(CustomApp):
                 return False
         if not self.save_check(entry, bypass_dialog=bypass_dialog):
             return False
-        if entry != self.entry:  # under its own name: a mere save
+        if not self._is_same_file(entry, self.entry):  # under its own name: a mere save
             self._add_entry(entry, source=self.entry, select=select)
         return True
+
+    def _is_same_file(self, entry: str, other: str) -> bool:
+        """ Whether two names are the same entry: 'foo' and 'Foo' are where the file system ignores the case """
+        path, other_path = self.entry_path_from_name(entry), self.entry_path_from_name(other)
+        return entry == other or (path.exists() and other_path.exists() and path.samefile(other_path))
 
     def copy_entry(self, entry: str = None, bypass_dialog=False):
         """ Former name of :meth:`save_as` """

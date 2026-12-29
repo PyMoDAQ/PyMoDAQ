@@ -9,6 +9,7 @@ import os
 import pytest
 import qt_themes
 from qtpy import QtWidgets
+from pymodaq.utils.managers.experiment import experiment_manager as experiment_manager_module
 from pymodaq.utils.managers.experiment.experiment_manager import ExperimentManager
 from pymodaq.utils.config import get_set_overshoot_path, get_set_roi_manager_path, get_set_state_path
 from pymodaq_gui.config import get_set_layout_path
@@ -199,6 +200,7 @@ class TestSaveAs:
     def test_save_a_copy_stays_on_the_current_one(self, manager):
         assert manager.save_copy_as(self.TARGET, bypass_dialog=True)
         assert manager.entry == self.SOURCE and self.TARGET in manager.entries
+        assert manager.get_action_list().currentText() == self.SOURCE  # its list too, not the first entry
         assert 'edited' in [child.name() for child in manager.settings.child('actuator').children()]
         assert self.is_edited(manager, self.TARGET) and not self.is_edited(manager, self.SOURCE)
 
@@ -219,7 +221,7 @@ class TestSaveAs:
         assert [file(self.TARGET).read_text() for file in files] == ['of the source'] * 4
         assert [file(self.SOURCE).read_text() for file in files] == ['of the source'] * 4
         assert not stale.exists()
-        assert all(seen)
+        assert seen == ([True] if method == 'save_as' else [])  # a copy selects nothing
 
     def test_under_its_own_name_it_is_a_save(self, manager):
         state = get_set_state_path(self.SOURCE).joinpath('a.state')
@@ -228,6 +230,34 @@ class TestSaveAs:
         assert self.is_edited(manager, self.SOURCE)
         assert state.exists()  # was removed, with everything stored under this name
         assert manager.entries.count(self.SOURCE) == 1
+
+    @pytest.mark.parametrize('method', ['save_as', 'save_copy_as'])
+    def test_another_name_of_the_same_file_is_a_save(self, manager, method):
+        """'Foo' for 'foo' where the file system ignores the case (Windows): one file, and one folder of states"""
+        state = get_set_state_path(self.SOURCE).joinpath('a.state')
+        state.write_text('')
+        alias = manager.entry_path_from_name(self.TARGET)
+        alias.symlink_to(manager.entry_path_from_name(self.SOURCE))
+        get_set_state_path().joinpath(self.TARGET).symlink_to(state.parent)
+        try:
+            assert getattr(manager, method)(self.TARGET, bypass_dialog=True)
+            assert state.exists() and self.is_edited(manager, self.SOURCE)
+            assert manager.entry == self.SOURCE
+        finally:
+            get_set_state_path().joinpath(self.TARGET).unlink(missing_ok=True)
+
+    def test_a_copy_that_fails_leaves_what_the_replaced_one_had(self, manager, monkeypatch, caplog):
+        manager.save_copy_as(self.TARGET, bypass_dialog=True)
+        former = get_set_state_path(self.TARGET).joinpath('of_the_former_one.state')
+        former.write_text('')
+        get_set_state_path(self.SOURCE).joinpath('a.state').write_text('')
+
+        def fail(*args, **kwargs):
+            raise OSError('disk full')
+        monkeypatch.setattr(experiment_manager_module.shutil, 'copytree', fail)
+        manager.save_copy_as(self.TARGET, bypass_dialog=True)
+        assert former.exists()
+        assert 'disk full' in caplog.text
 
     def test_cancelled(self, manager, monkeypatch):
         monkeypatch.setattr(QtWidgets.QInputDialog, 'getText', lambda *args, **kwargs: ('', False))
