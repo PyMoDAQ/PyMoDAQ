@@ -89,6 +89,8 @@ class DAQ_Move(ParameterControlModule):
     _continuous_save_type = 'actuator'
     _continuous_saver_class = module_saving.ActuatorTimeSaver
     _ini_hw_cmd = ControlToHardware.INI_HARDWARE
+    _ini_label = 'Stage'
+    _ini_status_alias = ThreadStatusMove.INI_STAGE
 
     move_done_signal = Signal(DataActuator)
     move_failed_signal = Signal(str, str)  # title of the module and message of the exception raised by the plugin
@@ -714,6 +716,9 @@ class DAQ_Move(ParameterControlModule):
             data_act.force_units(self.units)
         return data_act
 
+    def _post_initialized(self) -> None:
+        self.get_actuator_value()
+
     @Slot(ThreadCommand)
     def thread_status(
         self, status: ThreadCommand,
@@ -742,32 +747,7 @@ class DAQ_Move(ParameterControlModule):
 
         super().thread_status(status)
 
-        if status.command == ThreadStatus.INI_HARDWARE or status.command == ThreadStatusMove.INI_STAGE:
-            self.update_status(
-                f"Stage initialized: {status.attribute['initialized']} "
-                f"info: {status.attribute['info']}",
-            )
-            if status.attribute["initialized"]:
-                self._controller_and_thread.controller = status.attribute["controller"]
-                self._controller_and_thread.initialized = True
-                if self.ui is not None:
-                    self.ui.actuator_init = True
-            else:
-                self._controller_and_thread.initialized = False
-                if self.ui is not None:
-                    self.ui.actuator_init = False
-                if not status.attribute.get('closed', False):  # a failed initialization, not a deinitialization
-                    info = str(status.attribute['info']) or 'initialization failed'
-                    self._set_in_error(True, info)
-                    if self.ui is not None:
-                        self.ui.update_init_icon(False, 'ini_actuator', failed=True)
-            if self._controller_and_thread.initialized:
-                self.get_actuator_value()
-            self.init_signal.emit(self._controller_and_thread.initialized)
-            if self.ui is not None:
-                self.ui.set_init_color(self.get_color_from_status())
-
-        elif (
+        if (
             status.command == ThreadStatusMove.GET_ACTUATOR_VALUE
             or status.command == "check_position"
         ):
