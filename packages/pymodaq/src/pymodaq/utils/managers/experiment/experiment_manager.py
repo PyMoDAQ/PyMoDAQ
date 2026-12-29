@@ -1,10 +1,12 @@
-from typing import Union, TYPE_CHECKING
+from contextlib import contextmanager
+from typing import Iterable, Iterator, Union, TYPE_CHECKING
 
 from pymodaq.control_modules.enums import DAQTypesEnum
 
 from pathlib import Path
 import shutil
 import sys
+import tempfile
 
 from qtpy import QtWidgets
 
@@ -37,6 +39,56 @@ logger = set_logger(get_module_name(__file__))
 
 # check if experiment directory exists on the drive
 experiment_path = get_set_experiment_path()
+
+
+def _remove(path: Path) -> None:
+    if path.is_dir():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
+
+
+@contextmanager
+def replaced_by_copies(pairs: Iterable[tuple[Path, Path]]) -> Iterator[None]:
+    """All or nothing: the second path of each pair (a file or a folder) replaced by a copy of the first, or removed if
+    the first does not exist
+
+    The former ones are given back if a copy, a replacement or what is done in the context fails. Meanwhile they wait
+    in a folder made for this beside them, so that only names change; if one cannot be given back, it is left there, and
+    the log says where.
+    """
+    steps: list[tuple[Path, Path]] = []  # (path, the folder where its replacement and the former one wait)
+    placed: list[Path] = []
+    done = False
+    try:
+        for origin, path in pairs:
+            if origin.exists() and path.exists() and origin.samefile(path):
+                continue  # 'foo' and 'Foo' where the file system ignores the case: its own copy
+            waiting = Path(tempfile.mkdtemp(prefix='.replacing_', dir=path.parent))
+            steps.append((path, waiting))
+            if origin.exists():
+                (shutil.copytree if origin.is_dir() else shutil.copy2)(origin, waiting.joinpath('new'))
+        for path, waiting in steps:  # nothing was touched so far
+            if path.exists():
+                path.rename(waiting.joinpath('former'))
+            if waiting.joinpath('new').exists():
+                waiting.joinpath('new').rename(path)
+                placed.append(path)
+        yield
+        done = True
+    finally:
+        for path, waiting in steps:
+            former = waiting.joinpath('former')
+            if not done:
+                try:
+                    if path in placed:
+                        _remove(path)
+                    if former.exists():
+                        former.rename(path)
+                except OSError:
+                    logger.exception(f'{path} could not be given back: it is in {former}')
+                    continue
+            _remove(waiting)
 
 
 class ExperimentManager(DashboardMixin, ManagerBase):
@@ -190,11 +242,11 @@ class ExperimentManager(DashboardMixin, ManagerBase):
     def connect_things(self):
         self.deleted_entry.connect(self.remove_experiment_related_files)
 
-    def set_related_files(self, entry: str, source: str | None) -> None:
-        if source is None:
-            self.remove_experiment_related_files(entry)
-        else:
-            self.copy_experiment_related_files(source, entry)
+    def clear_related_files(self, entry: str) -> None:
+        self.remove_experiment_related_files(entry)
+
+    def related_files_copied(self, entry: str, source: str):
+        return replaced_by_copies(zip(self._related_paths(source), self._related_paths(entry)))
 
     @staticmethod
     def _related_paths(experiment_name: str) -> list[Path]:
@@ -206,61 +258,10 @@ class ExperimentManager(DashboardMixin, ManagerBase):
                 get_set_remote_path().joinpath(experiment_name)]
 
     @staticmethod
-    def copy_experiment_related_files(source: str, target: str):
-        """Copy the entries of the other managers (and the dock layout) attached to the experiment *source* for the
-        experiment *target*, in place of its own
-
-        Raises
-        ------
-        OSError
-            when something cannot be copied: *target* then has what it had
-        """
-        def beside(path: Path, what: str) -> Path:
-            return path.with_name(f'{path.name}.{what}')
-
-        paths = list(zip(ExperimentManager._related_paths(source), ExperimentManager._related_paths(target)))
-        try:  # everything is copied beside what it replaces, still untouched
-            for origin, path in paths:
-                ExperimentManager._remove(beside(path, 'new'))
-                if origin.exists():
-                    (shutil.copytree if origin.is_dir() else shutil.copy2)(origin, beside(path, 'new'))
-        except OSError:
-            for _origin, path in paths:
-                ExperimentManager._remove(beside(path, 'new'))
-            raise
-
-        placed: list[Path] = []
-        try:  # then only names change
-            for _origin, path in paths:
-                if path.exists():
-                    ExperimentManager._remove(beside(path, 'replaced'))
-                    path.rename(beside(path, 'replaced'))
-                if beside(path, 'new').exists():
-                    beside(path, 'new').rename(path)
-                    placed.append(path)
-        except OSError:
-            for path in placed:
-                ExperimentManager._remove(path)
-            for _origin, path in paths:
-                ExperimentManager._remove(beside(path, 'new'))
-                if beside(path, 'replaced').exists() and not path.exists():
-                    beside(path, 'replaced').rename(path)  # if even this fails, it is still there under that name
-            raise
-        for _origin, path in paths:
-            ExperimentManager._remove(beside(path, 'replaced'))
-
-    @staticmethod
-    def _remove(path: Path) -> None:
-        if path.is_dir():
-            shutil.rmtree(path, ignore_errors=True)
-        else:
-            path.unlink(missing_ok=True)
-
-    @staticmethod
     def remove_experiment_related_files(experiment_name: str):
         """Remove the entries of the other managers (and the dock layout) attached to an experiment"""
         for path in ExperimentManager._related_paths(experiment_name):
-            ExperimentManager._remove(path)
+            _remove(path)
 
     @staticmethod
     def remove_preset_related_files(preset_name: str):

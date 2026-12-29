@@ -1,8 +1,9 @@
 import inspect
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Union, Optional
+from typing import Any, Iterator, Union, Optional
 
 from qtpy.QtCore import Qt, QModelIndex
 from qtpy import QtWidgets, QtCore, QtGui
@@ -414,7 +415,11 @@ class ManagerBase(CustomApp):
                 f'{self.entry_type.capitalize()} name:', QtWidgets.QLineEdit.Normal)
         self.do_things_for_new_creation()
         if ok and entry != '' and self.save_check(entry, bypass_dialog=bypass_dialog):
-            self.set_related_files(entry, None)  # before the selection: whoever follows it looks for these files
+            try:  # before the selection: whoever follows it looks for these files
+                self.clear_related_files(entry)
+            except OSError as error:  # the new entry is there all the same
+                logger.exception(f'Files of a former {entry} could not be removed')
+                self.tell_problem('Files left', f'Files of a former {entry} could not be removed: {entry} has them now.\n{error}')
             self._add_entry(entry, select=True)
 
     def _add_entry(self, entry: str, select: bool) -> None:
@@ -431,20 +436,20 @@ class ManagerBase(CustomApp):
         self.update_action_list()
         self.new_entry.emit(entry)
 
-    def set_related_files(self, entry: str, source: str | None) -> None:
-        """ To be reimplemented if other files go with an entry, stored under its name
-
-        Called before a new *entry* is selected, and before its file is written for a copy: raising an OSError cancels
-        the copy, so *entry*, if it is replaced, must then keep the files it had.
-
-        Parameters
-        ----------
-        entry: str
-            The new entry. Files of a former entry of that name may still be there.
-        source: str or None
-            The entry it is a copy of, whose files are to be copied, or None for an empty one
-        """
+    def clear_related_files(self, entry: str) -> None:
+        """ To be reimplemented if other files go with an entry, stored under its name: remove those of a former entry
+        named as the new *entry*, which starts without any. Called before *entry* is selected. """
         pass
+
+    @contextmanager
+    def related_files_copied(self, entry: str, source: str) -> Iterator[None]:
+        """ To be reimplemented if other files go with an entry, stored under its name: those of *source* copied for its
+        copy *entry*, in place of the ones *entry* had
+
+        The file of *entry* is written within this context, before *entry* is selected. If anything fails, in the
+        context too, *entry* must have back what it had.
+        """
+        yield
 
     def do_things_for_new_creation(self):
         """ To be reimplemented if needed """
@@ -503,20 +508,19 @@ class ManagerBase(CustomApp):
         entry_path = self.entry_path_from_name(entry)
         if not self._confirm_overwrite(entry_path, bypass_dialog):
             return False
-        try:  # first: when it fails, nothing has changed
-            self.set_related_files(entry, self.entry)
+        try:
+            with self.related_files_copied(entry, self.entry):
+                self.save_entries(entry_path)
         except OSError as error:
             logger.exception(f'{self.entry} was not saved as {entry}')
-            self.tell_not_saved(f'{self.entry} was not saved as {entry}: what goes with it could not be copied.\n'
-                                f'{error}')
+            self.tell_problem('Not saved', f'{self.entry} was not saved as {entry}.\n{error}')
             return False
-        self.save_entries(entry_path)
         self._add_entry(entry, select=select)
         return True
 
     @staticmethod
-    def tell_not_saved(text: str) -> None:
-        messagebox(severity='warning', title='Not saved', text=text)
+    def tell_problem(title: str, text: str) -> None:
+        messagebox(severity='warning', title=title, text=text)
 
     def _is_same_file(self, entry: str, other: str) -> bool:
         """ Whether two names are the same entry: 'foo' and 'Foo' are where the file system ignores the case """

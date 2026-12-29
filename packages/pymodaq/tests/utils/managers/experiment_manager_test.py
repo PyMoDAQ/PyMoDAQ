@@ -267,7 +267,7 @@ class TestSaveAs:
             if os.fspath(origin).endswith(failing):
                 raise OSError('disk full')
             return copy2(origin, *args, **kwargs)
-        monkeypatch.setattr(manager, 'tell_not_saved', told.append)
+        monkeypatch.setattr(manager, 'tell_problem', lambda title, text: told.append(text))
         # copytree took copy2 as a default when it was defined
         copytree = shutil.copytree
         monkeypatch.setattr(experiment_manager_module.shutil, 'copy2', fail)
@@ -285,34 +285,94 @@ class TestSaveAs:
     @staticmethod
     def left_beside():
         """What a copy makes for a while beside the files it replaces"""
-        return [path.name for folder in (get_set_state_path(), get_set_overshoot_path(), get_set_roi_manager_path(),
-                                         get_set_layout_path())
-                for path in folder.iterdir() if path.name.endswith(('.new', '.replaced'))]
+        return [path for folder in (get_set_state_path(), get_set_overshoot_path(), get_set_roi_manager_path(),
+                                    get_set_layout_path())
+                for path in folder.iterdir() if path.name.startswith('.replacing_')]
 
-    @pytest.mark.parametrize('restored', [True, False])
-    def test_a_replacement_that_fails_halfway_loses_nothing(self, manager, monkeypatch, restored):
-        """A file held open by another program (Windows) cannot be renamed; the worst is that the former ones cannot
-        be put back either"""
+    def write_related(self):
+        """States and a layout for both, saying whose they are"""
         for name, text in ((self.TARGET, 'former'), (self.SOURCE, 'new')):
             get_set_state_path(name).joinpath('a.state').write_text(text)
             get_set_layout_path().joinpath(f'{name}.dock').write_text(text)
-        monkeypatch.setattr(manager, 'tell_not_saved', lambda text: None)
+
+    def related_of(self, name):
+        return (get_set_state_path(name).joinpath('a.state').read_text(),
+                get_set_layout_path().joinpath(f'{name}.dock').read_text())
+
+    @pytest.mark.parametrize('restored', [True, False])
+    def test_a_replacement_that_fails_halfway_loses_nothing(self, manager, monkeypatch, caplog, restored):
+        """A file held open by another program (Windows) cannot be renamed; the worst is that the former ones cannot
+        be put back either"""
+        self.write_related()
+        monkeypatch.setattr(manager, 'tell_problem', lambda title, text: None)
         rename = Path.rename
 
         def refuse(path, target):
-            if path.name == f'{self.TARGET}.dock' or (not restored and path.name.endswith('.replaced')):
+            if path.name == f'{self.TARGET}.dock' or (not restored and path.name == 'former'):
                 raise PermissionError('in use')
             return rename(path, target)
         with monkeypatch.context() as patch:
             patch.setattr(Path, 'rename', refuse)
             assert manager.save_as(self.TARGET, bypass_dialog=True) is False
-        states = get_set_state_path().joinpath(self.TARGET if restored else f'{self.TARGET}.replaced')
-        assert states.joinpath('a.state').read_text() == 'former'
-        assert get_set_layout_path().joinpath(f'{self.TARGET}.dock').read_text() == 'former'
+        if restored:
+            assert self.related_of(self.TARGET) == ('former', 'former') and self.left_beside() == []
+        else:
+            [left] = self.left_beside()
+            assert left.joinpath('former', 'a.state').read_text() == 'former' and str(left) in caplog.text
+            shutil.rmtree(left)
 
-        assert manager.save_as(self.TARGET, bypass_dialog=True)  # once it can
-        assert get_set_state_path(self.TARGET).joinpath('a.state').read_text() == 'new'
-        assert self.left_beside() == []
+    def test_the_former_files_are_kept_until_the_experiment_is_written(self, manager, monkeypatch):
+        self.write_related()
+        told = []
+        monkeypatch.setattr(manager, 'tell_problem', lambda title, text: told.append(text))
+
+        def refuse(*args, **kwargs):
+            raise PermissionError('read-only')
+        with monkeypatch.context() as patch:
+            patch.setattr(manager, 'save_entries', refuse)
+            assert manager.save_as(self.TARGET, bypass_dialog=True) is False
+        assert self.related_of(self.TARGET) == ('former', 'former') and self.left_beside() == []
+        assert manager.entry == self.SOURCE and 'read-only' in told[0]
+
+    @pytest.mark.parametrize('suffix', ['.new', '.former', '.replaced', '.dock', '.rois'])
+    def test_no_name_of_an_experiment_is_mistaken_for_a_copy_under_way(self, manager, suffix):
+        self.write_related()
+        other = self.TARGET + suffix
+        try:
+            assert manager.save_as(other, bypass_dialog=True)  # a name ending like a file of its own
+            assert manager.save_as(self.TARGET, bypass_dialog=True)
+            for name in (self.SOURCE, other, self.TARGET):
+                assert self.related_of(name) == ('new', 'new'), name
+        finally:
+            manager.entry_path_from_name(other).unlink(missing_ok=True)
+            manager.remove_experiment_related_files(other)
+
+    def test_a_folder_shared_by_both_names_is_left_as_it_is(self, manager):
+        """'Foo' for 'foo' (Windows), the file of 'foo' being gone: the states are the same folder"""
+        self.write_related()
+        shutil.rmtree(get_set_state_path(self.TARGET))
+        try:
+            get_set_state_path().joinpath(self.TARGET).symlink_to(get_set_state_path(self.SOURCE))
+        except OSError as error:
+            if getattr(error, 'winerror', None) != 1314:
+                raise
+            pytest.skip('this Windows account cannot make symbolic links')
+        try:
+            assert manager.save_copy_as(self.TARGET, bypass_dialog=True)
+            assert self.related_of(self.SOURCE) == ('new', 'new')
+        finally:
+            get_set_state_path().joinpath(self.TARGET).unlink()
+
+    def test_a_new_one_is_listed_even_if_former_files_stay(self, manager, monkeypatch):
+        told = []
+        monkeypatch.setattr(manager, 'tell_problem', lambda title, text: told.append(text))
+
+        def refuse(name):
+            raise PermissionError('in use')
+        with monkeypatch.context() as patch:
+            patch.setattr(manager, 'remove_experiment_related_files', refuse)
+            manager.create_entry(self.TARGET, bypass_dialog=True)
+        assert manager.entry == self.TARGET and len(told) == 1 and 'in use' in told[0]
 
     def test_cancelled(self, manager, monkeypatch):
         monkeypatch.setattr(QtWidgets.QInputDialog, 'getText', lambda *args, **kwargs: ('', False))
