@@ -41,6 +41,8 @@ class BayesianAlgorithm(GenericAlgorithm):
 
     def __init__(self, ini_random: int, bounds: dict[str, tuple[float, float]], actuators: list[str], **kwargs):
         super().__init__(ini_random, bounds, actuators)
+        # a measurement is noisy: a point proposed again (an optimum on a bound) is measured again, not an error
+        kwargs.setdefault('allow_duplicate_points', True)
         self._algo = BayesianOptimization(f=None,
                                           pbounds=bounds,
                                           **kwargs,
