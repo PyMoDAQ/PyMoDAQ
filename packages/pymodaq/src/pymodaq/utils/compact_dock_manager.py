@@ -10,7 +10,7 @@ DetectorCompactDock  – detector-specific alignment/actions
 
 from dataclasses import dataclass
 from typing import Optional, Tuple, Union, TYPE_CHECKING
-from qtpy import QtWidgets, QtCore
+from qtpy import QtWidgets, QtCore, QtGui
 from qtpy.QtCore import Qt, Signal
 from pymodaq_gui.utils import Dock, DockArea
 from pymodaq_gui.managers.action_manager import ActionManager
@@ -217,13 +217,16 @@ class CompactDockManager(QtCore.QObject, ActionManager):
             act = self._position_menu.addAction(icon, _labels[pos])
             act.setCheckable(True)
             act.setData(pos)
-            act.triggered.connect(lambda checked, p=pos: self._apply_position(p))
+        self._position_menu.triggered.connect(self._on_position_picked)
 
         self._position_btn = QtWidgets.QToolButton()
         self._position_btn.setMenu(self._position_menu)
         self._position_btn.setToolTip('Control panel position')
         self._position_btn.setPopupMode(QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup)
         self.control_toolbar.addWidget(self._position_btn)
+
+    def _on_position_picked(self, action: QtGui.QAction) -> None:
+        self._apply_position(action.data())
 
     # ── Row management ────────────────────────────────────────────────────────
 
@@ -569,13 +572,21 @@ class ActuatorCompactDock(ModuleCompactDock):
                         tip='Show/Hide graphs on all actuators',
                         icon_checked='bid_landscape_disabled',
                         icon_color='green', icon_checked_color='red', checked=True)
-        self.connect_action('show_graph', lambda checked: self._apply_to_modules('show_graph', checked))
+        self.connect_action('show_graph', self._show_graph_all)
 
         self.add_action('refresh_value', 'Refresh', icon_name='repeat',
                         checkable=True, toolbar=self.control_toolbar,
                         tip='Toggle continuous refresh on all actuators',
                         icon_checked='repeat_on', icon_checked_color='green')
-        self.connect_action('refresh_value', lambda checked: self._apply_to_modules('refresh_value', checked))
+        self.connect_action('refresh_value', self._refresh_value_all)
+
+    # methods, not lambdas: on PySide6 a connected lambda capturing self keeps the dock alive after it is closed
+
+    def _show_graph_all(self, checked: bool) -> None:
+        self._apply_to_modules('show_graph', checked)
+
+    def _refresh_value_all(self, checked: bool) -> None:
+        self._apply_to_modules('refresh_value', checked)
 
 
 class DetectorCompactDock(ModuleCompactDock):
@@ -596,17 +607,26 @@ class DetectorCompactDock(ModuleCompactDock):
         self.add_action('snap', 'Snap', icon_name='looks_one',
                         toolbar=self.control_toolbar,
                         tip='Snap all detectors')
-        self.connect_action('snap', lambda: self._apply_to_modules('snap'))
+        self.connect_action('snap', self._snap_all)
 
         self.add_action('grab', 'Grab', icon_name='repeat',
                         checkable=True, toolbar=self.control_toolbar,
                         tip='Toggle grab on all detectors',
                         icon_checked='repeat_on', icon_checked_color='green')
-        self.connect_action('grab', lambda checked: self._apply_to_modules('grab', checked))
+        self.connect_action('grab', self._grab_all)
 
         self.add_action('show_graphs', 'Show', icon_name='bid_landscape',
                         checkable=True, toolbar=self.control_toolbar,
                         tip='Show/Hide graphs on all detectors',
                         icon_checked='bid_landscape_disabled',
                         icon_color='green', icon_checked_color='red')
-        self.connect_action('show_graphs', lambda checked: self._apply_to_modules('show_graphs', checked))
+        self.connect_action('show_graphs', self._show_graphs_all)
+
+    def _snap_all(self) -> None:
+        self._apply_to_modules('snap')
+
+    def _grab_all(self, checked: bool) -> None:
+        self._apply_to_modules('grab', checked)
+
+    def _show_graphs_all(self, checked: bool) -> None:
+        self._apply_to_modules('show_graphs', checked)

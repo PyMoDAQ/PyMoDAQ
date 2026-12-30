@@ -243,7 +243,7 @@ class SharedUI(CustomApp):
 
     def connect_things(self):
         self.connect_action("logs", self.show_log)
-        self.connect_action("preferences", lambda: self.show_config(config))
+        self.connect_action("preferences", self._show_preferences)
         self.connect_action("quit", self.quit_fun)
         self.connect_action("restart", self.restart_fun)
 
@@ -251,7 +251,15 @@ class SharedUI(CustomApp):
         self.connect_action("documentation", self.show_help)
         self.connect_action("changelog", self.show_changelog)
         self.connect_action("app_help", self.show_app_help)
-        self.connect_action("check_updates", lambda: self.check_update(True))
+        self.connect_action("check_updates", self._check_updates)
+
+    # methods, not lambdas: on PySide6 a connected lambda capturing self keeps the app alive
+
+    def _show_preferences(self) -> None:
+        self.show_config(config)
+
+    def _check_updates(self) -> None:
+        self.check_update(True)
 
     def quit_fun(self):
         """

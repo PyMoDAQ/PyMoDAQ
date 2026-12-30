@@ -1,5 +1,6 @@
+import weakref
 from pathlib import Path
-from typing import Iterable, TYPE_CHECKING
+from typing import Callable, Iterable, TYPE_CHECKING
 
 from qtpy.QtWidgets import QStyle
 from qtpy import QtWidgets, QtCore
@@ -543,10 +544,20 @@ class SequenceTreeView(QtWidgets.QTreeView, ActionManager):
                 layout.addStretch()
                 #elt._btn_reference = container
                 container.show()
-                btn.triggered.connect(lambda path: self.create_and_add(path , current_index.parent()))
+                btn.triggered.connect(self._adder_to(current_index))
 
                 self.setIndexWidget(current_index, container)
                 pass
+
+    def _adder_to(self, index: QtCore.QModelIndex) -> Callable[[Iterable[str]], None]:
+        """The slot adding the picked element next to *index*; it holds the view weakly, the button is one of its own"""
+        view = weakref.ref(self)
+
+        def add(path: Iterable[str]) -> None:
+            if (alive := view()) is not None:
+                alive.create_and_add(path, index.parent())
+
+        return add
 
     def get_new_id(self, new_id: int = None) -> int:
         return self.model().get_new_id(new_id)
@@ -601,8 +612,16 @@ class SequenceTreeView(QtWidgets.QTreeView, ActionManager):
                         shortcut=QKeySequence(Qt.Modifier.CTRL | Qt.Key.Key_S))
         self.addAction(self.get_action('save_file'))
 
-        self.connect_action('load_file', lambda: self.load_data())
-        self.connect_action('save_file', lambda: self.save_data())
+        self.connect_action('load_file', self._load_picked_file)
+        self.connect_action('save_file', self._save_picked_file)
+
+    # methods, not lambdas: on PySide6 a connected lambda capturing self keeps the Sequencer alive
+
+    def _load_picked_file(self) -> None:
+        self.load_data()
+
+    def _save_picked_file(self) -> None:
+        self.save_data()
 
     def load_data(self, path: Path = None):
         if path is None:

@@ -79,7 +79,10 @@ class _BoolLedWidget(MultistateLED):
 
     def __init__(self, readonly=True):
         super().__init__(states=DEFAULT_STATES, readonly=readonly)
-        self.state_changed.connect(lambda name: self.sigChanged.emit(name == LedState.TRUE))
+        self.state_changed.connect(self._emit_changed)
+
+    def _emit_changed(self, name: str) -> None:
+        self.sigChanged.emit(name == LedState.TRUE)
 
     def value(self):
         return self.get_state() == LedState.TRUE

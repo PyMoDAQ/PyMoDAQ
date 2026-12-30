@@ -407,8 +407,8 @@ class DAQMoveUI(ControlModuleUI):
                                 lambda: self.command_sig.emit(ThreadCommand(UiToMainMove.RESET_VALUE, )))
 
         self.move_abs_pb.clicked.connect(lambda: self.emit_move_abs(self.abs_value_sb_bis))
-        self.abs_value_sb.shortcut["Ctrl+E"].activated.connect(lambda: self.emit_move_abs(self.abs_value_sb))
-        self.abs_value_sb_2.shortcut["Ctrl+E"].activated.connect(lambda: self.emit_move_abs(self.abs_value_sb_2))
+        self.abs_value_sb.shortcut["Ctrl+E"].activated.connect(self._move_abs_green)
+        self.abs_value_sb_2.shortcut["Ctrl+E"].activated.connect(self._move_abs_red)
         self.abs_value_sb_bis.shortcut["Ctrl+E"].activated.connect(lambda: self.emit_move_abs(self.abs_value_sb_bis))
         self.rel_value_sb.valueChanged.connect(lambda: self.command_sig.emit(
             ThreadCommand(UiToMainMove.REL_VALUE, self.rel_value_sb.value())))
@@ -421,8 +421,18 @@ class DAQMoveUI(ControlModuleUI):
         self.stop_pb.clicked.connect(lambda: self.command_sig.emit(ThreadCommand(UiToMainMove.STOP, )))
         self.get_value_pb.clicked.connect(lambda: self.command_sig.emit(ThreadCommand(UiToMainMove.GET_VALUE, )))
 
-        self.actuator_selector.actuator_changed.connect(
-            lambda act: self.command_sig.emit(ThreadCommand(UiToMainMove.ACTUATOR_CHANGED, act)))
+        self.actuator_selector.actuator_changed.connect(self._emit_actuator_changed)
+
+    # methods, not lambdas: on PySide6 a connected lambda capturing self keeps the UI alive after it is closed
+
+    def _move_abs_green(self) -> None:
+        self.emit_move_abs(self.abs_value_sb)
+
+    def _move_abs_red(self) -> None:
+        self.emit_move_abs(self.abs_value_sb_2)
+
+    def _emit_actuator_changed(self, actuator: str) -> None:
+        self.command_sig.emit(ThreadCommand(UiToMainMove.ACTUATOR_CHANGED, actuator))
 
     # -------------------------------------------------------------------------
     # Public API

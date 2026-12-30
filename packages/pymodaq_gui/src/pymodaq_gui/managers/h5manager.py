@@ -1,4 +1,5 @@
 
+import weakref
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterable, Optional
 
@@ -147,22 +148,36 @@ class H5Manager(QtCore.QObject, ActionManager):
 
         self.connect_action(FileAction.SHOW_FILE, self.show_file_content)
         self.connect_action(FileAction.NEW_FILE, self.create_new_file)
-        self.connect_action(FileAction.NEW_FILE, lambda: self.command_sig.emit(ThreadCommand(FileAction.NEW_FILE)))
+        self._send_command_with(FileAction.NEW_FILE)
 
         self.connect_action(FileAction.LOAD, self.load_file)
-        self.connect_action(FileAction.LOAD, lambda: self.command_sig.emit(ThreadCommand(FileAction.LOAD)))
+        self._send_command_with(FileAction.LOAD)
 
         self.connect_action(FileAction.SAVE, self.save_file)
-        self.connect_action(FileAction.SAVE, lambda: self.command_sig.emit(ThreadCommand(FileAction.SAVE)))
+        self._send_command_with(FileAction.SAVE)
 
         self.connect_action(FileAction.OPEN_FILE, self.open_file)
-        self.connect_action(FileAction.OPEN_FILE, lambda: self.command_sig.emit(ThreadCommand(FileAction.OPEN_FILE)))
+        self._send_command_with(FileAction.OPEN_FILE)
 
         self.connect_action(FileAction.CLOSE_FILE, self.close_file)
-        self.connect_action(FileAction.CLOSE_FILE, lambda: self.command_sig.emit(ThreadCommand(FileAction.CLOSE_FILE)))
+        self._send_command_with(FileAction.CLOSE_FILE)
 
         self.connect_action(FileAction.SHOW_SETTINGS, self.show_settings)
-        self.connect_action(FileAction.SHOW_SETTINGS, lambda: self.command_sig.emit(ThreadCommand(FileAction.SHOW_SETTINGS)))
+        self._send_command_with(FileAction.SHOW_SETTINGS)
+
+    def _send_command_with(self, name: str) -> None:
+        """Emit the command *name* each time its action is triggered
+
+        The slot holds the manager weakly: PySide6 hides the slots of an action from the garbage collector, so a lambda
+        capturing self kept the manager, its application and the Dashboard alive once closed
+        """
+        manager = weakref.ref(self)
+
+        def send(*_args) -> None:
+            if (alive := manager()) is not None:
+                alive.command_sig.emit(ThreadCommand(name))
+
+        self.connect_action(name, send)
 
     def show_settings(self, show: bool = True):
         self._init_h5_saver()
