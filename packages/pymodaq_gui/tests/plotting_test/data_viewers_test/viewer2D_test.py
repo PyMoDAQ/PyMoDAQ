@@ -342,6 +342,15 @@ class TestActions:
         assert not prog.view.histogrammer.autolevels
         assert not prog.view.data_displayer.autolevels
 
+    def test_actions_kept_by_new_displayer(self, init_viewer2d):
+        """The displayer created for another data distribution follows the actions already checked"""
+        prog, qtbot = init_viewer2d
+        for action in ('autolevels', 'auto_levels_sym'):
+            prog.view.get_action(action).trigger()
+        prog.show_data(init_data(uniform=False))
+        assert prog.view.data_displayer.autolevels
+        assert prog.view.data_displayer.levels_sym
+
 
 class TestHistogrammer:
     @pytest.mark.parametrize('color', ['red', 'green', 'blue'])
@@ -577,6 +586,11 @@ class TestROI:
         assert prog.view.roi_manager.roiwidget.isVisible()
 
 
+def is_isocurve_drawn(prog: Viewer2D) -> bool:
+    item = prog.view.isocurver._isocurve_item
+    return not item.boundingRect().isNull() and item.isVisible() and item.scene() is not None
+
+
 class TestIsocurve:
 
     def test_isocurve_action(self, init_viewer2d):
@@ -608,6 +622,104 @@ class TestIsocurve:
         prog.view.isocurver._isoLine.sigDragged.emit(prog.view.isocurver._isoLine)
         qtbot.wait(0)
         assert prog.view.isocurver._isocurve_item.level == ISOLEVEL
+
+    def test_isocurve_keeps_histogram(self, init_viewer2d):
+        """The isocurve is drawn on the image and its action does not hide the histogram"""
+        prog, qtbot = init_viewer2d
+        prog.show_data(init_data())
+        prog.view.get_action('histo').trigger()
+
+        prog.view.get_action('isocurve').trigger()
+        assert is_isocurve_drawn(prog)
+        assert prog.view.is_action_checked('histo')
+
+        prog.view.get_action('isocurve').trigger()
+        assert not is_isocurve_drawn(prog)
+        assert prog.view.is_action_checked('histo')
+
+        prog.view.get_action('isocurve').trigger()
+        prog.view.get_action('histo').trigger()
+        assert is_isocurve_drawn(prog)
+        prog.view.get_action('isocurve').trigger()
+        assert not prog.view.is_action_checked('histo')
+
+    @pytest.mark.parametrize('low, high, dtype', [(0, 4000, 'uint16'), (-30, -10, 'int16'), (0, 0.5, 'float64')])
+    def test_isocurve_level_from_data(self, init_viewer2d, low, high, dtype):
+        """The isocurve starts at the middle of the data range, here on the edge between two flat areas"""
+        prog, qtbot = init_viewer2d
+        image = np.full((4, 6), low, dtype=dtype)
+        image[:, 3:] = high
+        prog.show_data(data_mod.DataRaw('raw', data=[image]))
+        prog.view.get_action('isocurve').trigger()
+
+        assert prog.view.isocurver._isoLine.value() == approx((low + high) / 2)
+        contour = prog.view.isocurver._isocurve_item.boundingRect()
+        assert (contour.left(), contour.right()) == approx((3, 3))
+
+    def test_isocurve_non_finite_data(self, init_viewer2d):
+        """Non finite values change neither the level nor the isocurve, there is none without finite values"""
+        prog, qtbot = init_viewer2d
+        image = np.zeros((4, 6))
+        image[:, 3:] = 4000
+        image[[1, 2, 0], [2, 2, 3]] = np.nan, -np.inf, np.inf
+        prog.view.get_action('isocurve').trigger()
+        prog.view.isocurver.set_isocurve_data(image)
+        assert prog.view.isocurver._isoLine.value() == approx(2000)
+        contour = prog.view.isocurver._isocurve_item.boundingRect()
+        assert (contour.left(), contour.right()) == approx((3, 3))
+
+        prog.view.isocurver.set_isocurve_data(np.full((4, 6), np.nan))
+        assert not is_isocurve_drawn(prog)
+
+    def test_isocurve_level_follows_data(self, init_viewer2d):
+        """The level follows the range of the data until the user moves the level line"""
+        prog, qtbot = init_viewer2d
+        prog.view.get_action('isocurve').trigger()
+        line = prog.view.isocurver._isoLine
+        data = init_data()
+        for factor in (1, 1000):
+            prog.show_data(factor * data)
+            assert line.value() == approx(factor * (data[0].min() + data[0].max()) / 2)
+
+        line.setValue(200)
+        line.sigDragged.emit(line)
+        prog.show_data(500 * data)
+        assert line.value() == 200
+        assert prog.view.isocurver._isocurve_item.level == 200
+
+    def test_isocurve_not_drawn_in_noise(self, init_viewer2d):
+        """There is no isocurve while the level is in the noise: computing it would freeze the window"""
+        prog, qtbot = init_viewer2d
+        noise = np.random.default_rng(0).normal(size=(300, 300))
+        spot = noise.copy()
+        spot[100:200, 100:200] += 1000
+        prog.view.get_action('isocurve').trigger()
+        for image, is_drawn in ((spot, True), (noise, False), (spot, True)):
+            prog.show_data(data_mod.DataRaw('raw', data=[image]))
+            assert is_isocurve_drawn(prog) == is_drawn
+
+        line = prog.view.isocurver._isoLine
+        for level, is_drawn in ((0, False), (500, True)):
+            line.setValue(level)
+            line.sigDragged.emit(line)
+            assert is_isocurve_drawn(prog) == is_drawn
+
+    def test_isocurve_new_image_items(self, init_viewer2d):
+        """The image items are created again for new labels and for another data distribution"""
+        prog, qtbot = init_viewer2d
+        prog.view.get_action('isocurve').trigger()
+        for label in ('first', 'second', 'third'):
+            prog.show_data(data_mod.DataRaw('raw', data=init_data().data, labels=[label]))
+            assert is_isocurve_drawn(prog)
+
+        prog.show_data(init_data(uniform=False))
+        assert not is_isocurve_drawn(prog)
+        assert not prog.view.isocurver._isoLine.isVisible()
+        assert not prog.view.is_action_visible('isocurve')
+
+        prog.show_data(init_data())
+        assert is_isocurve_drawn(prog)
+        assert prog.view.is_action_visible('isocurve')
 
 
 class TestAspectRatio:

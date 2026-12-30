@@ -58,6 +58,7 @@ IMAGE_TYPES = ['red', 'green', 'blue']
 COLOR_LIST = PlotColors()
 crosshair_pens = make_dashed_pens(color=(255, 255, 0))
 ROISELECT_Z_VALUE = 100  # above the image items (Z 0 to 2) and the isocurve (Z 5)
+ISOCURVE_MAX_POINTS = 50000  # pyqtgraph computes the isocurve in Python, more points (noise) would freeze the window
 config = GlobalConfig()
 
 
@@ -171,6 +172,7 @@ class ImageDisplayer(QObject):
                                                                       levels_sym=self.levels_sym)
 
     def update_display_items(self, labels: List[str] = None):
+        previous_items = list(self._image_items.values())  # kept alive until the isocurve moved to the new ones
         while len(self._image_items) > 0:
             self._plotitem.removeItem(self._image_items.pop(next(iter(self._image_items))))
         if labels is None:
@@ -287,6 +289,8 @@ class IsoCurver(QObject):
     def __init__(self, image_source, histogram_parent):
         super().__init__()
         self._histogram_parent = histogram_parent
+        self._level_moved = False
+        self._isocurve_data: np.ndarray = None
         self.setup_iso_curve()
         self.update_image_source(image_source)
         self.update_histogram_parent(histogram_parent)
@@ -294,15 +298,17 @@ class IsoCurver(QObject):
 
     def setup_iso_curve(self, parent_image_item='red'):
         # # Isocurve drawing
-        self._isocurve_item = pg.IsocurveItem(level=0.8, pen='g', axisOrder='row-major')
+        self._isocurve_item = pg.IsocurveItem(pen='g', axisOrder='row-major')
         self._isocurve_item.setZValue(5)
 
         # # Draggable line for setting isocurve level
         self._isoLine = pg.InfiniteLine(angle=0, movable=True, pen='g')
-        self._isoLine.setValue(0.8)
         self._isoLine.setZValue(1000)  # bring iso line above contrast controls
 
-        self._isoLine.sigDragged.connect(self.update_isocurve)
+        self._isoLine.sigDragged.connect(self.level_moved)
+
+    def affect_iso_to_imageitems(self, image_items):
+        self.update_image_source(image_items['red'])
 
     def update_image_source(self, image_source):
         self._isocurve_item.setParentItem(image_source)
@@ -315,10 +321,34 @@ class IsoCurver(QObject):
         histogram.vb.setMouseEnabled(y=False)  # makes user interaction a little easier
 
     def update_isocurve(self):
-        self._isocurve_item.setLevel(self._isoLine.value())
+        """Draw the isocurve at the level of the line, or none if it has too many points"""
+        level = self._isoLine.value()
+        data = self._isocurve_data
+        if data is not None:
+            below = data < level
+            n_points = (np.count_nonzero(below[1:] != below[:-1])
+                        + np.count_nonzero(below[:, 1:] != below[:, :-1]))
+            if n_points > ISOCURVE_MAX_POINTS:
+                data = None
+        self._isocurve_item.setData(data, level)
 
-    def set_isocurve_data(self, data):
-        self._isocurve_item.setData(data)
+    def level_moved(self):
+        self._level_moved = True
+        self.update_isocurve()
+
+    def set_isocurve_data(self, data: np.ndarray):
+        """Draw the isocurve of data, at the middle of its range as long as the user did not move the level line"""
+        finite_data = data[np.isfinite(data)]
+        if finite_data.size == 0:
+            self._isocurve_data = None
+            self.update_isocurve()
+            return
+        data_min, data_max = float(finite_data.min()), float(finite_data.max())
+        if not self._level_moved:
+            self._isoLine.setValue((data_min + data_max) / 2)
+        # pyqtgraph misplaces the curve of integers (their differences can overflow) and of non finite values
+        self._isocurve_data = np.nan_to_num(data.astype(float), nan=data_min, posinf=data_max, neginf=data_min)
+        self.update_isocurve()
 
     @Slot(bool)
     def show_hide_iso(self, show=True):
@@ -461,10 +491,18 @@ class View2D(ActionManager, QtCore.QObject):
 
     def set_image_displayer(self, data_distribution: DataDistribution):
         self.clear_plot_item()
-        self.data_displayer = ImageDisplayer(self.plotitem, data_distribution)
-        self.isocurver = IsoCurver(self.data_displayer.get_image('red'), self.histogrammer.get_histogram('red'))
-        self.connect_action('isocurve', self.isocurver.show_hide_iso)
+        data_displayer = ImageDisplayer(self.plotitem, data_distribution)
+        if self.isocurver is None:
+            self.isocurver = IsoCurver(data_displayer.get_image('red'), self.histogrammer.get_histogram('red'))
+            self.connect_action('isocurve', self.isocurver.show_hide_iso)
+        else:  # before the previous displayer is deleted, and its images with it
+            self.isocurver.affect_iso_to_imageitems(data_displayer.get_images())
+        self.data_displayer = data_displayer
+        self.isocurver.show_hide_iso(self.is_action_checked('isocurve') and data_distribution.name == 'uniform')
+        self.data_displayer.updated_item.connect(self.isocurver.affect_iso_to_imageitems)
         self.data_displayer.updated_item.connect(self.histogrammer.affect_histo_to_imageitems)
+        self.data_displayer.set_autolevels(self.is_action_checked('autolevels'))
+        self.data_displayer.set_levels_sym(self.is_action_checked('auto_levels_sym'))
         self.connect_action('autolevels', self.data_displayer.set_autolevels)
         self.connect_action('auto_levels_sym', self.data_displayer.set_levels_sym)
         for key in IMAGE_TYPES:
@@ -610,7 +648,7 @@ class View2D(ActionManager, QtCore.QObject):
         self.roi_manager.new_ROI_signal.connect(self.lineout_viewers[Lineouts.INT].get_action('clear').click)
         self.roi_manager.remove_ROI_signal.connect(self.remove_roi_displayer)
         self.roi_manager.color_signal.connect(self.update_colors)
-        self.connect_action('isocurve', self.get_action('histo').trigger)
+        self.connect_action('isocurve', self.show_isocurve_histogram)
 
         self.connect_action('aspect_ratio', self.lock_aspect_ratio)
         self.connect_action('histo', self.show_hide_histogram)
@@ -668,7 +706,7 @@ class View2D(ActionManager, QtCore.QObject):
     @Slot(DataRaw)
     def display_images(self, datas):
         self.data_displayer.update_data(datas)
-        if self.is_action_checked('isocurve'):
+        if self.is_action_checked('isocurve') and datas.distribution.name == 'uniform':
             self.isocurver.set_isocurve_data(datas.data[0])
 
     def display_roi_lineouts(self, roi_dte: DataToExport):
@@ -715,6 +753,12 @@ class View2D(ActionManager, QtCore.QObject):
     def show_hide_histogram(self, show=True):
         are_items_visible = self.get_visible_images()
         self.histogrammer.show_hide_histogram(show, are_items_visible)
+
+    @Slot(bool)
+    def show_isocurve_histogram(self, isocurve_checked=True):
+        """Show the histogram if it is hidden when the isocurve is shown: it holds the level line"""
+        if isocurve_checked and not self.is_action_checked('histo'):
+            self.get_action('histo').trigger()
 
     def prepare_image_widget_for_lineouts(self, ratio=0.7):
 
@@ -1017,6 +1061,7 @@ class Viewer2D(ViewerBase):
         self.view.set_action_visible('flip_ud', data.distribution != 'spread')
         self.view.set_action_visible('flip_lr', data.distribution != 'spread')
         self.view.set_action_visible('rotate', data.distribution != 'spread')
+        self.view.set_action_visible('isocurve', data.distribution != 'spread')
         if data.distribution != 'spread':
             data = self.transform_image(data)
         return data
