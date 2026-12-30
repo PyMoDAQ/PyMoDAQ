@@ -172,7 +172,8 @@ class DAQ_Logger(CustomExt):
             quit_fun
         """
         try:
-            self.logger.close()
+            if self.logger is not None:  # None until a logger is chosen
+                self.logger.close()
         except Exception as e:
             logger.exception(str(e))
 
