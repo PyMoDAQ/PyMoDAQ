@@ -94,8 +94,12 @@ class QAction(QtQAction):
             else:
                 self.icon_checked = icon_checked
                 if not self._checked_icon_connected:
-                    self.triggered.connect(lambda: self.set_icon())
+                    self.triggered.connect(self._show_state_icon)  # no lambda: it would keep the action alive
                     self._checked_icon_connected = True
+
+    @QtCore.Slot()
+    def _show_state_icon(self) -> None:
+        self.set_icon()
 
     @QtCore.Slot()
     @QtCore.Slot(object)
@@ -1127,8 +1131,9 @@ class ActionManager:
             action.setCheckable(True)
             action.setChecked(name == current_name)
             action.setActionGroup(group)
-            action.triggered.connect(lambda _checked, n=name: self.apply_toolbar_style(n))
+            action.setData(name)
             actions[name] = action
+        style_menu.triggered.connect(self._on_toolbar_style_picked)
         ToolbarStyleChecks(actions, parent=style_menu)
 
     def setup_theme_menu(self, parent_menu: QtWidgets.QMenu | str) -> None:
@@ -1145,9 +1150,18 @@ class ActionManager:
             action.setCheckable(True)
             action.setChecked(themes[name] == current)
             action.setActionGroup(group)
-            action.triggered.connect(lambda _checked, n=name: self.apply_qt_theme(n))
+            action.setData(name)
             actions[name] = action
+        theme_menu.triggered.connect(self._on_theme_picked)
         ThemeChecks(actions, themes, parent=theme_menu)
+
+    # methods, not lambdas: on PySide6 a connected lambda capturing self keeps the app, and all it opened, alive
+
+    def _on_toolbar_style_picked(self, action: QtGui.QAction) -> None:
+        self.apply_toolbar_style(action.data())
+
+    def _on_theme_picked(self, action: QtGui.QAction) -> None:
+        self.apply_qt_theme(action.data())
 
     def apply_qt_theme(self, name: str) -> None:
         """Apply a qt_themes theme to the whole application and persist it as the default"""

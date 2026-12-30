@@ -3,7 +3,9 @@
 Uses ``QMenu(title, parent)`` to create submenus so that Qt takes C++
 ownership and PySide6 does not garbage-collect them prematurely.
 """
+import inspect
 from typing import Callable, Optional
+from weakref import WeakMethod
 
 from qtpy import QtWidgets, QtGui, QtCore
 
@@ -111,9 +113,17 @@ def _handle_item(menu, key, value, path, leaf_callback):
 
 def _add_leaf(menu, name, path, leaf_callback):
     action = menu.addAction(name)
-    action.triggered.connect(
-        lambda checked=False, n=name, p=path: leaf_callback(n, p),
-    )
+    if inspect.ismethod(leaf_callback):  # held weakly: on PySide6 the action would keep its object alive
+        method = WeakMethod(leaf_callback)
+    else:
+        def method():
+            return leaf_callback
+
+    def call(*_args):
+        if (callback := method()) is not None:
+            callback(name, path)
+
+    action.triggered.connect(call)
 
 
 class IterableMenu(QtWidgets.QMenu):

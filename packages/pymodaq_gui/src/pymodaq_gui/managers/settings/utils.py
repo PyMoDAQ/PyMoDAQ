@@ -3,7 +3,7 @@ from numbers import Number
 from pathlib import Path
 from typing import Union, Any, TYPE_CHECKING, Sequence
 
-from qtpy import QtWidgets, QtCore
+from qtpy import QtWidgets, QtCore, QtGui
 
 from qtpy.QtCore import QMimeData, Qt, QModelIndex
 from qtpy.QtWidgets import QDialogButtonBox, QDialog
@@ -384,20 +384,28 @@ class SettingsManagerTableView(QtWidgets.QTableView):
             for entry in special_entry_factory.entries:
                 special_entry = special_entry_factory.get_subentry_handler(entry)
                 if special_entry.use_dialog:
-                    special_menu.addAction(entry.capitalize(),
-                                           self.create_menu_slot_special_entry(entry))
+                    special_menu.addAction(entry.capitalize()).setData(entry)
+            special_menu.triggered.connect(self._add_special_entry)
 
             self.menu.addSeparator()
             self.menu.addAction('Remove selected row', self.remove)
             self.menu.addAction('Clear all', self.clear)
             self.menu.addSeparator()
-            self.menu.addAction(f'Load {self.entry_type}Manager file', lambda: self.load_data_signal.emit())
-            self.menu.addAction(f'Save {self.entry_type}Manager file', lambda: self.save_data_signal.emit())
+            self.menu.addAction(f'Load {self.entry_type}Manager file', self._emit_load_data)
+            self.menu.addAction(f'Save {self.entry_type}Manager file', self._emit_save_data)
         else:
             self.menu = None
 
-    def create_menu_slot_special_entry(self, entry: str):
-        return lambda: self.add(entry)
+    # methods, not lambdas: on PySide6 a connected lambda capturing self keeps the table alive
+
+    def _add_special_entry(self, action: QtGui.QAction) -> None:
+        self.add(action.data())
+
+    def _emit_load_data(self) -> None:
+        self.load_data_signal.emit()
+
+    def _emit_save_data(self) -> None:
+        self.save_data_signal.emit()
 
     def contextMenuEvent(self, event):
         if self.menu is not None:
